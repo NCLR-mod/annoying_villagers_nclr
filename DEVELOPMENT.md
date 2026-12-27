@@ -143,3 +143,11 @@
 ## Null 骷髅持久实体（候选）
 - 依据 3.0.7 [`NullSkeletonEntity.java`](https://github.com/PlaIsMe/AnnoyingLib/blob/annoyingvillagers-26.1.2/src/main/java/com/pla/annoyingvillagers/entity/NullSkeletonEntity.java)；独立 `null_skeleton` 注册（非临时原版凋零骷髅替身）、原生 skeleton 模板、凋零骷髅薄肢纹理与实际装备渲染；30 HP、0.35 移速、24 索敌、基础伤害 0 加实际钻石剑、源附魔剑与头盔、禁止装备掉落、2 XP、专属声音。Null 二形态仅两个持久 UUID 槽，600–1200 tick 冷却，600 平方距离回传、主人离场时停 AI、最终退休后清理。缺失槽 200 tick 观察后才重建，拒绝过期重复实体，低于 5 HP 回收死亡；原版用受伤前的原始伤害阈值，这里以实际受伤后血量近似。原版支持玩家控制骷髅，尚未接入玩家道具。
 - 原版 [`NullWeaponItem.java`](https://github.com/PlaIsMe/AnnoyingLib/blob/annoyingvillagers-26.1.2/src/main/java/com/pla/annoyingvillagers/item/NullWeaponItem.java) 实际为副手蓄力令牌（不是消耗/存储玩家的真实五件装备）：常驻镐，40 锄、60 斧、80 锹、100 剑；玩家/悬浮兵器命中 +1，蓄力至少20可释放30秒，消耗令牌1耐久，随后清零并恢复60秒，卸下清空。下一步按此实现，避免伪造装备归还或从背包取装备。
+
+## 0.7.0-preview.8 和 preview.9 验证（03:46）
+- preview.8 `0e7c23d5703d422e44ff88551456c8175ce53ee9`：官方 build/check/fits 成功；63 单测、685 JSON，SHA256 `2009bfa481c2ee778b9b6836222777f6394a9f707b5101898d04a336caeea427`。五武器完整包独立留存。
+- preview.9 `ceaaeaeeedd875f04dabc1e6f694127715d18bd3`：官方 build/check/fits、ZIP CRC、WASM SHA512/魔数通过；65 单测、686 JSON，13,857,313 字节、1058 ZIP 成员，SHA256 `21e57aee2d771a91c3e9c48589c202474fa97bad04593ee1895cb019da884015`。双骷髅替换临时凋零骷髅方案。两版均未在真实游戏设备测试。
+
+## 玩家副手 Null 武器（候选）
+- 原版副手 `null_weapon`：0起步常驻浮镐，40锄、60斧、80锹、100剑；成功玩家近战/所属浮兵器命中 +1，最低20充能右键释放（NCLR 无原专属键绑定，以副手可用时的右键适配）30秒，实际消耗1耐久，之后清零、60秒恢复；离开副手将清零并回收兵器。令牌持久自定义数据保留其他组件、绑定主人，原版1561耐久、4附魔能力、额外6攻击、-3攻击速度及闪光。
+- 玩家武器采用同样真实五实体、原版役类独立生成装备，而非抽取用户物品；专用主人 UUID 标签与五槽领取，保留短暂读档协调期，过期孤兵不得重复生成或掉落。攻击按玩家归因，有效果时命中继续充能，明确禁止对其他玩家的自动攻击；优先准星/最近交战对象，未指定时只自动找敌对生物。每2 tick移动、最多8活动玩家、每次2生成3命中。副手被主手交互挡住时不保证移动端触发；保存退出和跨维度需实机验证，未声称完整 Java 键位联动。

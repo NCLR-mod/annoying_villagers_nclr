@@ -96,14 +96,14 @@ struct Parry{owner:Link,weapon:Link,attacker:Link,role:usize}
 struct State{owners:HashMap<u128,Owner>,loose:HashMap<u128,Loose>,queue:VecDeque<u32>,deaths:HashMap<u32,Death>,parries:VecDeque<Parry>,tick:u64}
 #[derive(Default)]
 pub struct NullWeapons{state:Mutex<State>}
-fn orbit(at:[f64;3],role:usize,now:i64,seed:u128)->[f64;3]{
+pub(crate) fn orbit(at:[f64;3],role:usize,now:i64,seed:u128)->[f64;3]{
     let phase=(now.rem_euclid(1256) as f64)*0.045+(role as f64)*std::f64::consts::TAU/5.+(seed as u64%628) as f64*0.01;
     [at[0]+phase.cos()*3.,at[1]+1.05+(phase*1.7).sin()*0.65,at[2]+phase.sin()*3.]
 }
-fn safe_flight(h:&dyn ServerHost,l:LevelRef,at:[f64;3])->bool{
+pub(crate) fn safe_flight(h:&dyn ServerHost,l:LevelRef,at:[f64;3])->bool{
     l.is_loaded(h,at.map(|x|x.floor() as i32))&&l.has_collisions(h,[at[0]-0.31,at[1],at[2]-0.31,at[0]+0.31,at[1]+1.8,at[2]+0.31])==Some(false)
 }
-fn configure(h:&mut dyn ServerHost,e:EntityRef,r:usize,second:bool)->bool{
+pub(crate) fn configure(h:&mut dyn ServerHost,e:EntityRef,r:usize,second:bool)->bool{
     let (Some(l),Some(m))=(h.living(e),h.mob(e))else{return false;};
     if m.no_ai(h)!=Some(true)&&!m.set_no_ai(h,true){return false;}
     let _=m.set_target(h,None);let _=m.set_can_pick_up_loot(h,false);let _=m.set_persistence_required(h);
@@ -127,7 +127,7 @@ fn configure(h:&mut dyn ServerHost,e:EntityRef,r:usize,second:bool)->bool{
     if let Some(max)=h.max_damage(stack.item()){let remaining=max.saturating_sub(stack.damage()).clamp(1,100);let _=l.set_health(h,remaining as f32);}
     true
 }
-fn move_tool(h:&mut dyn ServerHost,e:EntityRef,level:LevelRef,target:[f64;3],released:bool){
+pub(crate) fn move_tool(h:&mut dyn ServerHost,e:EntityRef,level:LevelRef,target:[f64;3],released:bool){
     let Some(at)=e.position(h)else{return;};
     if !safe_flight(h,level,target){return;}
     let d:[f64;3]=std::array::from_fn(|i|target[i]-at[i]);
@@ -146,7 +146,7 @@ fn valid_target(h:&dyn ServerHost,owner:EntityRef,target:EntityRef)->bool{
         &&!super::friends(h,owner,target)&&!super::kind_of(h,target).is_some_and(|k|is_weapon(&k))
         &&owner.position(h).zip(target.position(h)).is_some_and(|(a,b)|super::dist2(a,b)<=32.*32.)
 }
-fn strike(h:&mut dyn ServerHost,owner:EntityRef,weapon:EntityRef,target:EntityRef,r:usize)->bool{
+pub(crate) fn strike(h:&mut dyn ServerHost,owner:EntityRef,weapon:EntityRef,target:EntityRef,r:usize)->bool{
     if !valid_target(h,owner,target)||weapon.level(h)!=target.level(h){return false;}
     let (Some(level),Some(a),Some(b),Some(l))=(weapon.level(h),weapon.eye_position(h),target.eye_position(h),h.living(weapon))else{return false;};
     if super::dist2(a,b)>STRIKE_RANGE2||!level.clip(h,a,b,ClipBlock::Collider,ClipFluid::None).is_some_and(|hit|hit.miss){return false;}
@@ -158,7 +158,9 @@ fn strike(h:&mut dyn ServerHost,owner:EntityRef,weapon:EntityRef,target:EntityRe
     let resource=ItemResource::of(&stack);
     let bonus=resource.attack_damage_bonus(h,l,target,base).unwrap_or(0.);
     let amount=(base+bonus).clamp(1.,20.);
-    if target.hurt(h,"minecraft:mob_attack",amount,Some(owner),Some(owner))!=Some(true){return false;}
+    let player=super::kind_of(h,owner).as_deref()==Some("minecraft:player");
+    let damage=if player{"minecraft:player_attack"}else{"minecraft:mob_attack"};
+    if target.hurt(h,damage,amount,Some(if player{weapon}else{owner}),Some(owner))!=Some(true){return false;}
     let flame=stack.enchantments().iter().find(|(id,_)|id=="minecraft:fire_aspect").map(|(_,n)|*n).unwrap_or(0);
     if flame>0{let _=target.set_remaining_fire_ticks(h,(flame*80).min(320) as i32);}
     if let Some(k)=resource.modify_knockback(h,target,"minecraft:mob_attack",Some(owner),Some(owner),0.).filter(|k|k.is_finite()&&*k>0.){
@@ -227,6 +229,7 @@ impl NullWeapons{
         if let Ok(mut s)=self.state.lock(){if let Some(o)=s.owners.get_mut(&owner){o.target=Some(t);}}
     }
     fn attach(&self,h:&mut dyn ServerHost,e:EntityRef){
+        if super::player_null::is_player_weapon(h,e){return;}
         let Some(m)=member(h,e)else{let _=e.discard(h);return;};let Some(w)=link(h,e)else{return;};
         if let Some(owner)=h.entity_by_uuid(EntityUuid(m.owner)).filter(|o|super::kind_of(h,*o).as_deref()==Some(NULL)&&o.is_alive(h)==Some(true)){
             let Some(tags)=owner.tags(h)else{return;};

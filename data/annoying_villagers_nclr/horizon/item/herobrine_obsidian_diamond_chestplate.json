@@ -4,6 +4,32 @@
     "minecraft:equippable": {
       "slot": "chest",
       "asset_id": "annoying_villagers_nclr:herobrine_obsidian"
-    }
+    },
+    "minecraft:max_damage": 600,
+    "!minecraft:enchantable": {},
+    "!minecraft:repairable": {},
+    "minecraft:attribute_modifiers": [
+      {
+        "type": "minecraft:armor",
+        "id": "minecraft:armor.chest",
+        "amount": 24,
+        "operation": "add_value",
+        "slot": "chest"
+      },
+      {
+        "type": "minecraft:armor_toughness",
+        "id": "minecraft:armor.chest",
+        "amount": 2,
+        "operation": "add_value",
+        "slot": "chest"
+      },
+      {
+        "type": "minecraft:knockback_resistance",
+        "id": "minecraft:armor.chest",
+        "amount": 0,
+        "operation": "add_value",
+        "slot": "chest"
+      }
+    ]
   }
 }

@@ -1,0 +1,456 @@
+{
+  "blue_demon_chestplate": {
+    "source_class": "BlueDemonChestplateItem",
+    "part": "Chestplate",
+    "durability": 775,
+    "armor": 30,
+    "enchantability": 9,
+    "toughness": 2,
+    "knockback_resistance": 0,
+    "repair": [
+      "minecraft:prismarine_shard",
+      "minecraft:prismarine_crystals"
+    ],
+    "repair_source": "Ingredient.of(Items.PRISMARINE_SHARD, Items.PRISMARINE_CRYSTALS)"
+  },
+  "compressed_diamond_helmet": {
+    "source_class": "CompressedDiamondArmorItem",
+    "part": "Helmet",
+    "durability": 781,
+    "armor": 7,
+    "enchantability": 10,
+    "toughness": 1.8,
+    "knockback_resistance": 0,
+    "repair": [
+      "annoying_villagers_nclr:compressed_diamond",
+      "minecraft:diamond_helmet",
+      "minecraft:diamond"
+    ],
+    "repair_source": "Ingredient.of(AnnoyingVillagersModItems.COMPRESSED_DIAMOND.get(), Items.DIAMOND_HELMET, Items.DIAMOND)"
+  },
+  "compressed_diamond_chestplate": {
+    "source_class": "CompressedDiamondArmorItem",
+    "part": "Chestplate",
+    "durability": 1136,
+    "armor": 9,
+    "enchantability": 10,
+    "toughness": 1.8,
+    "knockback_resistance": 0,
+    "repair": [
+      "annoying_villagers_nclr:compressed_diamond",
+      "minecraft:diamond_helmet",
+      "minecraft:diamond"
+    ],
+    "repair_source": "Ingredient.of(AnnoyingVillagersModItems.COMPRESSED_DIAMOND.get(), Items.DIAMOND_HELMET, Items.DIAMOND)"
+  },
+  "compressed_diamond_leggings": {
+    "source_class": "CompressedDiamondArmorItem",
+    "part": "Leggings",
+    "durability": 1065,
+    "armor": 8,
+    "enchantability": 10,
+    "toughness": 1.8,
+    "knockback_resistance": 0,
+    "repair": [
+      "annoying_villagers_nclr:compressed_diamond",
+      "minecraft:diamond_helmet",
+      "minecraft:diamond"
+    ],
+    "repair_source": "Ingredient.of(AnnoyingVillagersModItems.COMPRESSED_DIAMOND.get(), Items.DIAMOND_HELMET, Items.DIAMOND)"
+  },
+  "compressed_diamond_boots": {
+    "source_class": "CompressedDiamondArmorItem",
+    "part": "Boots",
+    "durability": 923,
+    "armor": 5,
+    "enchantability": 10,
+    "toughness": 1.8,
+    "knockback_resistance": 0,
+    "repair": [
+      "annoying_villagers_nclr:compressed_diamond",
+      "minecraft:diamond_helmet",
+      "minecraft:diamond"
+    ],
+    "repair_source": "Ingredient.of(AnnoyingVillagersModItems.COMPRESSED_DIAMOND.get(), Items.DIAMOND_HELMET, Items.DIAMOND)"
+  },
+  "ruby_helmet": {
+    "source_class": "RubyArmorItem",
+    "part": "Helmet",
+    "durability": 275,
+    "armor": 5,
+    "enchantability": 9,
+    "toughness": 0,
+    "knockback_resistance": 0,
+    "repair": [
+      "annoying_villagers_nclr:dark_netherite",
+      "minecraft:gold_ingot"
+    ],
+    "repair_source": "Ingredient.of(AnnoyingVillagersModItems.DARK_NETHERITE.get(), Items.GOLD_INGOT)"
+  },
+  "ruby_chestplate": {
+    "source_class": "RubyArmorItem",
+    "part": "Chestplate",
+    "durability": 400,
+    "armor": 9,
+    "enchantability": 9,
+    "toughness": 0,
+    "knockback_resistance": 0,
+    "repair": [
+      "annoying_villagers_nclr:dark_netherite",
+      "minecraft:gold_ingot"
+    ],
+    "repair_source": "Ingredient.of(AnnoyingVillagersModItems.DARK_NETHERITE.get(), Items.GOLD_INGOT)"
+  },
+  "ruby_leggings": {
+    "source_class": "RubyArmorItem",
+    "part": "Leggings",
+    "durability": 375,
+    "armor": 6,
+    "enchantability": 9,
+    "toughness": 0,
+    "knockback_resistance": 0,
+    "repair": [
+      "annoying_villagers_nclr:dark_netherite",
+      "minecraft:gold_ingot"
+    ],
+    "repair_source": "Ingredient.of(AnnoyingVillagersModItems.DARK_NETHERITE.get(), Items.GOLD_INGOT)"
+  },
+  "ruby_boots": {
+    "source_class": "RubyArmorItem",
+    "part": "Boots",
+    "durability": 325,
+    "armor": 5,
+    "enchantability": 9,
+    "toughness": 0,
+    "knockback_resistance": 0,
+    "repair": [
+      "annoying_villagers_nclr:dark_netherite",
+      "minecraft:gold_ingot"
+    ],
+    "repair_source": "Ingredient.of(AnnoyingVillagersModItems.DARK_NETHERITE.get(), Items.GOLD_INGOT)"
+  },
+  "emerald_helmet": {
+    "source_class": "EmeraldArmorItem",
+    "part": "Helmet",
+    "durability": 528,
+    "armor": 5,
+    "enchantability": 10,
+    "toughness": 2,
+    "knockback_resistance": 0.2,
+    "repair": [
+      "minecraft:emerald"
+    ],
+    "repair_source": "Ingredient.of(Items.EMERALD)"
+  },
+  "emerald_chestplate": {
+    "source_class": "EmeraldArmorItem",
+    "part": "Chestplate",
+    "durability": 768,
+    "armor": 8,
+    "enchantability": 10,
+    "toughness": 2,
+    "knockback_resistance": 0.2,
+    "repair": [
+      "minecraft:emerald"
+    ],
+    "repair_source": "Ingredient.of(Items.EMERALD)"
+  },
+  "emerald_leggings": {
+    "source_class": "EmeraldArmorItem",
+    "part": "Leggings",
+    "durability": 720,
+    "armor": 5,
+    "enchantability": 10,
+    "toughness": 2,
+    "knockback_resistance": 0.2,
+    "repair": [
+      "minecraft:emerald"
+    ],
+    "repair_source": "Ingredient.of(Items.EMERALD)"
+  },
+  "emerald_boots": {
+    "source_class": "EmeraldArmorItem",
+    "part": "Boots",
+    "durability": 624,
+    "armor": 4,
+    "enchantability": 10,
+    "toughness": 2,
+    "knockback_resistance": 0.2,
+    "repair": [
+      "minecraft:emerald"
+    ],
+    "repair_source": "Ingredient.of(Items.EMERALD)"
+  },
+  "villager_scout_helmet": {
+    "source_class": "VillagerScoutHelmetItem",
+    "part": "Helmet",
+    "durability": 275,
+    "armor": 4,
+    "enchantability": 9,
+    "toughness": 1,
+    "knockback_resistance": 0,
+    "repair": [],
+    "repair_source": "null"
+  },
+  "classic_golden_chestplate": {
+    "source_class": "ClassicGoldenSetArmorItem",
+    "part": "Chestplate",
+    "durability": 432,
+    "armor": 6,
+    "enchantability": 9,
+    "toughness": 0.7,
+    "knockback_resistance": 0,
+    "repair": [],
+    "repair_source": "null"
+  },
+  "classic_golden_leggings": {
+    "source_class": "ClassicGoldenSetArmorItem",
+    "part": "Leggings",
+    "durability": 405,
+    "armor": 5,
+    "enchantability": 9,
+    "toughness": 0.7,
+    "knockback_resistance": 0,
+    "repair": [],
+    "repair_source": "null"
+  },
+  "classic_golden_boots": {
+    "source_class": "ClassicGoldenSetArmorItem",
+    "part": "Boots",
+    "durability": 351,
+    "armor": 3,
+    "enchantability": 9,
+    "toughness": 0.7,
+    "knockback_resistance": 0,
+    "repair": [],
+    "repair_source": "null"
+  },
+  "red_villager_knight_chestplate": {
+    "source_class": "RedVillagerKnightArmorItem",
+    "part": "Chestplate",
+    "durability": 400,
+    "armor": 7,
+    "enchantability": 10,
+    "toughness": 2,
+    "knockback_resistance": 0,
+    "repair": [],
+    "repair_source": "null"
+  },
+  "villager_knight_leggings": {
+    "source_class": "RedVillagerKnightArmorItem",
+    "part": "Leggings",
+    "durability": 375,
+    "armor": 5,
+    "enchantability": 10,
+    "toughness": 2,
+    "knockback_resistance": 0,
+    "repair": [],
+    "repair_source": "null"
+  },
+  "villager_knight_boots": {
+    "source_class": "RedVillagerKnightArmorItem",
+    "part": "Boots",
+    "durability": 325,
+    "armor": 4,
+    "enchantability": 10,
+    "toughness": 2,
+    "knockback_resistance": 0,
+    "repair": [],
+    "repair_source": "null"
+  },
+  "blue_villager_knight_helmet": {
+    "source_class": "BlueVillagerKnightArmorItem",
+    "part": "Helmet",
+    "durability": 275,
+    "armor": 5,
+    "enchantability": 10,
+    "toughness": 2,
+    "knockback_resistance": 0,
+    "repair": [],
+    "repair_source": "null"
+  },
+  "blue_villager_knight_chestplate": {
+    "source_class": "BlueVillagerKnightArmorItem",
+    "part": "Chestplate",
+    "durability": 400,
+    "armor": 7,
+    "enchantability": 10,
+    "toughness": 2,
+    "knockback_resistance": 0,
+    "repair": [],
+    "repair_source": "null"
+  },
+  "green_villager_knight_helmet": {
+    "source_class": "GreenVillagerKnightArmorItem",
+    "part": "Helmet",
+    "durability": 275,
+    "armor": 5,
+    "enchantability": 10,
+    "toughness": 2,
+    "knockback_resistance": 0,
+    "repair": [],
+    "repair_source": "null"
+  },
+  "green_villager_knight_chestplate": {
+    "source_class": "GreenVillagerKnightArmorItem",
+    "part": "Chestplate",
+    "durability": 400,
+    "armor": 7,
+    "enchantability": 10,
+    "toughness": 2,
+    "knockback_resistance": 0,
+    "repair": [],
+    "repair_source": "null"
+  },
+  "purple_villager_knight_helmet": {
+    "source_class": "PurpleVillagerKnightArmorItem",
+    "part": "Helmet",
+    "durability": 275,
+    "armor": 5,
+    "enchantability": 10,
+    "toughness": 2,
+    "knockback_resistance": 0,
+    "repair": [],
+    "repair_source": "null"
+  },
+  "purple_villager_knight_chestplate": {
+    "source_class": "PurpleVillagerKnightArmorItem",
+    "part": "Chestplate",
+    "durability": 400,
+    "armor": 7,
+    "enchantability": 10,
+    "toughness": 2,
+    "knockback_resistance": 0,
+    "repair": [],
+    "repair_source": "null"
+  },
+  "unlight_diamond_helmet": {
+    "source_class": "UnlightDiamondArmorItem",
+    "part": "Helmet",
+    "durability": 506,
+    "armor": 5,
+    "enchantability": 10,
+    "toughness": 2.1,
+    "knockback_resistance": 0,
+    "repair": [
+      "minecraft:diamond"
+    ],
+    "repair_source": "Ingredient.of(Items.DIAMOND)"
+  },
+  "unlight_diamond_chestplate": {
+    "source_class": "UnlightDiamondArmorItem",
+    "part": "Chestplate",
+    "durability": 736,
+    "armor": 8,
+    "enchantability": 10,
+    "toughness": 2.1,
+    "knockback_resistance": 0,
+    "repair": [
+      "minecraft:diamond"
+    ],
+    "repair_source": "Ingredient.of(Items.DIAMOND)"
+  },
+  "unlight_diamond_leggings": {
+    "source_class": "UnlightDiamondArmorItem",
+    "part": "Leggings",
+    "durability": 690,
+    "armor": 5,
+    "enchantability": 10,
+    "toughness": 2.1,
+    "knockback_resistance": 0,
+    "repair": [
+      "minecraft:diamond"
+    ],
+    "repair_source": "Ingredient.of(Items.DIAMOND)"
+  },
+  "unlight_diamond_boots": {
+    "source_class": "UnlightDiamondArmorItem",
+    "part": "Boots",
+    "durability": 598,
+    "armor": 4,
+    "enchantability": 10,
+    "toughness": 2.1,
+    "knockback_resistance": 0,
+    "repair": [
+      "minecraft:diamond"
+    ],
+    "repair_source": "Ingredient.of(Items.DIAMOND)"
+  },
+  "herobrine_obsidian_diamond_helmet": {
+    "source_class": "HerobrineObsidianDiamondArmorHelmetItem",
+    "part": "Helmet",
+    "durability": 500,
+    "armor": 16,
+    "enchantability": 0,
+    "toughness": 2,
+    "knockback_resistance": 0,
+    "repair": [],
+    "repair_source": "null"
+  },
+  "herobrine_obsidian_diamond_chestplate": {
+    "source_class": "HerobrineObsidianDiamondArmorChestplateItem",
+    "part": "Chestplate",
+    "durability": 600,
+    "armor": 24,
+    "enchantability": 0,
+    "toughness": 2,
+    "knockback_resistance": 0,
+    "repair": [],
+    "repair_source": "null"
+  },
+  "broken_diamond_helmet": {
+    "source_class": "BrokenDiamondArmorItem",
+    "part": "Helmet",
+    "durability": 110,
+    "armor": 3,
+    "enchantability": 9,
+    "toughness": 1,
+    "knockback_resistance": 0,
+    "repair": [],
+    "repair_source": "null"
+  },
+  "broken_diamond_chestplate": {
+    "source_class": "BrokenDiamondArmorItem",
+    "part": "Chestplate",
+    "durability": 160,
+    "armor": 5,
+    "enchantability": 9,
+    "toughness": 1,
+    "knockback_resistance": 0,
+    "repair": [],
+    "repair_source": "null"
+  },
+  "broken_diamond_leggings": {
+    "source_class": "BrokenDiamondArmorItem",
+    "part": "Leggings",
+    "durability": 150,
+    "armor": 6,
+    "enchantability": 9,
+    "toughness": 1,
+    "knockback_resistance": 0,
+    "repair": [],
+    "repair_source": "null"
+  },
+  "broken_diamond_boots": {
+    "source_class": "BrokenDiamondArmorItem",
+    "part": "Boots",
+    "durability": 130,
+    "armor": 2,
+    "enchantability": 9,
+    "toughness": 1,
+    "knockback_resistance": 0,
+    "repair": [],
+    "repair_source": "null"
+  },
+  "red_villager_knight_helmet": {
+    "source_class": "RedVillagerKnightArmorItem",
+    "part": "Helmet",
+    "durability": 275,
+    "armor": 5,
+    "enchantability": 10,
+    "toughness": 2,
+    "knockback_resistance": 0,
+    "repair": [],
+    "repair_source": "null"
+  }
+}

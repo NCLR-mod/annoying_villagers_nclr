@@ -132,13 +132,7 @@ const WEAPONS: &[&str] = &[
     "wooden_door",
     "woopie_the_sword",
 ];
-fn shield(id: &str) -> bool {
-    matches!(
-        id.strip_prefix(NS),
-        Some("ender_aegis" | "gem_shield" | "heater_shield" | "netherite_shield")
-    )
-}
-fn desired_bonuses(weapon: &str, off: &str, armor: &[&str]) -> [f64; 4] {
+fn desired_bonuses(weapon: &str, _off: &str, armor: &[&str]) -> [f64; 4] {
     let attack = if super::native_stats::ATTACK.contains(&weapon){0.}else{match weapon {
         "annoying_villagers_nclr:legendary_sword" => 2.0,
         "annoying_villagers_nclr:blue_demon_trident" => 1.0,
@@ -158,27 +152,10 @@ fn desired_bonuses(weapon: &str, off: &str, armor: &[&str]) -> [f64; 4] {
     let pieces = armor
         .iter()
         .enumerate()
-        .filter(|(i, id)| id.starts_with(NS) && !super::native_stats::ARMOR.contains(id) && super::armor::armor_asset(id, *i).is_some())
+        .filter(|(i, id)| id.starts_with(NS) && !super::native_stats::ARMOR.contains(id) && !super::armor_rules::is_fix(id) && super::armor::armor_asset(id, *i).is_some())
         .count() as f64;
     let defense = pieces * 1.5;
-    let speed = if weapon == "annoying_villagers_nclr:blue_demon_trident"
-        || armor.contains(&"annoying_villagers_nclr:blue_demon_chestplate")
-    {
-        0.08
-    } else {
-        0.0
-    };
-    [
-        attack,
-        defense
-            + if shield(weapon) || shield(off) {
-                1.0
-            } else {
-                0.0
-            },
-        speed,
-        pieces * 2.0,
-    ]
+    [attack, defense, 0., pieces*2.0]
 }
 impl Equipment {
     pub fn capture(&self, host: &mut dyn ServerHost, event: &LivingDeathEvent<'_>) {
@@ -338,7 +315,7 @@ impl Equipment {
                 })
                 .collect();
             let refs: Vec<&str> = armor.iter().map(String::as_str).collect();
-            super::additions::sets(host, player.entity(), &refs);
+            super::armor_rules::tick(host,player,now);
             let bonuses = desired_bonuses(&weapon, &off, &refs);
             for (i, (attribute, name, operation)) in [
                 (
@@ -406,7 +383,7 @@ mod tests {
                 "",
                 &["", "annoying_villagers_nclr:blue_demon_chestplate", "", ""]
             ),
-            [0., 0., 0.08, 0.]
+            [0.;4]
         );
         assert_eq!(
             desired_bonuses(
@@ -419,7 +396,7 @@ mod tests {
                     "annoying_villagers_nclr:ruby_boots"
                 ]
             ),
-            [0., 6., 0., 8.]
+            [0.;4]
         );
         assert_eq!(
             desired_bonuses("", "", &["", "minecraft:diamond_chestplate", "", ""]),
@@ -433,10 +410,10 @@ mod tests {
         }
         let a = "annoying_villagers_nclr:gem_shield";
         let b = "annoying_villagers_nclr:ender_aegis";
-        assert_eq!(desired_bonuses(a, b, &[]), [0., 1., 0., 0.]);
+        assert_eq!(desired_bonuses(a, b, &[]), [0.;4]);
         assert_eq!(
             desired_bonuses("annoying_villagers_nclr:null_weapon", a, &[]),
-            [0., 1., 0., 0.]
+            [0.;4]
         );
         assert_eq!(
             desired_bonuses(

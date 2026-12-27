@@ -18,6 +18,17 @@ for n,g in S.items():
  else:
   v=c['minecraft:repairable']['items'];assert (v if isinstance(v,list) else [v])==g['repair'],n
  if g['fire_resistant']:assert c['minecraft:damage_resistant']['types']=='#minecraft:is_fire',n
+A=json.loads((R/'tools/verified_source_armor_stats.json').read_text())
+for n,g in A.items():
+ c=json.loads((D/'item'/f'{n}.json').read_text())['components'];slot={'Helmet':'head','Chestplate':'chest','Leggings':'legs','Boots':'feet'}[g['part']];a={x['type']:x['amount'] for x in c['minecraft:attribute_modifiers'] if x.get('slot')==slot}
+ assert c['minecraft:max_damage']==g['durability'],n
+ for typ,k in [('minecraft:armor','armor'),('minecraft:armor_toughness','toughness'),('minecraft:knockback_resistance','knockback_resistance')]:assert math.isclose(a[typ],g[k],abs_tol=1e-5),n
+ if g['enchantability']==0:assert c.get('!minecraft:enchantable')=={},n
+ else:assert c['minecraft:enchantable']['value']==g['enchantability'],n
+ if not g['repair']:assert c.get('!minecraft:repairable')=={},n
+ else:
+  v=c['minecraft:repairable']['items'];assert (v if isinstance(v,list) else [v])==g['repair'],n
+print(f'{len(A)} original armor specifications verified')
 attack=set();armor=set()
 for p in (D/'item').glob('*.json'):
  c=json.loads(p.read_text()).get('components',{});a=c.get('minecraft:attribute_modifiers',[])

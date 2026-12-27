@@ -93,3 +93,6 @@
 - `shadow_pillars.rs` 使用 SDK 原生 item_display 映射三槽，以现有授权暗影黑曜石贴图制作独立短柱物品和 10 点真实投射物。预警约 40 tick（移动端适配，不声称原 Rig 时长），按上/左/右发射，全部 Boss 总量最多 12 个、每 tick 最多 3 发；第二形态已追踪的有效攻击者才可触发格挡、消费上/右/左一槽并反击，不叠加无条件免疫。SDK 投射物挂载/移位/速度接口按固定源实现核对，尚未验证设备实际渲染。命中适配 slowness、不命中盟友和创/旁观玩家；原版 indirectMagic/完整眩晕及原专属区分箭种仍待扩展。
 - 充能/射击/格挡冷却在 Boss 持久化 tag，装饰 display 与 UUID/槽位绑定；区块重载清除旧 display 后恢复，进入献祭清空，死亡/离场/跨维度清理，不永久改变地形，投射物请求失败不无限重试。尚需实测原版水陆战斗、多人齐射、重载与帧率。
 - 新增真实实体及物品 ID 各 1，55/55 Rust 单测、WASM cargo check、674 JSON 及本地资源引用检查通过。preview.2 不包含此次或七高级分身第二阶段候选。
+
+## 0.7.0-preview.3 完整 HMOD（02:55）
+源码 commit `12eeaa31466b249f78468c6e8903b91a64f96bf8`，首次加入七高级 HIM 献祭复活与暗影三槽悬浮短柱。官方工具完成优化 WASM 编译（2m11s）、完整打包、`check`、`fits --build c666da0ce8ba97d5542e9d321d40f9df10455e29`。13,750,382 字节，1041 ZIP 成员且 CRC 全部通过，包内包含 `src/boss_phase.rs` 与 `src/shadow_pillars.rs`；WASM 17,402,222 字节，SHA512 `56a682848d621230f974f9532c7e1a3d1b649a5dccda1238302e29e17ef63a1775fc58c28f9341c0f3080f7ed4f04fd791fc06fe595a688c5d4a447c0bf09d67` 匹配 manifest，HMOD SHA256 `1811067e714200b36e50f59ebc79c7f3a7b01380245b6542058e87b8eff29597`。保存在独立 verified-0.7.0-preview.3 文件夹，未公开发布，未实测。后续继续实现 NPC 弓箭、有限补给和装备进阶。

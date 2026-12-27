@@ -12,7 +12,7 @@ const NULL:&str=super::null_weapons::NULL;
 const TAG:&str="av_hazard_v1_";
 const MAX_ELECTRIC:usize=64;
 const MAX_HOLES:usize=8;
-pub fn controlled(k:&str)->bool{matches!(k,PHASE|AREA|HOLE|super::transport::KIND|super::snake::KIND)}
+pub fn controlled(k:&str)->bool{matches!(k,PHASE|AREA|HOLE|super::transport::KIND|super::snake::KIND|super::earth::WALL|super::earth::FLOAT|super::earth::SHOT)}
 type V=[f64;3];
 fn sub(a:V,b:V)->V{std::array::from_fn(|i|a[i]-b[i])}
 fn len(v:V)->f64{v.into_iter().map(|x|x*x).sum::<f64>().sqrt()}

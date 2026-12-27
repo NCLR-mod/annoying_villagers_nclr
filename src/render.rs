@@ -144,6 +144,9 @@ impl SkinRenderers {
         event.renderers.register(super::hazards::HOLE.to_string(),Arc::new(BlackHoleRenderer));
         event.renderers.register(super::transport::KIND.to_string(),Arc::new(PortalRenderer));
         event.renderers.register(super::snake::KIND.to_string(),Arc::new(SnakeRenderer));
+        event.renderers.register(super::earth::WALL.to_string(),Arc::new(EarthRenderer(false)));
+        event.renderers.register(super::earth::FLOAT.to_string(),Arc::new(EarthRenderer(false)));
+        event.renderers.register(super::earth::SHOT.to_string(),Arc::new(EarthRenderer(true)));
         event.renderers.register(super::null_skeletons::KIND.to_string(),Arc::new(NullSkeletonRenderer{held:Arc::clone(&self.held)}));
         for id in super::null_weapons::KINDS{
             event.renderers.register(id.to_string(),Arc::new(FloatingNullTool{held:Arc::clone(&self.held)}));
@@ -1009,3 +1012,6 @@ struct SnakeRenderer;
 impl EntityRenderer for SnakeRenderer{fn submit(&self,e:&EntityRenderState,d:&mut dyn BlockEntityDrawContext)->Result<(),String>{
  let length=e.living.map(|l|l.scale).unwrap_or(1.).clamp(0.0625,16.)*16.;d.push();d.rotate_about([0.,1.,0.],-e.yaw,[0.;3]);d.rotate_about([1.,0.,0.],e.pitch,[0.;3]);let tex="annoying_villagers_nclr:item/boss_skill/snake_segment";let chain=[-1.4,-1.4,-length];let tip=[1.4,1.4,0.2];d.cube(chain,tip,std::array::from_fn(|_|Some(CubeFace::new(tex))),0xffffff);d.unlit(true);d.cube([-0.55,-0.55,-length],[0.55,0.55,1.],std::array::from_fn(|_|Some(CubeFace::new(tex))),0xaa66ff);d.unlit(false);d.pop();Ok(())
 }}
+
+struct EarthRenderer(bool);
+impl EntityRenderer for EarthRenderer{fn submit(&self,e:&EntityRenderState,d:&mut dyn BlockEntityDrawContext)->Result<(),String>{let mat=e.living.map(|l|((l.scale-1.)*10.).round().max(0.)as usize).unwrap_or(0).min(super::earth::TEXTURES.len()-1);let tex=super::earth::TEXTURES[mat];d.push();if self.0{d.rotate_about([1.,1.,0.],e.age*12.,[0.,0.5,0.]);}let size=if mat==8{[-3.,0.,-3.]}else{[-8.,0.,-8.]};let max=if mat==8{[3.,24.,3.]}else{[8.,16.,8.]};d.cube(size,max,std::array::from_fn(|_|Some(CubeFace::new(tex))),0xffffff);d.pop();Ok(())}}

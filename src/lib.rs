@@ -264,7 +264,7 @@ impl Hooks for VillageCombat {
                 // Scripted transition is advanced separately; no ordinary AI while
                 // an entity has been immobilised or is riding another entity.
                 if tick%10==0 && ((kind=="annoying_villagers_nclr:blue_demon"&&self.story.phase_tracked(host,*entity))||self.story.observe(host,*entity,kind,&nearby)){continue;}
-                if mob.no_ai(host)==Some(true)||entity.is_passenger(host)==Some(true){continue;}
+                if mob.no_ai(host)==Some(true)||entity.is_passenger(host)==Some(true)||self.skills.barrage_active(host,*entity){continue;}
                 if (kind!=IRON&&self.elite.intercept(host,*entity,kind,&shots,tick,&self.shields))||tick%10!=0{continue}
                 if kind=="annoying_villagers_nclr:blue_demon"{if entity.vehicle(host).is_some(){continue}if entity.is_in_water(host)==Some(true){story::effect(host,*entity,"minecraft:dolphins_grace",30,0);story::effect(host,*entity,"minecraft:water_breathing",30,0);}}
                 let mut target=None;

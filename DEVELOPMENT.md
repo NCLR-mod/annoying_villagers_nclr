@@ -8,20 +8,20 @@
 ## 已完成的本地候选改动（未发布）
 - `combat_schedule.rs`：全局战斗预算按玩家区域轮转；同一原始实体窗口停留足够轮次，避免双层调度相位共振；NPC 独立 UUID 攻击冷却与 Steve 每第三次攻击的连击，保留 8/96/16 级扫描边界。
 - `lib.rs` / `tactics.rs`：共享选敌规则、重新验证原生 AI 当前目标、和平保护创/旁观玩家（创/旁观不会成为选敌目标）、队友过滤、不对 NoAI 或乘骑中的生物执行普通战斗；修复 `vessel_target_goal` 中真实玩家错误被选为高优先级目标。注意阵营设定本身保留，仍需实机验证。
-- `skills.rs`：延迟黑曜石弹幕、Null 召唤、冲击波和其随从追踪绑定实体 UUID，限制跨维度/死亡/换 ID 后的误触发；死神 HIM 技能在正确近距离才消耗冷却。
+- `skills.rs`：延迟黑曜石弹幕、Null 召唤、冲击波和其随从追踪绑定实体 UUID，限制跨维度/死亡/换 ID 后的误触发；死神 HIM 技能在正确近距离才消耗冷却。后续根据原作者 `ShadowHerobrineEntity` 的实际代码，将完整版暗影 HIM 的黑曜石机枪从四发散射提升为 20 个连续 tick 的站桩连发，之后 200–299 tick 冷却。原版每 tick 5 发；NCLR 移动端兼容实现每 tick 最多两发、全局四发预算（多 Boss 争抢预算时略延长），保留低级分身短弹幕。速度适配原版 2.5，目标/宿主失效时停止，尚非原版完全等同。
 - `reinforcements.rs`：新增独立生存玩法“村民红色信号弹”，烟花火箭 + 红色染料 + 绿宝石合成。右键在安全开阔地最多召集 3 名绿村骑，60 秒冷却，附近绿村骑数量封顶 6；遵守和平难度、未加载区块、液体和落点碰撞限制。保留原有 Guard 阵营，不宣称是友方召唤物。
 - `encounters.rs`：检查固定版 Horizon 引擎源表后确认村民模板继承 Misc 类别，而自然生成跳过 Misc。因此不依赖无效的村侦 biome modifier，改为主世界生存/冒险中的可控事件：每 90 秒一次全局最多两名巡逻/旅行 NPC，遵守 spawn_mobs / spawn_monsters、难度、全局及附近实体上限、加载区块、地面与天空条件、距所有玩家至少 12 格。不更改现有实体模板或存档 ID。`herobrine_scouts.json` 保留低级 HIM 的原生 biome modifier；实际自然刷怪仍需实机验证。
 - `.gitignore`：忽略精确 SDK 本地恢复缓存。
 
 ## 验证记录
 - SDK 官方发布页的 `api-source.tar.xz` SHA256 通过核对：`725a849b938782003ed4aa41f798774c0f17f75ed858acec49ef8ebf14115b04`。Rust 安装并核验 `1.99.1 (58cf8f9c3 2026-10-13)`。
-- 首轮全量单测：32/33，旧有 `tactics::vessel_target_goal` 失败（实际人体被列入高优先级，不符项目测试）；修复后 34/34。加入红色信号弹：36/36；新增可控巡逻事件：38/38 单测通过（`cargo +1.99.1 test --locked --lib`）。测试验证算法和 SDK API 编译，非游戏运行验证。
+- 首轮全量单测：32/33，旧有 `tactics::vessel_target_goal` 失败（实际人体被列入高优先级，不符项目测试）；修复后 34/34。加入红色信号弹：36/36；新增可控巡逻事件：38/38；暗影 HIM 弹幕完善：39/39 单测通过（`cargo +1.99.1 test --locked --lib`）。测试验证算法和 SDK API 编译，非游戏运行验证。
 - 原始资源静态 JSON 检查：666 个 JSON 文件可解析。更新后 `python tools/check_resources.py` 验证 670 个 JSON 以及本地物品注册、创造栏、配方、实体及模型引用，无缺失（原版资源路径不在此脚本检查范围）。
 - WASM 目标 `cargo +1.99.1 check --locked --target wasm32-unknown-unknown --features horizon-mod-api/wasm-guest` 最新全量源码已通过；固定源码构建官方 cargo-horizon-mod CLI/HMOD 打包仍在进行；在官方打包成功前不更新旧 `horizon-mod.toml` 中 0.6.5 的 WASM SHA512 或宣称新 HMOD 已生成。
 
 ## 参考与许可证（2026-12-28）
 - 原作者 mod 文件 [2.0.9](https://www.curseforge.com/minecraft/mc-mods/annoying-villagers/files/10240656) 说明项目拆分出 Herobrine Vessels。主页旧 Source 链接目前重定向 AnnoyingLib。
-- [AnnoyingLib](https://github.com/PlaIsMe/AnnoyingLib)、[HerobrineVessels](https://github.com/PlaIsMe/HerobrineVessels)、[SmartNpc](https://github.com/PlaIsMe/SmartNpc)、[EpicFight_AnnoyingVillagers](https://github.com/PlaIsMe/EpicFight_AnnoyingVillagers)：作者公开仓库及 GPL 声明；已阅读具体 Java 目标类/实体注册的相关内容，包括 AVNpc、ObsidianMachineGunGoal、ShadowHerobrineShootDarkObGoal、ShadowHerobrineSummonDarkObGoal、HerobrineVesselsModEntities。NOTICE 明确部分素材另有第三方许可，不能据 GPL 自动认定所有素材可再使用。
+- [AnnoyingLib](https://github.com/PlaIsMe/AnnoyingLib)、[HerobrineVessels](https://github.com/PlaIsMe/HerobrineVessels)、[SmartNpc](https://github.com/PlaIsMe/SmartNpc)、[EpicFight_AnnoyingVillagers](https://github.com/PlaIsMe/EpicFight_AnnoyingVillagers)：作者公开仓库及 GPL 声明；已阅读具体 Java 目标类/实体注册的相关内容，包括 AVNpc、ObsidianMachineGunGoal、ShadowHerobrineShootDarkObGoal、ShadowHerobrineSummonDarkObGoal、HerobrineVesselsModEntities。进一步核查 [ShadowHerobrineEntity（1.20.1）](https://github.com/PlaIsMe/HerobrineVessels/blob/1.20.1/src/main/java/com/pla/herobrine_vessels/entity/ShadowHerobrineEntity.java) 的 20 tick 连发、200–299 tick 冷却、三块悬浮黑曜石上/左/右形成的技能储备、40 tick 格挡冷却、200–599 tick 再召集。下一轮应优先研究三黑曜石悬浮与格挡/射击的消耗、UUID 恢复及边界清理，使用现有授权资源，不直接复制源 Java 类。NOTICE 明确部分素材另有第三方许可，不能据 GPL 自动认定所有素材可再使用。
 - [基岩版重置版 1.2.97 公开视频介绍](https://www.bilibili.com/video/BV1xm421G7yZ/)：描述红色信号弹召唤绿村骑、不同侦察装备、弓兵、灾厄令牌等。红色信号弹为独立适配的玩法，并非复刻原资产或网易代码。B 站播放页面云浏览器 412 自动验证失败，不宣称观看了完整视频。
 - [网易版生存视频页面](https://www.douyin.com/video/7714691563251001003)、[网易版更好的武器包介绍](https://www.bilibili.com/video/BV1CF4m1T7X8/) 和 [心相试炼/战神之刃视频介绍](https://www.douyin.com/video/7401122872334372147)：仅索引/文字简介已查，具体数值、动画、掉落与玩法细节待进一步可访问证据。抖音真实页面标题已验证，但播放器显示 Unable to play media / 00:00，未实际看完视频。
 - [官方固定 SDK](https://github.com/horizon-rust/horizon/releases/tag/sdk-c666da0ce8ba97d5542e9d321d40f9df10455e29)，[SDK 项目文档](https://github.com/horizon-rust/horizon/blob/main/docs/modding/src/reference/sdk/03-in-a-project.md)。`BiomeModifiersRegistrar` 的精确 SDK 注释证实 `data/<ns>/neoforge/biome_modifier/` 可增加自然生成数据；仍须引擎设备验证。

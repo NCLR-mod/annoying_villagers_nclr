@@ -52,7 +52,7 @@ struct Zone{owner:u32,uuid:u128,level:LevelRef,expires:u64}
 #[derive(Clone,Copy)]
 struct Transform{level:LevelRef,pos:[f64;3],attacker:i32}
 #[derive(Clone,Copy)]
-struct Barrage{owner:u32,owner_uuid:u128,target:u32,target_uuid:u128,next:u64,left:u8}
+struct Barrage{owner:u32,owner_uuid:u128,target:u32,target_uuid:u128,next:u64,left:u8,interval:u64,volleys:u8}
 #[derive(Clone,Copy)]
 struct Summon{owner:u32,owner_uuid:u128,target:u32,target_uuid:u128,due:u64}
 #[derive(Clone,Copy)]
@@ -70,6 +70,20 @@ pub struct Skills{state:Mutex<Runtime>,particle_keys:Mutex<Option<(ParticleKey,P
 fn kind(host:&dyn Host,entity:EntityRef)->Option<String>{entity.kind(host).map(|k|k.id(host))}
 // Check range before taking a long ability cooldown; movement may make the
 // same target eligible on the next combat scan.
+// Upstream full Shadow Herobrine maintains a 20-tick stationary machine-gun
+// window and takes 200–299 ticks to recharge afterwards. It fires five blocks
+// per tick in Java. Horizon on mobile uses a two-projectile volley under one
+// global four-projectile budget; lower clones keep their existing short attack.
+fn barrage_spec(kind:&str)->Option<(u8,u64,u8)>{
+    match kind {
+        "annoying_villagers_nclr:shadow_herobrine"=>Some((20,1,2)),
+        "annoying_villagers_nclr:shadow_herobrine_clone"|"annoying_villagers_nclr:low_shadow_herobrine_clone"=>Some((4,5,1)),
+        _=>None,
+    }
+}
+fn barrage_cooldown(kind:&str,now:u64,id:u32)->u64{
+    if kind=="annoying_villagers_nclr:shadow_herobrine"{220+(now+u64::from(id))%100}else{100}
+}
 fn skill_range_ready(kind:&str,distance2:f64)->bool {
     match kind {
         "annoying_villagers_nclr:blue_demon" => distance2<=25.0,
@@ -134,12 +148,15 @@ fn fire_glaive(host:&mut dyn ServerHost,owner:EntityRef)->bool{
     fire_projectile(host,owner,"annoying_villagers_nclr:glaive_slice_projectile",0.0,1.6,0.0)
 }
 fn aim_and_fire(host:&mut dyn ServerHost,entity:EntityRef,target:EntityRef,glaive:bool)->bool{
+    aim_and_fire_variant(host,entity,target,glaive,false)
+}
+fn aim_and_fire_variant(host:&mut dyn ServerHost,entity:EntityRef,target:EntityRef,glaive:bool,full_barrage:bool)->bool{
     if entity.is_alive(host)!=Some(true)||entity.level(host)!=target.level(host)||!safe_target(host,target)||super::friends(host,entity,target){return false}
     if let (Some(from),Some(to))=(entity.position(host),target.position(host)){
         let dx=to[0]-from[0];let dz=to[2]-from[2];let dy=to[1]-from[1];
         let yaw=(-dx.atan2(dz)).to_degrees() as f32;
         let pitch=(-dy.atan2((dx*dx+dz*dz).sqrt())).to_degrees() as f32;
-        let _=entity.set_rotation(host,yaw,pitch);if glaive{fire_glaive(host,entity)}else{fire_obsidian(host,entity)}
+        let _=entity.set_rotation(host,yaw,pitch);if glaive{fire_glaive(host,entity)}else if full_barrage{fire_projectile(host,entity,"annoying_villagers_nclr:obsidian_skill_projectile",0.0,2.5,0.35)}else{fire_obsidian(host,entity)}
     }else{false}
 }
 impl Skills{
@@ -234,6 +251,10 @@ impl Skills{
         };
         if success{*e.cancellation_result=InteractionResult::SuccessServer;Flow::Cancel}else{Flow::Continue}
     }
+    pub fn barrage_active(&self,host:&dyn ServerHost,entity:EntityRef)->bool{
+        let Some(uuid)=entity.known_uuid(host)else{return false};
+        self.state.lock().is_ok_and(|s|s.barrages.iter().any(|b|b.owner_uuid==uuid&&b.volleys>1&&b.left>0))
+    }
     pub fn combat(&self,host:&mut dyn ServerHost,entity:EntityRef,kind:&str,target:EntityRef,distance2:f64){
         self.voice(host,entity,kind,Voice::Fight);
         if !is_boss(kind)&&kind!="annoying_villagers_nclr:blue_demon"{return}
@@ -247,18 +268,18 @@ impl Skills{
             if s.boss_cd.get(&owner_uuid).is_some_and(|t|*t>now){false}
             else{
                 if s.boss_cd.len()>512{s.boss_cd.retain(|_,v|*v>now);}
-                s.boss_cd.insert(owner_uuid,now+if kind=="annoying_villagers_nclr:blue_demon"{1200}else if kind=="annoying_villagers_nclr:null"{600+(now+entity.id() as u64)%601}else if kind=="annoying_villagers_nclr:glaive_herobrine"{600}else if kind=="annoying_villagers_nclr:sledgehammer_herobrine"{1200}else{100});true
+                s.boss_cd.insert(owner_uuid,now+if kind=="annoying_villagers_nclr:blue_demon"{1200}else if kind=="annoying_villagers_nclr:null"{600+(now+entity.id() as u64)%601}else if kind=="annoying_villagers_nclr:glaive_herobrine"{600}else if kind=="annoying_villagers_nclr:sledgehammer_herobrine"{1200}else{barrage_cooldown(kind,now,entity.id())});true
             }
         }else{false};
         if !admitted{return}
         if kind=="annoying_villagers_nclr:blue_demon" {
             if distance2<=25.0 && !self.start_zone(host,entity){if let Ok(mut s)=self.state.lock(){s.boss_cd.remove(&owner_uuid);}}
-        }else if matches!(kind,"annoying_villagers_nclr:shadow_herobrine"|"annoying_villagers_nclr:shadow_herobrine_clone"|"annoying_villagers_nclr:low_shadow_herobrine_clone")&&distance2>=16.&&distance2<=256. {
+        }else if let Some((duration,interval,volleys))=barrage_spec(kind) {
             let admitted=if let Ok(mut s)=self.state.lock(){
                 if s.barrages.len()>=8||s.barrages.iter().any(|b|b.owner==entity.id()){false}
-                else{let next=s.tick+1;s.barrages.push(Barrage{owner:entity.id(),owner_uuid,target:target.id(),target_uuid,next,left:4});true}
+                else{let next=s.tick+1;s.barrages.push(Barrage{owner:entity.id(),owner_uuid,target:target.id(),target_uuid,next,left:duration,interval,volleys});true}
             }else{false};
-            if admitted{sound(host,entity,"shadow_herobrine_say_obsidian_machine_gun",0.85);}
+            if admitted{sound(host,entity,"shadow_herobrine_say_obsidian_machine_gun",0.85);}else if let Ok(mut s)=self.state.lock(){let next=s.tick+20;s.boss_cd.insert(owner_uuid,next);}
         }else if kind=="annoying_villagers_nclr:glaive_herobrine"&&distance2>=16.0&&distance2<=256.0{
             if aim_and_fire(host,entity,target,true){sound(host,entity,"blade_clash",0.7);}
         }else if kind=="annoying_villagers_nclr:sledgehammer_herobrine"&&distance2<=256.0{
@@ -293,7 +314,11 @@ impl Skills{
             s.zones.retain(|z|z.expires>now);
             s.awakens.retain(|_,until|*until>now);
             let mut shots=Vec::new();
-            for b in &mut s.barrages{if b.next<=now&&b.left>0&&shots.len()<4{shots.push(*b);b.left-=1;b.next=now+5;}}
+            let mut budget=4u8;
+            // Rotate scheduling priority so simultaneous boss casts do not
+            // permanently starve the tail of the bounded barrage queue.
+            let n=s.barrages.len();if n>1{s.barrages.rotate_left((now as usize)%n);}
+            for b in &mut s.barrages{if b.next<=now&&b.left>0&&budget>0{let mut shot=*b;shot.volleys=shot.volleys.min(budget);budget-=shot.volleys;shots.push(shot);b.left-=1;b.next=now+b.interval;}}
             s.barrages.retain(|b|b.left>0);
             let mut calls=Vec::new();
             s.summons.retain(|a|{if a.due<=now&&calls.len()<2{calls.push(*a);false}else{true}});
@@ -311,9 +336,17 @@ impl Skills{
                 }}
             }
         }
-        for b in shots{if let (Some(owner),Some(target))=(host.entity(b.owner).filter(|e|e.known_uuid(host)==Some(b.owner_uuid)),host.entity(b.target).filter(|e|e.known_uuid(host)==Some(b.target_uuid))){
-            let _=aim_and_fire(host,owner,target,false);
-        }}
+        let mut cancelled=Vec::new();
+        for b in shots{
+            let (Some(owner),Some(target))=(host.entity(b.owner).filter(|e|e.known_uuid(host)==Some(b.owner_uuid)),host.entity(b.target).filter(|e|e.known_uuid(host)==Some(b.target_uuid)))else{cancelled.push(b.owner_uuid);continue};
+            let full=b.interval==1;
+            let eligible=owner.is_alive(host)==Some(true)&&owner.level(host)==target.level(host)&&safe_target(host,target)&&!super::friends(host,owner,target)
+                &&owner.is_passenger(host)!=Some(true)&&host.mob(owner).is_some_and(|m|m.no_ai(host)!=Some(true));
+            if !eligible{cancelled.push(b.owner_uuid);continue;}
+            if full{if let Some(m)=host.mob(owner){let _=m.stop(host);let _=m.set_target(host,None);}let _=owner.set_velocity(host,[0.;3]);}
+            for _ in 0..b.volleys{let _=aim_and_fire_variant(host,owner,target,false,full);}
+        }
+        if !cancelled.is_empty(){if let Ok(mut s)=self.state.lock(){s.barrages.retain(|b|!cancelled.contains(&b.owner_uuid));}}
         for w in waves{
             let Some(owner)=host.entity(w.owner).filter(|e|e.known_uuid(host)==Some(w.owner_uuid))else{continue};
             if owner.level(host)!=Some(w.level)||owner.is_alive(host)!=Some(true){continue}
@@ -406,7 +439,14 @@ impl Skills{
 
 #[cfg(test)]
 mod cooldown_range_tests {
-    use super::skill_range_ready;
+    use super::{skill_range_ready,barrage_spec,barrage_cooldown};
+    #[test]
+    fn shadow_barrage_preserves_duration_and_recharge_with_mobile_budget(){
+        assert_eq!(barrage_spec("annoying_villagers_nclr:shadow_herobrine"),Some((20,1,2)));
+        assert_eq!(barrage_spec("annoying_villagers_nclr:shadow_herobrine_clone"),Some((4,5,1)));
+        assert_eq!(barrage_spec("annoying_villagers_nclr:null"),None);
+        for n in 0..100 {assert!((220..=319).contains(&barrage_cooldown("annoying_villagers_nclr:shadow_herobrine",n,5)));}
+    }
     #[test]
     fn cooldown_only_starts_when_skill_range_matches() {
         assert!(!skill_range_ready("annoying_villagers_nclr:blue_demon",25.01));

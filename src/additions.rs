@@ -7,12 +7,11 @@ use mod_api::*;
 use std::{collections::HashMap, sync::Mutex};
 pub const IRON: &str = "annoying_villagers_nclr:iron_golem_warrior";
 const BLUE: &str = "annoying_villagers_nclr:blue_demon";
-const CHEST: &str = "annoying_villagers_nclr:blue_demon_chestplate";
 const HELM: &str = "annoying_villagers_nclr:herobrine_obsidian_diamond_helmet";
 #[derive(Default)]
 pub struct Extras {
     hits: Mutex<Vec<(u32, u32)>>,
-    charge: Mutex<HashMap<u128, (u8, u64, u64)>>,
+    charge: Mutex<HashMap<u128, u64>>,
 }
 impl Extras {
     pub fn hit(&self, e: &LivingDamagePostEvent<'_>) {
@@ -42,7 +41,7 @@ impl Extras {
             .unwrap_or_default();
         if n % 600 == 0 {
             if let Ok(mut q) = self.charge.lock() {
-                q.retain(|_, x| x.2 + 1200 > n)
+                q.retain(|_, x| *x + 1200 > n)
             }
         }
         for p in h.players().server_players().into_iter().take(128) {
@@ -51,58 +50,18 @@ impl Extras {
                 .iter()
                 .find(|x| x.0 == e.id())
                 .and_then(|x| h.entity(x.1));
-            let sneak = e.is_shift_key_down(h) == Some(true);
-            if attacker.is_none() && !sneak {
-                continue;
-            }
-            let blue = stack_is(h, e, EquipmentSlot::Chest, CHEST);
-            let helm = stack_is(h, e, EquipmentSlot::Head, HELM);
-            if !blue && !helm {
-                continue;
-            }
-            let (burst, reflect) = {
-                let Ok(mut q) = self.charge.lock() else {
-                    continue;
-                };
+            if attacker.is_none() || !stack_is(h, e, EquipmentSlot::Head, HELM) { continue; }
+            let reflect = {
+                let Ok(mut q) = self.charge.lock() else { continue; };
                 let a = q.entry(p.uuid()).or_default();
-                if !blue {
-                    a.0 = 0
-                }
-                if attacker.is_some() && blue {
-                    a.0 = (a.0 + 1).min(3)
-                }
-                let burst = blue && sneak && a.0 == 3 && n >= a.1;
-                let reflect = helm && attacker.is_some() && n >= a.2 + 40;
-                if burst {
-                    a.0 = 0;
-                    a.1 = n + 200
-                }
-                if reflect {
-                    a.2 = n
-                }
-                (burst, reflect)
+                if n >= *a + 40 { *a=n; true } else { false }
             };
-            if burst {
-                effect(h, e, "minecraft:resistance", 80, 0);
-                effect(h, e, "minecraft:regeneration", 80, 1);
-                effect(h, e, "minecraft:speed", 80, 0)
-            }
-            if reflect || burst {
-                if let Some(t) = attacker.or_else(|| h.living(e)?.last_attacker(h)) {
-                    if safe_target(h, t) && !super::friends(h,e,t)
-                        && t.level(h) == e.level(h)
-                        && t.position(h)
-                            .zip(e.position(h))
-                            .is_some_and(|(a, b)| dist2(a, b) < 36.)
-                    {
-                        let _ = t.hurt(
-                            h,
-                            "minecraft:thorns",
-                            if burst { 5. } else { 3. },
-                            Some(e),
-                            Some(e),
-                        );
-                        effect(h, t, "minecraft:slowness", 30, 1);
+            if reflect {
+                if let Some(t)=attacker {
+                    if safe_target(h,t)&&!super::friends(h,e,t)&&t.level(h)==e.level(h)
+                       &&t.position(h).zip(e.position(h)).is_some_and(|(a,b)|dist2(a,b)<36.) {
+                        let _=t.hurt(h,"minecraft:thorns",3.,Some(e),Some(e));
+                        effect(h,t,"minecraft:slowness",30,1);
                     }
                 }
             }

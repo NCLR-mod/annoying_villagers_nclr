@@ -241,5 +241,8 @@
   "effect.annoying_villagers_nclr.enchant_bed_effect": "Enchant Bed Blessing",
   "effect.annoying_villagers_nclr.electrify": "Electrify",
   "tooltip.annoying_villagers_nclr.blue_storm": "Storm energy: %s / 100",
-  "tooltip.annoying_villagers_nclr.blue_controls": "Hold to throw; dual use on block: field, sneak: thunder/festival"
+  "tooltip.annoying_villagers_nclr.blue_controls": "Hold to throw; dual use on block: field, sneak: thunder/festival",
+  "tooltip.annoying_villagers_nclr.blue_chest_charge": "Chest charge: %s / 100",
+  "tooltip.annoying_villagers_nclr.blue_chest_active": "Lightning armour: %s s",
+  "tooltip.annoying_villagers_nclr.blue_chest_controls": "Take damage to charge; crouch again at full charge to activate for 30 s"
 }

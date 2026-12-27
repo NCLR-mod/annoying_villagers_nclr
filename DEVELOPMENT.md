@@ -214,3 +214,8 @@
 - 玩家长按 10 tick 松开投掷（双持潜行副手）；双持点方块电场，潜行点方块雷击，双100则祭典。20 tick 延迟电场或再投，80 tick雷击；祭典 6/10/24/70 tick 分阶段。蓝魔阶段同样按 2 tick 抽样并调用原生祭典。电场中心半径2.5、各戟1.5、100tick/每10tick伤害4，重叠同主人限一次。共享持久冷却1200/6000。
 - 雷暴露天每20 tick 5%吸引实际闪电，60–120 tick随机间隔；每次原生 EntityStruckByLightning 事件只给一件持戟2–4能量，100上限，满能量流光；双戟祭典后标记并按世界时间重置实际物品。两种语言提示。
 - 80项本地测试、WASM 检查、725 JSON 静态检查；尚无 NCLR 实机验证。原版骨骼动画、胸甲充能/吸收与 Java 按键、实际三叉戟贴图及跨存档投射物还需设备验证。
+
+### 0.7.0-preview.19 蓝恶魔胸甲
+- [BlueDemonChestplateItem](https://github.com/PlaIsMe/AnnoyingLib/blob/annoyingvillagers-26.1.2/src/main/java/com/pla/annoyingvillagers/item/BlueDemonChestplateItem.java)、[AVChestplateEvent](https://github.com/PlaIsMe/AnnoyingLib/blob/annoyingvillagers-26.1.2/src/main/java/com/pla/annoyingvillagers/event/AVChestplateEvent.java) 和 [ServerboundActivateArmor](https://github.com/PlaIsMe/AnnoyingLib/blob/annoyingvillagers-26.1.2/src/main/java/com/pla/annoyingvillagers/network/ServerboundActivateArmor.java)：源胸甲30防御、2韧性、775耐久、9附魔能力；按真实受伤伤害向上取整至少1充能、上限100，激活600tick消耗所有充能，受击20%触电II(amp2)、其后40%触电I(amp1)，其余无触电。
+- 移除旧三次受击免费抗性/再生近似。真胸甲组件保存充能、激活余时和绑定穿戴者，旧胸甲移出穿戴槽时清理 buff；中文/英文显示充能和余时、满/激活流光。NCLR以满能量后重新潜行代替源装备激活键。
+- 激活时每2 tick检查±2.5格盒内实际属于玩家的已落地原生三叉戟；成功销毁后治疗2HP（无复制品）。粒子轨迹代替原版缓慢吸收动画：固定引擎原生 trident_taken 即使 pickup=Disallowed，只要 noPhysics 且 owner 匹配也可进入拾取；不能启用 noPhysics 模仿回收飞行，否则可能复制物品。源码的回收源动画与伤害按帧状态尚未实际运行验证。

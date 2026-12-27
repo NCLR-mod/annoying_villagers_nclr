@@ -205,6 +205,19 @@ impl BlueTridents{
   if let Some(item)=temporary(h,x.identity.mode){if living.set_equipment(h,EquipmentSlot::MainHand,Some(item)).ok()==Some(true){if !self.discard(h,trident){let _=living.set_equipment(h,EquipmentSlot::MainHand,None);}else{let _=m.stop(h);}}}
   true
  }
+ // The source chestplate absorbs nearby grounded, owner-bound tridents.
+ // Native projectile inGround cannot be cleared through merge_nbt, so the
+ // actual native entity is discarded only at successful 2HP absorption.
+ // A short spark path replaces the Java trident homing animation. Never
+ // set noPhysics: this engine permits owner pickup of a returning trident
+ // even with pickup=DISALLOWED, which would duplicate the retained item.
+ pub fn absorb_nearby(&self,h:&mut dyn ServerHost,o:EntityRef){
+  let (Some(l),Some(p),Some(body),Some(u))=(o.level(h),o.position(h),h.living(o),o.uuid(h))else{return};
+  let Some(at)=o.eye_position(h)else{return};let Some(es)=l.entities_in(h,p.map(|x|x-2.5),p.map(|x|x+2.5))else{return};
+  for e in es.into_iter().take(96){if super::kind_of(h,e).as_deref()!=Some(KIND)||identity(h,e).is_none_or(|id|id.owner!=u){continue}let Some(x)=self.classify(h,e)else{continue};if !x.ground{continue}let Some(q)=e.position(h)else{continue};
+   if !self.discard(h,e){continue}let _=body.heal(h,2.);if let Some(k)=self.spark.lock().ok().and_then(|k|*k){let points=(0..8).map(|i|std::array::from_fn(|j|q[j]+(at[j]-q[j])*i as f64/7.)).collect::<Vec<_>>();let _=l.send_particles_at(h,&ParticleOptions::simple(k),None,&points,[0.05;3],0.01,2);}
+  }
+ }
  pub fn lightning(&self,h:&mut dyn ServerHost,o:EntityRef,supercharged:bool){
   for (e,x) in self.owner_entries(h,o){if x.ground{if let Some(p)=e.position(h){self.strike(h,o,p,if supercharged{2.5}else{1.5},if supercharged{15.}else{5.});}if supercharged&&x.identity.summoned{let _=self.discard(h,e);}}}
  }

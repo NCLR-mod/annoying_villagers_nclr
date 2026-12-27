@@ -241,5 +241,8 @@
   "effect.annoying_villagers_nclr.enchant_bed_effect": "附魔床祝福",
   "effect.annoying_villagers_nclr.electrify": "电击",
   "tooltip.annoying_villagers_nclr.blue_storm": "风暴能量：%s / 100",
-  "tooltip.annoying_villagers_nclr.blue_controls": "长按投掷；双持点方块电场，潜行点方块雷击／祭典"
+  "tooltip.annoying_villagers_nclr.blue_controls": "长按投掷；双持点方块电场，潜行点方块雷击／祭典",
+  "tooltip.annoying_villagers_nclr.blue_chest_charge": "胸甲充能：%s / 100",
+  "tooltip.annoying_villagers_nclr.blue_chest_active": "雷电护甲剩余：%s 秒",
+  "tooltip.annoying_villagers_nclr.blue_chest_controls": "承受伤害充能；满能量后重新潜行激活30秒"
 }

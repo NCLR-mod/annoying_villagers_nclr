@@ -140,9 +140,6 @@ fn fire_obsidian(host:&mut dyn ServerHost,owner:EntityRef)->bool{
 fn fire_glaive(host:&mut dyn ServerHost,owner:EntityRef)->bool{
     fire_projectile(host,owner,"annoying_villagers_nclr:glaive_slice_projectile",0.0,1.6,0.0)
 }
-fn aim_and_fire(host:&mut dyn ServerHost,entity:EntityRef,target:EntityRef,glaive:bool)->bool{
-    aim_and_fire_variant(host,entity,target,glaive,false)
-}
 fn aim_and_fire_variant(host:&mut dyn ServerHost,entity:EntityRef,target:EntityRef,glaive:bool,full_barrage:bool)->bool{
     if entity.is_alive(host)!=Some(true)||entity.level(host)!=target.level(host)||!safe_target(host,target)||super::friends(host,entity,target){return false}
     if let (Some(from),Some(to))=(entity.position(host),target.position(host)){
@@ -158,10 +155,6 @@ impl Skills{
         let sparks=r.particle_key("minecraft:electric_spark");
         let portal=r.particle_key("minecraft:portal");
         if let Ok(mut keys)=self.particle_keys.lock(){*keys=Some((sparks,portal,r.particle_key("minecraft:cloud")));}
-    }
-    fn particles(&self,host:&mut dyn ServerHost,level:LevelRef,at:[f64;3],id:&str,count:i32,spread:[f64;3]){
-        let key=self.particle_keys.lock().ok().and_then(|keys|keys.as_ref().map(|(a,b,_)|if id=="minecraft:portal"{*b}else{*a}));
-        if let Some(key)=key{let _=level.send_particles(host,&ParticleOptions::simple(key),None,at,spread,0.05,count);}
     }
 
     pub fn voice(&self,host:&mut dyn ServerHost,entity:EntityRef,kind:&str,mode:Voice){
@@ -264,8 +257,6 @@ impl Skills{
         }else if kind=="annoying_villagers_nclr:sledgehammer_herobrine"&&distance2<=256.0{
             let _=self.start_wave(host,entity);
         }else if kind=="annoying_villagers_nclr:aegis_herobrine"{super::story::effect(host,entity,"minecraft:resistance",35,0);
-        }else if kind=="annoying_villagers_nclr:swordsman_herobrine"{super::story::effect(host,entity,"minecraft:speed",45,0);if distance2<=36.{let _=aim_and_fire(host,entity,target,true);}
-
         }
 
     }

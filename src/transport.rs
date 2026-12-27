@@ -109,6 +109,7 @@ fn intersects(h:&dyn Host,t:EntityRef,at:V)->bool{
  let Some(v)=t.velocity(h)else{return false};if len(v)>8.{return false}
  for i in 1..=4{let q=sub(d,scale(v,f64::from(i)/4.));if q[0].abs()<1.2+w*0.5&&q[2].abs()<1.2+w*0.5&&q[1]<2.3&&q[1]+height>=-0.1{return true}}false
 }
+#[derive(Clone,Copy,Debug)]pub struct SnakeRoute{pub entry:u128,pub exit:u128,pub entrance:V,pub destination:V}
 impl Transport{
  pub fn register(&self,r:&mut dyn Registrar){if let Ok(mut k)=self.spark.lock(){*k=Some(r.particle_key("minecraft:portal"));}}
  pub fn reset(&self){if let Ok(mut s)=self.state.lock(){*s=State::default()}}
@@ -117,6 +118,32 @@ impl Transport{
  fn entries(&self,h:&dyn ServerHost,o:EntityRef)->Vec<(EntityRef,Meta)>{
   let Some(u)=o.known_uuid(h)else{return vec![]};let Some(l)=o.level(h)else{return vec![]};let Some(now)=l.game_time(h)else{return vec![]};
   let entries=self.state.lock().map(|s|s.entries.clone()).unwrap_or_default();entries.into_iter().filter_map(|(id,uuid)|{let e=h.entity(id).filter(|e|e.known_uuid(h)==Some(uuid)&&e.level(h)==Some(l)&&super::kind_of(h,*e).as_deref()==Some(KIND))?;let m=meta(h,e)?;(m.owner==u&&now>=m.start&&now-m.start<LIFE).then_some((e,m))}).collect()
+ }
+ // A snake segment may explicitly route through one real, reciprocal portal
+ // pair belonging to a compatible faction. No imaginary exits or forced loads.
+ pub fn snake_route(&self,h:&dyn ServerHost,o:EntityRef,at:V,seen:&std::collections::HashSet<u128>)->Option<SnakeRoute>{
+  let l=o.level(h)?;let now=l.game_time(h)?;
+  let entries=self.state.lock().ok()?.entries.clone();
+  entries.into_iter().filter_map(|(id,u)|{
+   if seen.contains(&u){return None}
+   let e=h.entity(id).filter(|e|e.known_uuid(h)==Some(u)&&e.level(h)==Some(l)&&super::kind_of(h,*e).as_deref()==Some(KIND))?;
+   let m=meta(h,e)?;if now<m.start||now-m.start>=LIFE{return None}
+   let owner=h.entity_by_uuid(EntityUuid(m.owner)).filter(|e|e.level(h)==Some(l)&&e.is_alive(h)==Some(true))?;
+   if owner.id()!=o.id()&&!super::friends(h,o,owner){return None}
+   let exit=linked(h,e)?;if seen.contains(&exit){return None}
+   let peer=h.entity_by_uuid(EntityUuid(exit)).filter(|t|t.level(h)==Some(l)&&super::kind_of(h,*t).as_deref()==Some(KIND)&&linked(h,*t)==Some(u))?;
+   let other=meta(h,peer)?;if other.owner!=m.owner||now<other.start||now-other.start>=LIFE{return None}
+   let p=plus(e.position(h)?,[0.,1.1,0.]);let q=plus(peer.position(h)?,[0.,1.1,0.]);
+   if super::dist2(at,p)>64.*64.||!l.clip(h,at,p,ClipBlock::Collider,ClipFluid::None).is_some_and(|v|v.miss){return None}
+   Some(SnakeRoute{entry:u,exit,entrance:p,destination:q})
+  }).min_by(|a,b|super::dist2(at,a.entrance).total_cmp(&super::dist2(at,b.entrance)))
+ }
+ pub fn snake_exit(&self,h:&dyn ServerHost,o:EntityRef,r:SnakeRoute)->Option<V>{
+  let l=o.level(h)?;let now=l.game_time(h)?;let e=h.entity_by_uuid(EntityUuid(r.entry))?;let t=h.entity_by_uuid(EntityUuid(r.exit))?;
+  if e.level(h)!=Some(l)||t.level(h)!=Some(l)||linked(h,e)!=Some(r.exit)||linked(h,t)!=Some(r.entry){return None}
+  let a=meta(h,e)?;let b=meta(h,t)?;if a.owner!=b.owner||now<a.start||now<b.start||now-a.start>=LIFE||now-b.start>=LIFE{return None}
+  let owner=h.entity_by_uuid(EntityUuid(a.owner))?;if !super::friends(h,o,owner)&&owner.id()!=o.id(){return None}
+  let dest=plus(t.position(h)?,[0.,1.1,0.]);(super::dist2(dest,r.destination)<1.).then_some(dest)
  }
  fn create(&self,h:&mut dyn ServerHost,o:EntityRef,at:V,y:f32,order:u8)->Option<EntityRef>{
   let l=o.level(h)?;let m=Meta{owner:o.uuid(h)?,start:l.game_time(h)?,yaw:(y*100.).round()as i32,order};

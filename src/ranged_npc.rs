@@ -21,16 +21,22 @@ pub fn supports(k:&str)->bool{
         "annoying_villagers_nclr:steve"|"annoying_villagers_nclr:angry_steve"|"annoying_villagers_nclr:alex"|"annoying_villagers_nclr:chris")
 }
 #[derive(Clone,Copy,Debug,Default,Eq,PartialEq)]
-struct Quiver{rev:u64,ammo:u8,cooldown:i64}
+struct Quiver{rev:u64,ammo:u8,cooldown:i64,enchanted:u8}
 impl Quiver{
-    fn tag(self)->String{format!("{TAG}{}_{}_{}",self.rev,self.ammo,self.cooldown)}
+    fn tag(self)->String{format!("{TAG}{}_{}_{}_{}",self.rev,self.ammo,self.cooldown,self.enchanted)}
     fn parse(s:&str)->Option<Self>{
-        let mut p=s.strip_prefix(TAG)?.split('_');
-        let rev=p.next()?.parse().ok()?;let ammo=p.next()?.parse().ok()?;let cooldown=p.next()?.parse().ok()?;
-        (p.next().is_none()&&ammo<=MAX_AMMO&&cooldown>=0).then_some(Self{rev,ammo,cooldown})
+        let mut p=s.strip_prefix(TAG)?.split('_');let rev=p.next()?.parse().ok()?;let ammo=p.next()?.parse::<u8>().ok()?;let cooldown=p.next()?.parse().ok()?;
+        // Old v1 saves stored ordinary arrows only; retain their exact count.
+        let enchanted=p.next().map(|n|n.parse::<u8>().ok()).unwrap_or(Some(0))?;
+        (p.next().is_none()&&u16::from(ammo)+u16::from(enchanted)<=u16::from(MAX_AMMO)&&cooldown>=0).then_some(Self{rev,ammo,cooldown,enchanted})
     }
-    fn edited(self,ammo:u8,cooldown:i64)->Self{Self{rev:self.rev.saturating_add(1),ammo,cooldown}}
+    fn edited(self,ammo:u8,cooldown:i64)->Self{Self{rev:self.rev.saturating_add(1),ammo,cooldown,enchanted:self.enchanted}}
+    fn total(self)->u8{self.ammo+self.enchanted}
+    fn choose(self,prefer_enchanted:bool)->Option<bool>{if prefer_enchanted&&self.enchanted>0{Some(true)}else if self.ammo>0{Some(false)}else{None}}
+    fn transfer(self,special:bool,count:i16)->Self{let mut next=self.edited(self.ammo,self.cooldown);if special{next.enchanted=(i16::from(self.enchanted)+count).clamp(0,i16::from(MAX_AMMO))as u8;}else{next.ammo=(i16::from(self.ammo)+count).clamp(0,i16::from(MAX_AMMO))as u8;}next}
+    fn rollback(self,old:Self)->Self{Self{rev:self.rev.saturating_add(1),..old}}
 }
+fn prefer_enchanted(h:&dyn Host,e:EntityRef)->bool{super::kind_of(h,e).is_some_and(|k|super::enchanted_arrows::protected(&k)||matches!(k.as_str(),"annoying_villagers_nclr:transporter_herobrine_clone"))}
 fn read(h:&dyn Host,e:EntityRef)->Option<(Vec<String>,Quiver)>{
     let tags=e.tags(h)?;let q=tags.iter().filter_map(|s|Quiver::parse(s)).max_by_key(|q|q.rev)?;
     Some((tags,q))
@@ -76,11 +82,10 @@ pub fn seed(h:&mut dyn ServerHost,e:EntityRef,k:&str){
     let q=Quiver{ammo:initial_ammo(k),..Quiver::default()};
     if save(h,e,&tags,q)&&l.set_equipment(h,EquipmentSlot::OffHand,Some(bow)).ok()!=Some(true){let _=e.remove_tag(h,&q.tag());}
 }
-pub fn remaining(h:&dyn Host,e:EntityRef)->u8{read(h,e).map(|(_,q)|q.ammo).unwrap_or(0)}
-pub fn loot_ammo(h:&dyn Host,e:EntityRef,k:&str)->Option<ItemStack>{
-    if !supports(k){return None;}
-    let n=remaining(h,e);if n==0{return None;}
-    let mut s=super::make_stack(h,ARROW)?;s.set_count(u32::from(n)).ok()?;Some(s)
+pub fn remaining(h:&dyn Host,e:EntityRef)->u8{read(h,e).map(|(_,q)|q.total()).unwrap_or(0)}
+pub fn loot_ammo(h:&dyn Host,e:EntityRef,k:&str)->Vec<ItemStack>{
+    if !supports(k){return Vec::new();}let Some((_,q))=read(h,e)else{return Vec::new();};
+    [(ARROW,q.ammo),(super::enchanted_arrows::ITEM,q.enchanted)].into_iter().filter_map(|(id,n)|{if n==0{return None;}let mut s=super::make_stack(h,id)?;s.set_count(u32::from(n)).ok()?;Some(s)}).collect()
 }
 pub fn observe(h:&mut dyn ServerHost,e:EntityRef,k:&str,near:&[(EntityRef,[f64;3],String)],tick:u64){
     if tick%20!=0||!supports(k)||bow_hand(h,e).is_none()||h.mob(e).is_none_or(|m|m.no_ai(h)==Some(true)){return;}
@@ -92,20 +97,20 @@ pub fn observe(h:&mut dyn ServerHost,e:EntityRef,k:&str,near:&[(EntityRef,[f64;3
         None=>{let Some(tags)=e.tags(h)else{return;};if tags.iter().any(|s|s.starts_with(TAG)){return;}
             (tags,Quiver::default())}
     };
-    if q.ammo>=MAX_AMMO{return;}
+    if q.total()>=MAX_AMMO{return;}
     for (item,pos,kind) in near{
         if kind!="minecraft:item"||super::dist2(at,*pos)>4.0{continue;}
         let Some(drop)=h.item_entity(*item)else{continue;};
         if drop.target(h).is_some()||!drop.pickup_delay(h).is_some_and(|x|x<=0){continue;}
-        let Some(stack)=drop.stack(h).filter(|s|s.item().id(h)==ARROW&&s.components().is_none())else{continue;};
-        let count=stack.count().min(u32::from(MAX_AMMO-q.ammo));if count==0{continue;}
-        let next=q.edited(q.ammo+count as u8,q.cooldown);
+        let Some(stack)=drop.stack(h).filter(|s|matches!(s.item().id(h).as_str(),ARROW|super::enchanted_arrows::ITEM)&&s.components().is_none())else{continue;};
+        let count=stack.count().min(u32::from(MAX_AMMO-q.total()));if count==0{continue;}
+        let next=q.transfer(stack.item().id(h)==super::enchanted_arrows::ITEM,count as i16);
         if !save(h,e,&tags,next){return;}
         let accepted=if stack.count()==count{item.discard(h)}else{
             let mut left=stack.clone();left.set_count(stack.count()-count).is_ok()&&drop.set_stack(h,left).ok()==Some(true)
         };
         if !accepted{
-            let rollback=next.edited(q.ammo,q.cooldown);
+            let rollback=next.rollback(q);
             if let Some(tags)=e.tags(h){let _=save(h,e,&tags,rollback);}
         }else if let Some(level)=e.level(h){let _=level.play_sound(h,"minecraft:entity.item.pickup",at,SoundSource::Players,0.3,1.);}
         break;
@@ -159,7 +164,7 @@ fn trajectory(from:[f64;3],to:[f64;3],noise:[f64;3])->Option<[f64;3]>{
     let n=x.hypot(z).hypot(y);if !n.is_finite()||n<1e-6{return None;}
     Some(std::array::from_fn(|i|1.6*([x,y,z][i]/n+noise[i])))
 }
-fn fire(h:&mut dyn ServerHost,e:EntityRef,t:EntityRef,hand:Hand)->bool{
+fn fire(h:&mut dyn ServerHost,e:EntityRef,t:EntityRef,hand:Hand,enchanted:bool)->bool{
     let (Some(level),Some(a),Some(b),Some(l))=(e.level(h),e.eye_position(h),aim(h,t),h.living(e))else{return false;};
     let Some(bow)=l.equipment(h,hand_slot(hand)).filter(|s|s.item().id(h)==BOW)else{return false;};
     if !eligible(h,e,t)||!clear(h,e,t,a,b,level){return false;}
@@ -174,6 +179,7 @@ fn fire(h:&mut dyn ServerHost,e:EntityRef,t:EntityRef,hand:Hand)->bool{
     let Some(owner)=e.known_uuid(h)else{return false;};
     let uuid=[(owner>>96) as i32,(owner>>64) as i32,(owner>>32) as i32,owner as i32];
     nbt.insert("Owner".into(),Tag::IntArray(uuid.to_vec()));
+    if enchanted{let Some(item)=super::make_stack(h,super::enchanted_arrows::ITEM).and_then(|s|s.to_nbt(h))else{return false;};nbt.insert("item".into(),Tag::Compound(item));}
     let Some(dim)=level.dimension().id(h)else{return false;};
     // The SDK spawn_projectile_from_rotation only accepts thrown items, not
     // arrows. This uses the real vanilla arrow summon/NBT and owner API.
@@ -199,7 +205,7 @@ impl RangedNpc{
         if !supports(k)||!eligible(h,e,t){return false;}
         let _=e.uuid(h);let _=t.uuid(h);
         let (Some(owner),Some(target),Some(hand),Some(now),Some((_,q)))=(link(h,e),link(h,t),bow_hand(h,e),e.level(h).and_then(|l|l.game_time(h)),read(h,e))else{return false;};
-        if q.ammo==0||now<q.cooldown{return false;}
+        if q.choose(prefer_enchanted(h,t)).is_none()||now<q.cooldown{return false;}
         let previous=self.state.lock().ok().and_then(|s|s.attacks.get(&owner.uuid).copied());
         if previous.is_some_and(|a|a.target!=target||a.hand!=hand){
             if let Some(l)=h.living(e){if l.used_item_hand(h)==Some(previous.unwrap().hand){let _=l.release_using_item(h);}}
@@ -252,15 +258,15 @@ impl RangedNpc{
                     if l.used_item_hand(h)!=Some(a.hand){self.stop(h,e,a,now);continue;}
                     if now.saturating_sub(since)>=DRAW&&budget>0{
                         let Some((tags,q))=read(h,e)else{self.stop(h,e,a,now);continue;};
-                        if q.ammo==0{self.stop(h,e,a,now);continue;}
-                        let next=q.edited(q.ammo-1,q.cooldown);
+                        let Some(special)=q.choose(prefer_enchanted(h,t))else{self.stop(h,e,a,now);continue;};
+                        let next=q.transfer(special,-1);
                         if !save(h,e,&tags,next){self.stop(h,e,a,now);continue;}
                         let _=l.release_using_item(h);super::poses::send(h,e,super::poses::CLEAR);
                         budget-=1;
-                        if fire(h,e,t,a.hand){
+                        if fire(h,e,t,a.hand,special){
                             if let Ok(mut s)=self.state.lock(){s.flight_until=tick.saturating_add(400);}
                             a.shots=a.shots.saturating_add(1);
-                        }else if let Some(tags)=e.tags(h){let _=save(h,e,&tags,next.edited(q.ammo,q.cooldown));}
+                        }else if let Some(tags)=e.tags(h){let _=save(h,e,&tags,next.rollback(q));}
                         a.drawn=None;a.next=now.saturating_add(REST);
                         let swap=a.shots>=2&&level.with_random(h,|r|r.next_float()<0.35).unwrap_or(false);
                         if swap||remaining(h,e)==0{self.stop(h,e,a,now);continue;}
@@ -285,8 +291,8 @@ impl RangedNpc{
 mod tests{
     use super::*;
     #[test]fn finite_quiver_roundtrip_and_rejects_corruption(){
-        let q=Quiver{rev:1,ammo:12,cooldown:123};assert_eq!(Quiver::parse(&q.tag()),Some(q));
-        assert_eq!(q.edited(11,123).ammo,11);assert!(Quiver::parse("av_npc_quiver_v1_1_25_0").is_none());assert!(Quiver::parse("av_npc_quiver_v1_1_2_-1").is_none());
+        let q=Quiver{rev:1,ammo:12,cooldown:123,enchanted:3};assert_eq!(Quiver::parse(&q.tag()),Some(q));
+        assert_eq!(q.edited(11,123).ammo,11);assert_eq!(Quiver::parse("av_npc_quiver_v1_1_12_123").unwrap().enchanted,0);assert_eq!(q.choose(true),Some(true));assert_eq!(q.choose(false),Some(false));assert_eq!(q.transfer(true,-1).enchanted,2);assert_eq!(q.transfer(true,-1).rollback(q).enchanted,3);assert!(Quiver::parse("av_npc_quiver_v1_1_12_123_13").is_none());assert!(Quiver::parse("av_npc_quiver_v1_1_25_0").is_none());assert!(Quiver::parse("av_npc_quiver_v1_1_2_-1").is_none());
     }
     #[test]fn ranged_arc_and_ally_path_geometry(){
         let a=[0.,2.,0.];let b=[10.,2.,0.];let v=trajectory(a,b,[0.;3]).unwrap();

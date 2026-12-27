@@ -214,7 +214,7 @@ impl Equipment {
                 }
             }
         }
-        if let Some(ammo)=super::ranged_npc::loot_ammo(host,e,event.kind){items.push(ammo);}
+        items.extend(super::ranged_npc::loot_ammo(host,e,event.kind));
         if event.kind=="annoying_villagers_nclr:herobrine_greg"&&super::greg_escape::reward(host,e)&&!items.iter().any(|s|s.item().id(host)=="annoying_villagers_nclr:transporter_fragment"){
             if let Some(fragment)=super::make_stack(host,"annoying_villagers_nclr:transporter_fragment"){items.push(fragment);}
         }

@@ -2,6 +2,7 @@
   "title": "itemGroup.annoying_villagers_nclr.village_combat",
   "icon": "annoying_villagers_nclr:great_sword",
   "items": [
+    "annoying_villagers_nclr:enchanted_arrow",
     "annoying_villagers_nclr:villager_signal_flare",
     "annoying_villagers_nclr:pure_diamond_splash",
     "annoying_villagers_nclr:player_high_spawn_egg",

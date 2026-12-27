@@ -167,3 +167,11 @@
 - 核查 3.0.7 [`HerobrineGregEntity.java`](https://github.com/PlaIsMe/AnnoyingLib/blob/annoyingvillagers-26.1.2/src/main/java/com/pla/annoyingvillagers/entity/HerobrineGregEntity.java) 的 `summonAtNight`/`pickWeightedElitePattern`：25%完整版暗影、25% Null、50%精英支援；精英选择剑士/宙斯盾/长柄刃/死神/影锤不放回，分支内50%单精英，其余五种形态（3精英、2精英+1低暗影、2精英、1精英+2低暗影、1精英+1低暗影）各10%。修正旧公开1–3高级+1–3普通适配；正面3格中心、左右1格、第三前4格，安全放置优先真实阵型，地形不能安全容纳则延期而非破坏建筑。原版实际同伴死亡后提前80 tick撤离，时间届满61 tick；新同伴 UUID 死亡标记保存，确认全灭才提前召回，兼容旧存档。
 - Greg 逃生真源为白天两只低级克隆、30%第三只，夜晚五选一，其中低暗影原版10–19只、半径20格；本版最多12近邻 NPC 总量，两圈分布、无遮挡地面与服务器上限优先。修正夜晚判定13000–23999，而非旧的23000截止。80%钓鱼钩逃离打断仍保留。
 - Greg 原版属性40血、0.5移速、基础0伤害、48跟随与1抗击退；新生成移除错误钻石剑，回归四件破损护甲，普通伤害入口每次1原始伤害、已召集军团/撤离期间免伤，鱼钩打断后恢复1点伤害。原版战斗开始前也可能已免伤，本适配保留600 tick预警中可阻止召唤。Greg 站位不再错误近战抢攻：附近优先跟随其它 HIM、威胁接近12格时退避、无敌人10格、有敌人18格支援半径。源远程96格支援搜索、五个持久低级克隆支援槽、专属传送门和召唤演出留后续。
+
+## 0.7.0-preview.12 完整 HMOD（04:04）
+`d608a37defce2a148c1b57a1de6578912691fd28`，70单测、692资源，官方优化 WASM build/check/fits、ZIP CRC及manifest SHA512 一致；1066 ZIP 成员，WASM 17,726,249字节，SHA512 `c6d0a15f3484f6b0b6f5000be353dabb4f6beec50c71dfc4e4cf7de7a89e7ee396ac3a8180e7f2bda967227e3cbf7bcb35a49e984defc533a9e5b36fc8c6f0ab`；HMOD 13,908,699字节，SHA256 `a45885db2d209390b5a571bcdf327c9e0552a6b958339f3612f94cc6431686ec`。包含真实三龙、Greg 原版夜袭阵型、移速与伤害等，已独立留存，未实机。
+
+## 原版附魔箭和普通箭免疫（候选）
+- 核对 Java 3.0.7 [`EnchantedArrowItem.java`](https://github.com/PlaIsMe/AnnoyingLib/blob/annoyingvillagers-26.1.2/src/main/java/com/pla/annoyingvillagers/item/EnchantedArrowItem.java)、[`EnchantedArrowEntity.java`](https://github.com/PlaIsMe/AnnoyingLib/blob/annoyingvillagers-26.1.2/src/main/java/com/pla/annoyingvillagers/entity/EnchantedArrowEntity.java) 与原版配方；新增真实可合成 `enchanted_arrow`（八个普通箭包围附魔书，产出1），加入官方 `#minecraft:arrows` 弹药标签，正常弓/弩弹药选择、耐久、消耗和拾取由客户端原生引擎负责。因固定 SDK 无自定义 Arrow 模板，沿用真实 `minecraft:arrow` 实体，其原生存档 `item.id` 是实际弹药而非弓的附魔或名字，源附魔箭判定依据该身份，附加彩色轨迹。
+- 只对原 Java 中确有 AbstractArrow/EnchantedArrow 判定的 Null、暗影及其普通暗影分身、普通 HIM、钻甲、七号、长柄、死神、剑士、影锤、宙斯盾启用普通箭/光灵箭免疫；附魔箭可穿过该特殊免疫（仍受正常格挡和伤害规则）。低阶、Greg、传送者等不按猜测强加免疫。玩家使用普通附魔弓不自动变附魔箭。
+- 对照源码 `InventoryUtils.consumeArrowAmmo`，NPC 持久箭袋增加独立附魔箭数量，24总上限兼容旧存档，从真实掉落物拾取、对适用 HIM 优先真实附魔箭、没有则按原版使用普通箭，发出时把真实弹药写入 native arrow item NBT、NPC 弹药不可二次拾取复制，死亡正常掉落剩余两种真实箭。无凭空补充特殊箭；尚需后续临时备用弓库存，尤其是盾/副手有物品的 NPC。

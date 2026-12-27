@@ -229,5 +229,6 @@
   "entity.annoying_villagers_nclr.null_skeleton": "Null Skeleton",
   "entity.annoying_villagers_nclr.herobrine_dragon": "Herobrine Dragon",
   "entity.annoying_villagers_nclr.reaper_dragon_crystal": "Healing Dragon Crystal",
-  "item.annoying_villagers_nclr.dragon_meteorite_projectile": "Dragon Meteorite"
+  "item.annoying_villagers_nclr.dragon_meteorite_projectile": "Dragon Meteorite",
+  "item.annoying_villagers_nclr.enchanted_arrow": "Enchanted Arrow"
 }

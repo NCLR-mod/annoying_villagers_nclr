@@ -1,0 +1,29 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "ingredients": [
+    "minecraft:firework_rocket",
+    "minecraft:black_dye",
+    "minecraft:emerald"
+  ],
+  "result": {
+    "id": "minecraft:firework_rocket",
+    "count": 1,
+    "components": {
+      "minecraft:fireworks": {
+        "flight_duration": 1,
+        "explosions": [
+          {
+            "shape": "creeper",
+            "colors": [
+              0
+            ],
+            "has_twinkle": true
+          }
+        ]
+      },
+      "minecraft:custom_name": {
+        "translate": "item.annoying_villagers_nclr.black_creeper_signal"
+      }
+    }
+  }
+}

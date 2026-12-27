@@ -72,6 +72,14 @@ for path, doc in parsed.items():
                     walk(child)
         walk(doc)
 
+# The Java signal uses the exact black (RGB 0), single-creeper firework.
+# Keep the acquisition recipe aligned with the Rust component predicate.
+signal_path = DATA / "recipe/black_creeper_signal.json"
+signal = parsed.get(signal_path, {}).get("result", {})
+explosions = signal.get("components", {}).get("minecraft:fireworks", {}).get("explosions", [])
+if signal.get("id") != "minecraft:firework_rocket" or signal.get("count") != 1 or len(explosions) != 1 or explosions[0].get("shape") != "creeper" or explosions[0].get("colors") != [0]:
+    errors.append(f"{signal_path.relative_to(ROOT)}: black creeper recipe does not match signal predicate")
+
 if errors:
     print(f"{len(parsed)} valid JSON documents; {len(errors)} local reference errors:")
     for err in errors:

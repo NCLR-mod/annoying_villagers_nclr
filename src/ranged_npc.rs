@@ -3,7 +3,7 @@
 //! genuine spare-hand bow only when that hand is free, preserve melee and
 //! shields/pearls, and persist a bounded quiver; collected arrows are real.
 use mod_api::*;
-use std::{collections::HashMap,sync::Mutex};
+use std::{collections::{HashMap,VecDeque},sync::Mutex};
 const BOW:&str="minecraft:bow";
 const ARROW:&str="minecraft:arrow";
 const TAG:&str="av_npc_quiver_v1_";
@@ -77,9 +77,9 @@ pub fn seed(h:&mut dyn ServerHost,e:EntityRef,k:&str){
     let (Some(l),Some(tags))=(h.living(e),e.tags(h))else{return;};
     if tags.iter().any(|s|s.starts_with(TAG)){return;}
     if bow_hand(h,e).is_some(){let _=save(h,e,&tags,Quiver{ammo:initial_ammo(k),..Quiver::default()});return;}
-    if l.equipment(h,EquipmentSlot::OffHand).is_some(){return;}
     let Some(bow)=ranged_weapon(h,k)else{return;};
     let q=Quiver{ammo:initial_ammo(k),..Quiver::default()};
+    if l.equipment(h,EquipmentSlot::OffHand).is_some(){if super::npc_bow::seed(h,e,bow)&&!save(h,e,&tags,q){super::npc_bow::undo_seed(h,e);}return;}
     if save(h,e,&tags,q)&&l.set_equipment(h,EquipmentSlot::OffHand,Some(bow)).ok()!=Some(true){let _=e.remove_tag(h,&q.tag());}
 }
 pub fn remaining(h:&dyn Host,e:EntityRef)->u8{read(h,e).map(|(_,q)|q.total()).unwrap_or(0)}
@@ -88,7 +88,8 @@ pub fn loot_ammo(h:&dyn Host,e:EntityRef,k:&str)->Vec<ItemStack>{
     [(ARROW,q.ammo),(super::enchanted_arrows::ITEM,q.enchanted)].into_iter().filter_map(|(id,n)|{if n==0{return None;}let mut s=super::make_stack(h,id)?;s.set_count(u32::from(n)).ok()?;Some(s)}).collect()
 }
 pub fn observe(h:&mut dyn ServerHost,e:EntityRef,k:&str,near:&[(EntityRef,[f64;3],String)],tick:u64){
-    if tick%20!=0||!supports(k)||bow_hand(h,e).is_none()||h.mob(e).is_none_or(|m|m.no_ai(h)==Some(true)){return;}
+    if tick%20!=0||!supports(k)||h.mob(e).is_none_or(|m|m.no_ai(h)==Some(true)){return;}
+    if bow_hand(h,e).is_none()&&!super::npc_bow::has(h,e){return;}
     let Some(at)=e.position(h)else{return;};
     // A real picked-up bow in an old world starts with an empty quiver, not
     // free ammo. Only fresh designated spawn kits start with ammunition.
@@ -123,7 +124,7 @@ fn resolve(h:&dyn ServerHost,l:Link)->Option<EntityRef>{h.entity(l.id).filter(|e
 #[derive(Clone,Copy)]
 struct Attack{owner:Link,target:Link,hand:Hand,drawn:Option<i64>,lost:Option<i64>,next:i64,shots:u8}
 #[derive(Default)]
-struct State{attacks:HashMap<u128,Attack>,tick:u64,flight_until:u64}
+struct State{attacks:HashMap<u128,Attack>,tick:u64,flight_until:u64,recovery:VecDeque<u32>}
 #[derive(Default)]
 pub struct RangedNpc{state:Mutex<State>}
 fn eligible(h:&dyn ServerHost,e:EntityRef,t:EntityRef)->bool{
@@ -197,6 +198,7 @@ fn fire(h:&mut dyn ServerHost,e:EntityRef,t:EntityRef,hand:Hand,enchanted:bool)-
 impl RangedNpc{
     pub fn reset(&self){if let Ok(mut s)=self.state.lock(){*s=State::default();}}
     pub fn join(&self,event:&EntityJoinLevelEvent<'_>){
+        if event.loaded_from_disk&&supports(event.kind){if let Ok(mut s)=self.state.lock(){if s.recovery.len()<128{s.recovery.push_back(event.entity);}}}
         if event.loaded_from_disk&&event.kind==ARROW{
             if let Ok(mut s)=self.state.lock(){s.flight_until=s.tick.saturating_add(400);}
         }
@@ -204,19 +206,20 @@ impl RangedNpc{
     pub fn engage(&self,h:&mut dyn ServerHost,e:EntityRef,k:&str,t:EntityRef)->bool{
         if !supports(k)||!eligible(h,e,t){return false;}
         let _=e.uuid(h);let _=t.uuid(h);
-        let (Some(owner),Some(target),Some(hand),Some(now),Some((_,q)))=(link(h,e),link(h,t),bow_hand(h,e),e.level(h).and_then(|l|l.game_time(h)),read(h,e))else{return false;};
-        if q.choose(prefer_enchanted(h,t)).is_none()||now<q.cooldown{return false;}
+        let (Some(owner),Some(target),Some(now),Some((_,q)))=(link(h,e),link(h,t),e.level(h).and_then(|l|l.game_time(h)),read(h,e))else{return false;};
+        if q.choose(prefer_enchanted(h,t)).is_none()||now<q.cooldown||!self.state.lock().is_ok_and(|s|s.attacks.contains_key(&owner.uuid)||s.attacks.len()<LIMIT){return false;}
+        let hand=if let Some(hand)=bow_hand(h,e){hand}else if super::npc_bow::equip(h,e){Hand::Main}else{return false;};
         let previous=self.state.lock().ok().and_then(|s|s.attacks.get(&owner.uuid).copied());
         if previous.is_some_and(|a|a.target!=target||a.hand!=hand){
             if let Some(l)=h.living(e){if l.used_item_hand(h)==Some(previous.unwrap().hand){let _=l.release_using_item(h);}}
             super::poses::send(h,e,super::poses::CLEAR);
         }
-        self.state.lock().is_ok_and(|mut s|{
+        let admitted=self.state.lock().is_ok_and(|mut s|{
             if !s.attacks.contains_key(&owner.uuid)&&s.attacks.len()>=LIMIT{return false;}
             let entry=s.attacks.entry(owner.uuid).or_insert(Attack{owner,target,hand,drawn:None,lost:None,next:now,shots:0});
             if entry.target!=target||entry.hand!=hand{*entry=Attack{owner,target,hand,drawn:None,lost:None,next:now,shots:0};}
             entry.owner=owner;true
-        })
+        });if !admitted{let _=super::npc_bow::restore(h,e);}admitted
     }
     fn stop(&self,h:&mut dyn ServerHost,e:EntityRef,a:Attack,now:i64){
         if let Some(l)=h.living(e){if l.used_item_hand(h)==Some(a.hand)&&bow_hand(h,e)==Some(a.hand){let _=l.release_using_item(h);}}
@@ -225,7 +228,8 @@ impl RangedNpc{
             let until=now.saturating_add(100+((a.owner.uuid as u64^now as u64)%200) as i64);
             let _=save(h,e,&tags,q.edited(q.ammo,until));
         }
-        if let Ok(mut s)=self.state.lock(){s.attacks.remove(&a.owner.uuid);}
+        let restored=super::npc_bow::restore(h,e);
+        if let Ok(mut s)=self.state.lock(){s.attacks.remove(&a.owner.uuid);if !restored&&s.recovery.len()<128&&!s.recovery.contains(&e.id()){s.recovery.push_back(e.id());}}
     }
     pub fn hears(&self)->bool{self.state.lock().is_ok_and(|s|s.flight_until>s.tick)}
     pub fn impact(&self,h:&mut dyn ServerHost,event:&ProjectileImpactEvent<'_>)->Flow{
@@ -235,7 +239,8 @@ impl RangedNpc{
     }
     pub fn tick(&self,h:&mut dyn ServerHost,tick:u64){
         if tick%2!=0{return;}
-        let active=self.state.lock().map(|mut s|{s.tick=tick;s.attacks.values().copied().collect::<Vec<_>>()}).unwrap_or_default();
+        let (active,recovery)=self.state.lock().map(|mut s|{s.tick=tick;let n=if tick%20==0{s.recovery.len().min(8)}else{0};(s.attacks.values().copied().collect::<Vec<_>>(),s.recovery.drain(..n).collect::<Vec<_>>())}).unwrap_or_default();
+        for id in recovery{if let Some(e)=h.entity(id).filter(|e|super::kind_of(h,*e).is_some_and(|k|supports(&k))){if !super::npc_bow::restore(h,e){if let Ok(mut s)=self.state.lock(){if s.recovery.len()<128&&!s.recovery.contains(&id){s.recovery.push_back(id);}}}}}
         let mut budget=3;
         for mut a in active{
             let Some(e)=resolve(h,a.owner)else{if let Ok(mut s)=self.state.lock(){s.attacks.remove(&a.owner.uuid);}continue;};
@@ -264,6 +269,7 @@ impl RangedNpc{
                         let _=l.release_using_item(h);super::poses::send(h,e,super::poses::CLEAR);
                         budget-=1;
                         if fire(h,e,t,a.hand,special){
+                            let _=l.hurt_and_break(h,hand_slot(a.hand),1);
                             if let Ok(mut s)=self.state.lock(){s.flight_until=tick.saturating_add(400);}
                             a.shots=a.shots.saturating_add(1);
                         }else if let Some(tags)=e.tags(h){let _=save(h,e,&tags,next.rollback(q));}

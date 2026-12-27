@@ -175,3 +175,10 @@
 - 核对 Java 3.0.7 [`EnchantedArrowItem.java`](https://github.com/PlaIsMe/AnnoyingLib/blob/annoyingvillagers-26.1.2/src/main/java/com/pla/annoyingvillagers/item/EnchantedArrowItem.java)、[`EnchantedArrowEntity.java`](https://github.com/PlaIsMe/AnnoyingLib/blob/annoyingvillagers-26.1.2/src/main/java/com/pla/annoyingvillagers/entity/EnchantedArrowEntity.java) 与原版配方；新增真实可合成 `enchanted_arrow`（八个普通箭包围附魔书，产出1），加入官方 `#minecraft:arrows` 弹药标签，正常弓/弩弹药选择、耐久、消耗和拾取由客户端原生引擎负责。因固定 SDK 无自定义 Arrow 模板，沿用真实 `minecraft:arrow` 实体，其原生存档 `item.id` 是实际弹药而非弓的附魔或名字，源附魔箭判定依据该身份，附加彩色轨迹。
 - 只对原 Java 中确有 AbstractArrow/EnchantedArrow 判定的 Null、暗影及其普通暗影分身、普通 HIM、钻甲、七号、长柄、死神、剑士、影锤、宙斯盾启用普通箭/光灵箭免疫；附魔箭可穿过该特殊免疫（仍受正常格挡和伤害规则）。低阶、Greg、传送者等不按猜测强加免疫。玩家使用普通附魔弓不自动变附魔箭。
 - 对照源码 `InventoryUtils.consumeArrowAmmo`，NPC 持久箭袋增加独立附魔箭数量，24总上限兼容旧存档，从真实掉落物拾取、对适用 HIM 优先真实附魔箭、没有则按原版使用普通箭，发出时把真实弹药写入 native arrow item NBT、NPC 弹药不可二次拾取复制，死亡正常掉落剩余两种真实箭。无凭空补充特殊箭；尚需后续临时备用弓库存，尤其是盾/副手有物品的 NPC。
+
+## 0.7.0-preview.13 完整 HMOD（04:12）
+源码 `3bef71f9ce10546f8d5ae651ffac1833cb27ab86`；72单测、697 JSON，官方 build/check/fits、ZIP CRC 和 manifest WASM 哈希一致，1072 ZIP 成员、WASM 17,748,245字节，SHA512 `b5fc2e3430edf109af6128b3f7582c2d6316520741f86edad9bb5bb93c418d63166e0abe979c2b2ae97f6b3c0811e117a8cdd2f95af7e8e08a14f2f9a57db9c1`；HMOD 13,917,775字节，SHA256 `09f79c9d4008de329825652ff06d4e8cfe8b719b6d3bdef4b395189c5fc19ea8`。确认包内 `data/minecraft/tags/item/arrows.json` 是非替换式新增箭标签，原版箭标签不被覆盖。仍未游戏设备验证。
+
+## NPC 备用弓与实际近战武器保管（候选）
+- 原版 `AVNpcRangedBowAttackGoal` 支持库存换弓并恢复主副手；之前仅空副手给弓，持盾/珍珠NPC无法远程作战。现在指定新生成 NPC 若副手有真实物品，通过 SDK 带codec的实体持久附件保存一把真实备用弓和有限双箭袋；副手不动，远程战斗用实际备用弓替换主手，将原主手真实 `to_saved_nbt` 组件+来源标识存入journal，完毕恢复原武器。实际箭发射后通过 native `hurt_and_break` 损耗弓耐久，弓破损不凭空恢复。
+- `READY/PREPARE/ACTIVE/RESTORE` 四态保存顺序和主人弓标记区分未写装备/已写装备、死亡时只贡献未佩戴的真实备用弓或被暂存的源近战武器。原装备写入不支持事务，所有装备边界数据写失败保留日志；读档通过 join 恢复，若装备遭外部修改导致归属不确定则拒绝覆盖或赠送怀疑重复的弓，不能声称绝对原子。备用弓不以普通掉落物模拟库存，当前仅 designated 新生成携带，现有天然拾取弓可照常使用；普通NPC任意背包、盾牌/食物/珍珠完整换装、原版全装备升降级尚未完成。

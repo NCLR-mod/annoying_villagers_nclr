@@ -23,6 +23,7 @@ mod null_skeletons;
 mod player_null;
 mod reaper_dragons;
 mod enchanted_arrows;
+mod npc_bow;
 mod elite;
 mod commanded;
 mod blades;

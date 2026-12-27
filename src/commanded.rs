@@ -96,7 +96,7 @@ impl Orders {
                     let Some(k) = kind_of(host, other) else {
                         continue;
                     };
-                    if k == "minecraft:player" || super::tactics::allied(kind_of(host,e),Some(k.clone()))
+                    if k == "minecraft:player" || super::friends(host,e,other)
                         || !matches!(team(&k), Some(Team::Guard | Team::Raider | Team::Special | Team::Herobrine))
                             && !(team(&k).is_none() && host.entity_type_is_enemy(&k))
                     {

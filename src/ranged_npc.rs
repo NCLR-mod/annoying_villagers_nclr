@@ -73,7 +73,7 @@ fn initial_ammo(k:&str)->u8{
     match k{"annoying_villagers_nclr:player_low"=>8,"annoying_villagers_nclr:player_mid"|"annoying_villagers_nclr:villager_scout"=>12,_=>16}
 }
 pub fn seed(h:&mut dyn ServerHost,e:EntityRef,k:&str){
-    if !supports(k){return;}
+    if !supports(k)||!super::villager_society::has_bow(h,e){return;}
     let (Some(l),Some(tags))=(h.living(e),e.tags(h))else{return;};
     if tags.iter().any(|s|s.starts_with(TAG)){return;}
     if bow_hand(h,e).is_some(){let _=save(h,e,&tags,Quiver{ammo:initial_ammo(k),..Quiver::default()});return;}

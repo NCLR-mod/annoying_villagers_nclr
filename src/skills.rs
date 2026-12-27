@@ -97,7 +97,7 @@ pub(crate) fn stack_is(host:&dyn Host,entity:EntityRef,slot:EquipmentSlot,id:&st
     host.living(entity).and_then(|l|l.equipment(host,slot)).is_some_and(|s|s.item().id(host)==id)
 }
 pub(crate) fn safe_target(host:&dyn ServerHost,other:EntityRef)->bool{
-    if other.is_alive(host)!=Some(true)||host.living(other).is_none(){return false}
+    if other.is_alive(host)!=Some(true)||host.living(other).is_none()||kind(host,other).as_deref()==Some(super::golem_arms::KIND){return false}
     if kind(host,other).as_deref()==Some("minecraft:player"){
         return host.players().server_players().into_iter().any(|p|p.entity().id()==other.id()&&matches!(p.game_mode(host),Some(GameMode::Survival|GameMode::Adventure)))
     }
@@ -331,9 +331,8 @@ impl Skills{
                 let _=w.level.send_particles_at(host,&ParticleOptions::simple(k),None,&points,[0.1,0.12,0.1],0.03,1);
             }
             if let Some(ents)=w.level.entities_in(host,[p[0]-r,p[1]-4.0,p[2]-r],[p[0]+r,p[1]+4.0,p[2]+r]){
-                let source_kind=kind(host,owner);
                 for e in ents.into_iter().take(32){
-                    if e.id()==w.owner||!safe_target(host,e)||super::tactics::allied(source_kind.clone(),kind(host,e)){continue}
+                    if e.id()==w.owner||!safe_target(host,e)||super::friends(host,owner,e){continue}
                     let Some(q)=e.position(host)else{continue};
                     let d=((q[0]-p[0]).powi(2)+(q[2]-p[2]).powi(2)).sqrt();
                     if d>r||d<(r-4.0).max(0.0){continue}

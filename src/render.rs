@@ -133,6 +133,7 @@ impl SkinRenderers {
         event.renderers.register(super::reaper_dragons::DRAGON.to_string(),Arc::new(DragonRenderer(false)));
         event.renderers.register(super::reaper_dragons::CRYSTAL.to_string(),Arc::new(DragonRenderer(true)));
         event.renderers.register(super::elite_knocked::WARDEN.to_string(),Arc::new(AvWardenRenderer));
+        event.renderers.register(super::golem_arms::KIND.to_string(),Arc::new(GolemArmsRenderer));
         event.renderers.register(super::null_skeletons::KIND.to_string(),Arc::new(NullSkeletonRenderer{held:Arc::clone(&self.held)}));
         for id in super::null_weapons::KINDS{
             event.renderers.register(id.to_string(),Arc::new(FloatingNullTool{held:Arc::clone(&self.held)}));
@@ -160,6 +161,7 @@ impl SkinRenderers {
             .register(format!("{NS}iron_golem_warrior"), capture.clone());
         event.modifiers.register(super::null_skeletons::KIND.to_string(),capture.clone());
         event.modifiers.register(super::elite_knocked::WARDEN.to_string(),capture.clone());
+        event.modifiers.register(super::golem_arms::KIND.to_string(),capture.clone());
         event.modifiers.register(super::blue_sauces::BBQ.to_string(),capture.clone());
         for id in super::null_weapons::KINDS{event.modifiers.register(id.to_string(),capture.clone());}
         for &(id, ..) in TYPES {
@@ -213,7 +215,7 @@ impl EntityRenderStateModifier for EquipmentCapture {
         if let Some((a,_))=action{if (super::poses::SAUCE_BBQ..=super::poses::SAUCE_ONION).contains(&a){values.set("av_sauce_role".to_owned(),Tag::Int(i32::from(a-super::poses::SAUCE_BBQ)));}}
         if let Some((super::poses::NULL_SPIN,t))=action{values.set("av_null_spin".to_owned(),Tag::Int(t));}
         if let Some((super::poses::NULL_STRIKE,t))=action{values.set("av_null_strike".to_owned(),Tag::Int(t));}
-        if let Some((a,t))=action.filter(|(a,_)|(super::poses::BLUE_THROW_MAIN..=super::poses::WARDEN_BURROW).contains(a)){
+        if let Some((a,t))=action.filter(|(a,_)|(super::poses::BLUE_THROW_MAIN..=super::poses::ARMS_FINISH).contains(a)){
             values.set("av_blue_pose".to_owned(),Tag::Int(i32::from(a)));
             values.set("av_blue_pose_tick".to_owned(),Tag::Int(t));
             // Original weapon remains in inventory; only hide the released
@@ -935,4 +937,29 @@ impl EntityRenderer for Companion {
         d.pop();
         Ok(())
     }
+}
+
+// Independent block-geometry approximation of the source's upper-center,
+// lower-left and lower-right articulated mechanical arms.
+struct GolemArmsRenderer;
+impl EntityRenderer for GolemArmsRenderer{
+ fn submit(&self,e:&EntityRenderState,d:&mut dyn BlockEntityDrawContext)->Result<(),String>{
+  let Some(l)=e.living else{return Ok(())};let pose=match e.values.get("av_blue_pose"){Some(Tag::Int(v))=>*v as u8,_=>0};let time=match e.values.get("av_blue_pose_tick"){Some(Tag::Int(v))=>*v as f32,_=>0.};
+  let cube=|d:&mut dyn BlockEntityDrawContext,a:[f32;3],b:[f32;3],tex:&str,tint:u32|d.cube(a,b,std::array::from_fn(|_|Some(CubeFace::new(tex))),tint);
+  let open=if pose==super::poses::ARMS_GUARD_START{(time/10.).clamp(0.,1.)}else if pose==super::poses::ARMS_GUARD{1.}else if pose==super::poses::ARMS_FINISH{1.-(time/10.).clamp(0.,1.)}else{0.};
+  d.push();d.rotate_about([0.,1.,0.],-l.body_rot,[0.;3]);let rock="minecraft:block/iron_block";let joint="minecraft:block/polished_andesite";let vein="minecraft:block/moss_block";
+  for (i,x,y,z) in [(0,0.,32.,10.),(1,-15.,24.,9.),(2,15.,24.,9.)]{
+   let pulse=|lo:f32,hi:f32|if time>=lo&&time<=hi{((time-lo)/(hi-lo)*std::f32::consts::PI).sin()}else{0.};
+   let thrust=match pose{super::poses::ARMS_ONE=>if i==2{pulse(7.,17.)}else if i==0{pulse(15.,25.)}else{0.},super::poses::ARMS_TWO=>if i==0{pulse(7.,17.)}else if i==1{pulse(12.,22.)}else{0.},super::poses::ARMS_THREE=>pulse(7.,17.),super::poses::ARMS_RUN=>if i!=0{pulse(5.,15.)}else{0.},super::poses::ARMS_AIR=>pulse(4.,14.),_=>0.};
+   d.push();let side=x/15.;d.translate([side*(0.25+open*0.12),0.,0.]);d.rotate_about([1.,0.,0.],-thrust*72.+open*55.,[x/16.,y/16.,z/16.]);
+   cube(d,[x-3.,y-3.,z-4.],[x+3.,y+3.,z+4.],joint,0xffffff);
+   cube(d,[x-4.,y-10.,z-3.],[x+4.,y-2.,z+3.],rock,0xffffff);
+   cube(d,[x-3.,y-15.,z-4.],[x+3.,y-10.,z+4.],joint,0xffffff);
+   cube(d,[x-5.,y-23.,z-5.],[x+5.,y-15.,z+5.],rock,0xffffff);
+   cube(d,[x-5.2,y-19.,z-3.],[x-4.7,y-15.,z+3.],vein,0xffffff);
+   cube(d,[x-6.,y-27.,z-5.],[x+6.,y-22.,z+5.],rock,0xffffff);
+   d.unlit(true);cube(d,[x-1.,y-25.,z-5.1],[x+1.,y-23.,z-4.9],"minecraft:block/redstone_block",0xf44b30);d.unlit(false);d.pop();
+  }
+  d.pop();Ok(())
+ }
 }

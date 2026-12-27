@@ -43,3 +43,16 @@
 | 持久与多人 | 部分装备/阶段已有标签与持久数据 | 保存/重读、死亡、区块卸载、UUID 重用、多人并行、创造/旁观保护 |
 
 后续每轮先检查 `git status` 和现有改动，运行可行测试；按矩阵选择一个高价值缺口真正实现，不仅做研究。当前用户明确只允许 Dot 专属额度，不独立启动 Codex/Work，不擅自合并或发布主分支。
+
+## 下一轮具体验证过的技术路线
+1. 原作者 [`ShadowPillarFormation`](https://github.com/PlaIsMe/HerobrineVessels/blob/a16677033388e290badf18bb82b795404ec67f28/src/main/java/com/pla/herobrine_vessels/util/ShadowPillarFormation.java) 定义相对眼睛顶上 2 格、左右各 2 格的三块悬浮黑曜石位置，随视角旋转。源 [`ShadowHerobrineEntity`](https://github.com/PlaIsMe/HerobrineVessels/blob/a16677033388e290badf18bb82b795404ec67f28/src/main/java/com/pla/herobrine_vessels/entity/ShadowHerobrineEntity.java) 的储备块会为分身格挡后消耗、主动射出；格挡冷却 40 tick，储备重新召回冷却 200–599 tick。项目已有 `shadow_obsidian_pillar` 授权模型资源；`story.rs` 已实现带标识的 item_display 临时实体，SDK 也支持 `host.summon`/`display.set_item`/`teleport_to`。可在下一版采用独立的 UUID 绑定有限三槽显示/技能状态，加载与销毁处理必须先通过测试，避免保存显示物残留。不能把视觉显示直接当成完整原版方块实体物理。
+2. 原作者 [`AVNpc`](https://github.com/PlaIsMe/AnnoyingLib/blob/b4f3e4481bbd66daf969aabcf3d3aeddf5ffd685/src/main/java/com/pla/annoyinglib/clazz/AVNpc.java) 有动态脱困、格挡、召回武器、吃食物、钓竿、弓箭、跳跃、拾取等 AI。其 [`AVNpcRangedBowAttackGoal`](https://github.com/PlaIsMe/AnnoyingLib/blob/b4f3e4481bbd66daf969aabcf3d3aeddf5ffd685/src/main/java/com/pla/annoyinglib/entity/goal/AVNpcRangedBowAttackGoal.java) 在 6 格以内切回近战，拉弓至少 20 tick，目标持续可见才攻击，并备份/恢复主副手。应优先实现真正的有界拉弓与武器安全恢复、拾取与装备分级，而不是拿剑无动画发箭；不得杜撰 `Mob` API、不得重复掉落或覆盖玩家修改过的装备。世界破坏类 AI 若实现，需遵守 `mob_griefing` 并有保守的边界，而不是无控制破坏建筑。
+3. 原 Modrinth/CurseForge 说明提及真实暴击概率眩晕与普通攻击 3 次后的可攻击恢复窗口。固定 SDK `CriticalHitEvent` 仅有目标类型和暴击布尔值，无目标/玩家 ID；`HurtSource` 无暴击字段。不能用相同种类字符串在多人服务器随意关联暴击。先研究可验证的战斗事件关联或上下文，再实现精确暴击；独立的普通命中恢复可用实际损血后的 `LivingDamagePostEvent`、实体 UUID、有界冷却与渲染姿势实现，但须明确兼容差异。
+4. [`HerobrineGregEntity`](https://github.com/PlaIsMe/HerobrineVessels/blob/a16677033388e290badf18bb82b795404ec67f28/src/main/java/com/pla/herobrine_vessels/entity/HerobrineGregEntity.java) 原始夜间召集计划和防御性逃生是不同状态：生命低于约 2 时取消排队入侵，进入 20 tick 召集演出，另外有 61 tick 逃生。昼/夜帮助分身与正常入侵分别处理，需增加 UUID 持久状态、锁定位置恢复、有限召回成员集合和真正事件计时界面，不能仅新增无尽召唤。
+5. 当前 B站和抖音的播放器分别遇到 412 风控、无法播放媒体；来源标题/文字说明证实红信号弹和试炼概念，但试炼细节未核实。后续继续寻找作者可访问的公开文字/视频档，再独立实现灾厄令牌、绿村骑弓兵、试炼/战神之刃；不迁移网易付费或未经授权的资产。
+
+## 本地构建环境复用（仅云电脑工作区）
+- 与 SDK 构建一致的 Rust 1.99.1 已安装（含 wasm32 与 rust-src），`cargo-horizon-mod` 已从 `c666da0` 官方源实际编译安装。工具与官方签名 SDK 缓存位于工作区的 `rust-toolchain/`，不是本模组的 Git 文件。
+- 原始工具 TLS 在云电脑返回 UnknownIssuer；没有关闭证书验证，也没有更换签名信任根。通过系统可信 TLS 下载官方签名发行目录，使用同版 `horizon_release_sign::dist_store::refresh` 核验签名与角色链，再通过官方支持的 `HORIZON_SDK_BASE` 本地镜像读取已核验的 SDK 文件。镜像的 api-source、sdk.json、surface.json SHA256 均匹配官方清单；原工具负责签名及固定 SDK 验证。
+- 从工作区根设置 `CARGO_HOME=<根>/rust-toolchain/cargo`、`RUSTUP_HOME=<根>/rust-toolchain/rustup`、PATH 追加 `<根>/rust-toolchain/cargo/bin`、`HORIZON_HOME=<根>/rust-toolchain/horizon-home`，`HORIZON_SDK_BASE=<根>/rust-toolchain/sdk-mirror`。普通验证 `cargo +1.99.1 test --locked --lib` 及 `cargo +1.99.1 check --locked --target wasm32-unknown-unknown --features horizon-mod-api/wasm-guest`；正式打包使用 `cargo +1.99.1 horizon-mod build --wasm`，不能手工拼装假 WASM。
+- `av-builds/0.7.0-preview.1/` 为从本地源码提交 `207a5d6` 创建、单独调整版本号的正式构建 staging。当前构建日志 `av-builds/0.7.0-preview.1-build.log`。源码保存在本地 `dot/annoying-villagers-development` 分支，未上传远端。首次签名 SDK 通过后不要重复编译工具或下载全量引擎仓库。

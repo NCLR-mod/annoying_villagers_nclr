@@ -97,7 +97,7 @@ pub(crate) fn stack_is(host:&dyn Host,entity:EntityRef,slot:EquipmentSlot,id:&st
     host.living(entity).and_then(|l|l.equipment(host,slot)).is_some_and(|s|s.item().id(host)==id)
 }
 pub(crate) fn safe_target(host:&dyn ServerHost,other:EntityRef)->bool{
-    if other.is_alive(host)!=Some(true)||host.living(other).is_none()||kind(host,other).as_deref()==Some(super::golem_arms::KIND){return false}
+    if other.is_alive(host)!=Some(true)||host.living(other).is_none()||matches!(kind(host,other).as_deref(),Some(super::golem_arms::KIND|super::black_fire::KIND)){return false}
     if kind(host,other).as_deref()==Some("minecraft:player"){
         return host.players().server_players().into_iter().any(|p|p.entity().id()==other.id()&&matches!(p.game_mode(host),Some(GameMode::Survival|GameMode::Adventure)))
     }

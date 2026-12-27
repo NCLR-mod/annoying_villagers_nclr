@@ -38,7 +38,7 @@ fn use_hit(h:&mut dyn ServerHost,o:EntityRef,t:EntityRef,kind:Attack)->bool{
 }
 impl GolemArms{
  pub fn reset(&self){if let Ok(mut s)=self.state.lock(){*s=State::default()}}
- pub fn join(&self,e:&EntityJoinLevelEvent<'_>){if e.loaded_from_disk&&e.kind==KIND{if let Ok(mut s)=self.state.lock(){if s.cleanup.len()<64{s.cleanup.push_back(e.entity)}}}}
+ pub fn join(&self,e:&EntityJoinLevelEvent<'_>){if e.kind==KIND{if let Ok(mut s)=self.state.lock(){if s.cleanup.len()<64{s.cleanup.push_back(e.entity)}}}}
  pub fn click(&self,side:&mut HostSide,e:&mut RightClickItemEvent<'_>)->Option<Flow>{
   let HostSide::Server(h)=side else{return None};if e.click.stack.item().id(*h)!=EYE{return None}
   if e.click.hand==Hand::Off{*e.cancellation_result=InteractionResult::SuccessServer;return Some(Flow::Cancel)}None
@@ -64,7 +64,7 @@ impl GolemArms{
  }
  pub fn tick(&self,h:&mut dyn ServerHost,tick:u64){
   let (old,cleanup)=if let Ok(mut s)=self.state.lock(){s.tick=tick;let n=s.cleanup.len().min(8);(s.items.clone(),s.cleanup.drain(..n).collect::<Vec<_>>())}else{return};
-  for id in cleanup{if let Some(e)=h.entity(id).filter(|e|super::kind_of(h,*e).as_deref()==Some(KIND)&&e.tags(h).is_some_and(|ts|ts.iter().any(|t|t.starts_with(OWNER)))){let _=e.discard(h);}}
+  for id in cleanup{if old.values().any(|a|a.body==id){continue}if let Some(e)=h.entity(id).filter(|e|super::kind_of(h,*e).as_deref()==Some(KIND)){let _=e.discard(h);}}
   let mut next=HashMap::new();
   for p in h.players().server_players().into_iter().take(16){
    let o=p.entity();let Some(level)=o.level(h)else{continue};if !holding(h,o)||o.is_alive(h)!=Some(true)||p.game_mode(h)==Some(GameMode::Spectator)||next.len()>=MAX{continue}

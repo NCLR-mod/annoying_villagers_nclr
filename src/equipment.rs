@@ -490,7 +490,7 @@ fn registered_living_loadouts_have_drops() {
             continue;
         }
         let kind = format!("{NS}{name}");
-        if kind==super::golem_arms::KIND{assert!(!super::npc(&kind));assert!(!eligible(&kind,"minecraft:iron_ingot"));continue;}
+        if matches!(kind.as_str(),super::golem_arms::KIND|super::black_fire::KIND){assert!(!super::npc(&kind));assert!(!eligible(&kind,"minecraft:iron_ingot"));continue;}
         assert!(super::team(&kind).is_some(), "{name}");
         if super::null_weapons::is_weapon(&kind){
             assert!(!super::npc(&kind));assert!(!eligible(&kind,&kind));assert!(base.join(format!("item/{name}.json")).exists());

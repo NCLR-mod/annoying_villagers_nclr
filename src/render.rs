@@ -134,6 +134,7 @@ impl SkinRenderers {
         event.renderers.register(super::reaper_dragons::CRYSTAL.to_string(),Arc::new(DragonRenderer(true)));
         event.renderers.register(super::elite_knocked::WARDEN.to_string(),Arc::new(AvWardenRenderer));
         event.renderers.register(super::golem_arms::KIND.to_string(),Arc::new(GolemArmsRenderer));
+        event.renderers.register(super::black_fire::KIND.to_string(),Arc::new(BlackFireRenderer));
         event.renderers.register(super::null_skeletons::KIND.to_string(),Arc::new(NullSkeletonRenderer{held:Arc::clone(&self.held)}));
         for id in super::null_weapons::KINDS{
             event.renderers.register(id.to_string(),Arc::new(FloatingNullTool{held:Arc::clone(&self.held)}));
@@ -963,3 +964,7 @@ impl EntityRenderer for GolemArmsRenderer{
   d.pop();Ok(())
  }
 }
+
+// The source fire is a particle entity, not a humanoid model.
+struct BlackFireRenderer;
+impl EntityRenderer for BlackFireRenderer{fn submit(&self,_:&EntityRenderState,_:&mut dyn BlockEntityDrawContext)->Result<(),String>{Ok(())}}

@@ -8,6 +8,7 @@ use std::sync::Mutex;
 type V = [f64; 3];
 const DNA: &str = "annoying_villagers_nclr:dnax_hooked_sword";
 const FLANK: &str = "annoying_villagers_nclr:flanker_hooked_sword";
+#[cfg(test)]
 const FIRE: &str = "annoying_villagers_nclr:black_fire_sword";
 const LIGHT: &str = "annoying_villagers_nclr:thunder_diamond_blade";
 const BLUE: &str = "annoying_villagers_nclr:blue_flame_sword";
@@ -128,8 +129,6 @@ impl Blades {
             return None;
         }
         let actual=event.click.stack.item().id(host); let id = match actual.as_str() {
-            "annoying_villagers_nclr:dnax_hooked_sword_ability"=>DNA,
-            FIRE => FIRE,
             LIGHT => LIGHT,
             DNA => DNA,
             FLANK => FLANK,
@@ -170,7 +169,7 @@ impl Blades {
             let dual = stack_is(host, e, EquipmentSlot::OffHand, DNA);
             if let Some(target) = strike(host, p, 5.) {
                 if id == DNA {
-                    self.orders.bind(host, target, p.uuid(), dual)
+                    self.orders.bind(host, target, e, dual)
                 } else {
                     let t = level.game_time(host).unwrap_or_default();
                     super::commanded::disarm(host, target, dir, t);
@@ -220,12 +219,11 @@ impl Blades {
             .map(|mut q| std::mem::take(&mut *q))
             .unwrap_or_default();
         for (a, b) in hits {
-            if !chance(now, b, a) {
-                continue;
+            let (Some(owner), Some(victim)) = (host.entity(a), host.entity(b)) else {continue;};
+            if owner.level(host)==victim.level(host)&&stack_is(host,owner,EquipmentSlot::MainHand,DNA)&&host.living(owner).and_then(|l|l.last_hurt_mob(host)).is_some_and(|x|x.0.id()==victim.id()){
+                let dual=stack_is(host,owner,EquipmentSlot::OffHand,DNA);self.orders.bind(host,victim,owner,dual);
             }
-            let (Some(owner), Some(victim)) = (host.entity(a), host.entity(b)) else {
-                continue;
-            };
+            if !chance(now,b,a){continue;}
             if stack_is(host, owner, EquipmentSlot::MainHand, BLUE)
                 && owner.level(host) == victim.level(host)
                 && safe_target(host, victim) && !super::friends(host,owner,victim)

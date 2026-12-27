@@ -125,3 +125,10 @@
 
 ## 0.7.0-preview.6 完整 HMOD（03:19）
 源码 commit `3ce25e23aa04ce4d19c15ff926c3d92fc1cef64d`（Greg 临危援军及钓钩阻断、夜间入侵回收）。官方 WASM 优化 1m07s，完整 build/check/fits 通过；13,802,264 字节、1047 ZIP 成员、CRC 通过。WASM 17,504,883 字节，SHA512 `8d894370285f6ac5dbd595efe3bd7b5eb4d8467f3687f51d1c8012ece9c3c5c4c81c3b5be08ed971d2e048d0e6807bffbffb4e61073759720b2320338cf6fd56` 与 manifest 一致，HMOD SHA256 `d1124e8911d29f81222624bc1c72f00338dadf7fea9c3967d878a5b94b2eed55`。保存为独立 verified-0.7.0-preview.6。61 单测、677 JSON 检查；未签名未发布未实机。
+
+## 下一轮 Null 的原版证据与首次纠正
+- [原版 3.0.7 NullEntity.java](https://github.com/PlaIsMe/AnnoyingLib/blob/annoyingvillagers-26.1.2/src/main/java/com/pla/annoyingvillagers/entity/NullEntity.java) 的 `canSummonNullSkeleton` 要求完整状态2、可用骷髅槽以及 600–1200 tick 冷却。现候选已在技能调度和延迟召唤实际执行处加入第二形态条件，不能在第一形态提前召唤。
+- 源码 `initialSpawn/ensureNullWeapons` 要求五个实际武器角色（剑、斧、镐、锹、锄），每个独立 UUID 持久化并与 Null 绑定，缺失时恢复；第二形态变身有 5 秒环绕旋转并分别附魔。后续优先研究 [NullWeapon.java](https://github.com/PlaIsMe/AnnoyingLib/blob/annoyingvillagers-26.1.2/src/main/java/com/pla/annoyingvillagers/clazz/NullWeapon.java) 的轨迹、单独目标/生命/攻击，使用用户已有模型/物品，区分实际可交互实体与纯视觉 item_display，不用名字相同的占位符充数。
+
+## 0.7.0-preview.7 完整 HMOD（03:21）
+源码 commit `e39e197148f90c0276ce7019709c05053a580cca`，加入灾厄令牌及所有此前迭代；官方优化编译 48.70 秒，完整 build/check/fits 均成功；13,805,328 字节、1050 ZIP 成员 CRC 全通过，WASM 17,509,104 字节，SHA512 `b98cb3bd9af9bb24bbde3e6ce3f1636614b3dfd3a85eaf403dc8e174d39f7b55d1b4c91a95faa24249bc57fd0b7b1f53db77966c24120be854f4ad824e0de2bd` 与 manifest 一致；HMOD SHA256 `b2a7b9ed1839e3e06695e1b23d1acf94ac18060760c5fe8e9717d097c8a9fe89`。保存独立 verified-0.7.0-preview.7，61 单测、680 JSON 检查。实机未测试；此版不包含后续 Null 二形态骷髅门控的小改动。

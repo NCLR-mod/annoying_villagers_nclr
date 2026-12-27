@@ -260,6 +260,8 @@ impl Skills{
         if !is_boss(kind)&&kind!="annoying_villagers_nclr:blue_demon"{return}
         // Zombie templates can burn in sunlight; these story NPCs do not inherit that trait.
         if entity.fire_ticks(host).unwrap_or(0)>0{let _=entity.set_remaining_fire_ticks(host,0);}
+        // The archived 3.0.7 Null only gets skeleton summons in full form 2.
+        if kind=="annoying_villagers_nclr:null"&&super::boss_phase::form(host,entity)!=2{return;}
         // Distant targets must not consume the nearby electric-field cooldown.
         if !skill_range_ready(kind,distance2)||!safe_target(host,target)||super::friends(host,entity,target){return}
         let (Some(owner_uuid),Some(target_uuid))=(entity.known_uuid(host),target.known_uuid(host))else{return};
@@ -379,7 +381,7 @@ impl Skills{
         }
         for task in summons{
             let Some(owner)=host.entity(task.owner).filter(|e|e.known_uuid(host)==Some(task.owner_uuid))else{continue};
-            if owner.is_alive(host)!=Some(true)||kind(host,owner).as_deref()!=Some("annoying_villagers_nclr:null")||host.mob(owner).is_some_and(|m|m.no_ai(host)==Some(true)){continue}
+            if owner.is_alive(host)!=Some(true)||kind(host,owner).as_deref()!=Some("annoying_villagers_nclr:null")||super::boss_phase::form(host,owner)!=2||host.mob(owner).is_some_and(|m|m.no_ai(host)==Some(true)){continue}
             let Some(target)=host.entity(task.target).filter(|e|e.known_uuid(host)==Some(task.target_uuid))else{continue};
             if !safe_target(host,target)||super::friends(host,owner,target)||target.level(host)!=owner.level(host){continue}
             let (Some(level),Some(p))=(owner.level(host),owner.position(host))else{continue};

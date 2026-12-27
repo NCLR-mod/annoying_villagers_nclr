@@ -59,7 +59,7 @@ struct Runtime{
     awakens:HashMap<u128,u64>,boss_cd:HashMap<u128,u64>,barrages:Vec<Barrage>,waves:Vec<Wave>,
 }
 #[derive(Default)]
-pub struct Skills{state:Mutex<Runtime>,particle_keys:Mutex<Option<(ParticleKey,ParticleKey,ParticleKey)>>}
+pub struct Skills{pub vacuum:super::vacuum_slice::Vacuum,state:Mutex<Runtime>,particle_keys:Mutex<Option<(ParticleKey,ParticleKey,ParticleKey)>>}
 fn kind(host:&dyn Host,entity:EntityRef)->Option<String>{entity.kind(host).map(|k|k.id(host))}
 // Check range before taking a long ability cooldown; movement may make the
 // same target eligible on the next combat scan.
@@ -97,7 +97,7 @@ pub(crate) fn stack_is(host:&dyn Host,entity:EntityRef,slot:EquipmentSlot,id:&st
     host.living(entity).and_then(|l|l.equipment(host,slot)).is_some_and(|s|s.item().id(host)==id)
 }
 pub(crate) fn safe_target(host:&dyn ServerHost,other:EntityRef)->bool{
-    if other.is_alive(host)!=Some(true)||host.living(other).is_none()||matches!(kind(host,other).as_deref(),Some(super::golem_arms::KIND|super::black_fire::KIND)){return false}
+    if other.is_alive(host)!=Some(true)||host.living(other).is_none()||matches!(kind(host,other).as_deref(),Some(super::golem_arms::KIND|super::black_fire::KIND|super::vacuum_slice::KIND)){return false}
     if kind(host,other).as_deref()==Some("minecraft:player"){
         return host.players().server_players().into_iter().any(|p|p.entity().id()==other.id()&&matches!(p.game_mode(host),Some(GameMode::Survival|GameMode::Adventure)))
     }
@@ -154,6 +154,7 @@ fn aim_and_fire_variant(host:&mut dyn ServerHost,entity:EntityRef,target:EntityR
 }
 impl Skills{
     pub fn register(&self,r:&mut dyn mod_api::Registrar){
+        self.vacuum.register(r);
         let sparks=r.particle_key("minecraft:electric_spark");
         let portal=r.particle_key("minecraft:portal");
         if let Ok(mut keys)=self.particle_keys.lock(){*keys=Some((sparks,portal,r.particle_key("minecraft:cloud")));}
@@ -222,8 +223,8 @@ impl Skills{
                 let _=player.set_item_cooldown(host,SWORD,3000);
                 buff(host,ent);awakening_model(host,ent,true);sound(host,ent,"heavy_attack_legendary_sword",0.8);true
             },
-            GLAIVE=>{if fire_glaive(host,ent){let _=player.set_item_cooldown(host,GLAIVE,600);sound(host,ent,"blade_clash",0.7);true}else{false}},
-            HAMMER=>{if self.start_wave(host,ent){let _=player.set_item_cooldown(host,HAMMER,1200);true}else{false}},
+            GLAIVE=>{if self.vacuum.shoot(host,ent,None){let _=player.set_item_cooldown(host,GLAIVE,600);sound(host,ent,"blade_clash",0.7);true}else{false}},
+            HAMMER=>{if ent.is_shift_key_down(host)==Some(true){if self.start_wave(host,ent){if let Some(l)=host.living(ent){let _=l.hurt_and_break(host,EquipmentSlot::MainHand,1);}let _=player.set_item_cooldown(host,HAMMER,1200);true}else{false}}else{if let Some(t)=super::blades::strike(host,player,5.){super::ground_stuck::apply(host,t,0);}let _=player.set_item_cooldown(host,HAMMER,300);true}},
             _=>{
                 if fire_obsidian(host,ent){let _=player.set_item_cooldown(host,&id,if id==OBSIDIAN{200}else{600});sound(host,ent,"obsidian_hit",0.7);true}else{false}
             }
@@ -259,7 +260,7 @@ impl Skills{
             }else{false};
             if admitted{sound(host,entity,"shadow_herobrine_say_obsidian_machine_gun",0.85);}else if let Ok(mut s)=self.state.lock(){let next=s.tick+20;s.boss_cd.insert(owner_uuid,next);}
         }else if kind=="annoying_villagers_nclr:glaive_herobrine"&&distance2>=16.0&&distance2<=256.0{
-            if aim_and_fire(host,entity,target,true){sound(host,entity,"blade_clash",0.7);}
+            if self.vacuum.shoot(host,entity,Some(target)){sound(host,entity,"blade_clash",0.7);}
         }else if kind=="annoying_villagers_nclr:sledgehammer_herobrine"&&distance2<=256.0{
             let _=self.start_wave(host,entity);
         }else if kind=="annoying_villagers_nclr:aegis_herobrine"{super::story::effect(host,entity,"minecraft:resistance",35,0);
@@ -335,13 +336,9 @@ impl Skills{
                     if e.id()==w.owner||!safe_target(host,e)||super::friends(host,owner,e){continue}
                     let Some(q)=e.position(host)else{continue};
                     let d=((q[0]-p[0]).powi(2)+(q[2]-p[2]).powi(2)).sqrt();
-                    if d>r||d<(r-4.0).max(0.0){continue}
-                    // Original GroundStuck effect has no SDK custom-effect adapter here.
-                    // Use native slowness for the same duration and distance falloff.
+                    if d>r||w.step>0&&d<=(r-4.0).max(0.0){continue}
                     let amp=(5.0*(1.0-d/16.0)).round().clamp(0.0,5.0) as i32;
-                    if let (Some(l),Some(key))=(host.living(e),host.effect_key("minecraft:slowness")){
-                        let _=l.add_effect(host,&ActiveEffect::new(key,160,amp,false,true,true));
-                    }
+                    super::ground_stuck::apply(host,e,amp);
                 }
             }
         }

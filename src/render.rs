@@ -135,6 +135,7 @@ impl SkinRenderers {
         event.renderers.register(super::elite_knocked::WARDEN.to_string(),Arc::new(AvWardenRenderer));
         event.renderers.register(super::golem_arms::KIND.to_string(),Arc::new(GolemArmsRenderer));
         event.renderers.register(super::black_fire::KIND.to_string(),Arc::new(BlackFireRenderer));
+        event.renderers.register(super::vacuum_slice::KIND.to_string(),Arc::new(VacuumRenderer));
         event.renderers.register(super::null_skeletons::KIND.to_string(),Arc::new(NullSkeletonRenderer{held:Arc::clone(&self.held)}));
         for id in super::null_weapons::KINDS{
             event.renderers.register(id.to_string(),Arc::new(FloatingNullTool{held:Arc::clone(&self.held)}));
@@ -971,3 +972,7 @@ impl EntityRenderer for GolemArmsRenderer{
 // The source fire is a particle entity, not a humanoid model.
 struct BlackFireRenderer;
 impl EntityRenderer for BlackFireRenderer{fn submit(&self,_:&EntityRenderState,_:&mut dyn BlockEntityDrawContext)->Result<(),String>{Ok(())}}
+
+// The user-supplied white-alpha vacuum-slice sprite, on a broad thin plane.
+struct VacuumRenderer;
+impl EntityRenderer for VacuumRenderer{fn submit(&self,e:&EntityRenderState,d:&mut dyn BlockEntityDrawContext)->Result<(),String>{if let Some(l)=e.living{d.push();d.rotate_about([0.,1.,0.],-l.body_rot,[0.;3]);d.rotate_about([1.,0.,0.],24.,[0.;3]);d.unlit(true);d.cube([-68.,-0.4,-68.],[68.,0.4,68.],std::array::from_fn(|_|Some(CubeFace::new("annoying_villagers_nclr:item/boss_skill/vacuum_slice"))),0xc7dcff);d.unlit(false);d.pop();}Ok(())}}

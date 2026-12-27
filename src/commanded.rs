@@ -34,7 +34,7 @@ fn clear(h:&mut dyn ServerHost,e:EntityRef){
 fn valid(h:&dyn ServerHost,controlled:EntityRef,owner:EntityRef,t:EntityRef)->bool{
  t.id()!=controlled.id()&&t.id()!=owner.id()&&t.is_alive(h)==Some(true)&&controlled.level(h)==t.level(h)&&
  owner.known_uuid(h).is_some_and(|u|super::commanded::owner(h,t)!=Some(u))&&
- super::kind_of(h,t).is_some_and(|k|!matches!(k.as_str(),super::golem_arms::KIND|super::black_fire::KIND)&&h.entity_type_is_enemy(&k))&&h.living(t).is_some()
+ super::kind_of(h,t).is_some_and(|k|!matches!(k.as_str(),super::golem_arms::KIND|super::black_fire::KIND|super::vacuum_slice::KIND)&&h.entity_type_is_enemy(&k))&&h.living(t).is_some()
 }
 impl Orders{
  pub fn reset(&self){if let Ok(mut q)=self.0.lock(){q.clear();}}

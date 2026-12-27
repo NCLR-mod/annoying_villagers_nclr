@@ -1,4 +1,8 @@
 {
+  "entity.annoying_villagers_nclr.vacuum_slice": "Vacuum Slice",
+  "block.annoying_villagers_nclr.end_fire": "End Fire",
+  "effect.annoying_villagers_nclr.end_fire_contact": "End Fire",
+  "effect.annoying_villagers_nclr.ground_stuck": "Ground Stuck",
   "item.annoying_villagers_nclr.ender_aegis_projectile": "Ender Aegis Projectile",
   "entity.annoying_villagers_nclr.black_fire": "Black Fire",
   "effect.annoying_villagers_nclr.obedience": "Obedience",

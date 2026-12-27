@@ -47,6 +47,7 @@ impl Stuns{
    direct||protected
   })
  }
+ pub fn react(&self,h:&mut dyn ServerHost,e:EntityRef){self.apply(h,e,None);}
  pub fn knockdown(&self,h:&mut dyn ServerHost,e:EntityRef,strong:bool){self.apply(h,e,Some(if strong{Reaction::Super}else{Reaction::Down}));}
  fn apply(&self,h:&mut dyn ServerHost,e:EntityRef,forced:Option<Reaction>){
   if !super::kind_of(h,e).is_some_and(|k|supported(&k))||e.is_alive(h)!=Some(true)||e.is_passenger(h)==Some(true){return}

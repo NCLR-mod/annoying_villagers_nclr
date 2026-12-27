@@ -44,7 +44,7 @@ impl RareGear{
   let hits=self.state.lock().map(|mut s|{s.now=now;s.flights.retain(|_,f|f.expires>now);let n=s.queue.len().min(12);s.queue.drain(..n).collect::<Vec<_>>()}).unwrap_or_default();
   for v in hits{let Some(p)=h.players().server_players().into_iter().find(|p|p.uuid()==v.owner&&p.level(h)==Some(v.level)&&p.game_mode(h)!=Some(GameMode::Spectator))else{continue};let o=p.entity();let Some(at)=o.position(h)else{continue};if o.is_alive(h)!=Some(true)||super::dist2(at,v.at)>14400.{continue}
    let Some(q)=position(h,v.level,v.at)else{let _=p.action_bar(h,Text::translate("tooltip.annoying_villagers_nclr.pearl_unsafe",vec![]));continue};
-   if o.teleport_to(h,q,None){let _=o.reset_fall_distance(h);let _=v.level.play_sound(h,"minecraft:entity.enderman.teleport",q,SoundSource::Players,1.,1.);if let Some(k)=self.spark.lock().ok().and_then(|k|*k){let _=v.level.send_particles(h,&ParticleOptions::simple(k),None,q,[0.7;3],0.1,32);}}
+   if o.teleport_to(h,q,None){super::ground_stuck::clear(h,o);let _=o.reset_fall_distance(h);let _=v.level.play_sound(h,"minecraft:entity.enderman.teleport",q,SoundSource::Players,1.,1.);if let Some(k)=self.spark.lock().ok().and_then(|k|*k){let _=v.level.send_particles(h,&ParticleOptions::simple(k),None,q,[0.7;3],0.1,32);}}
   }
  }
 }

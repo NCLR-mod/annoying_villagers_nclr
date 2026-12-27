@@ -1,0 +1,6 @@
+{
+  "parent": "minecraft:block/cross",
+  "textures": {
+    "cross": "annoying_villagers_nclr:block/end_fire"
+  }
+}

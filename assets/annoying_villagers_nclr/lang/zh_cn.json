@@ -1,4 +1,8 @@
 {
+  "entity.annoying_villagers_nclr.vacuum_slice": "真空斩",
+  "block.annoying_villagers_nclr.end_fire": "末影火",
+  "effect.annoying_villagers_nclr.end_fire_contact": "末影火",
+  "effect.annoying_villagers_nclr.ground_stuck": "地陷",
   "item.annoying_villagers_nclr.ender_aegis_projectile": "末影神盾冲击",
   "entity.annoying_villagers_nclr.black_fire": "黑火",
   "effect.annoying_villagers_nclr.obedience": "服从",

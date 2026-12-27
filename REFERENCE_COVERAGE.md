@@ -86,3 +86,4 @@ Java 3.0.7 `NullSkeletonEntity` 的同名独立实体及二形态两槽已实现
 - 源 ObsidianSledgehammerItem 的普通右击5格攻击后地陷、15秒冷却，原特殊技能改潜行右击16格四环、60秒冷却及1耐久。EnderGlaiveItem/VacuumSliceEntity 真实36tick、1.6速度、24°斜下、8.5格宽长的实际形状、一实体一次命中、锋利/燃烧/击退、接地9格横切0.75伤害以及50%真实末影火空格放置；不破坏已有建筑，是明确移动端安全差异。
 - 源 EndFireBlock 同名真实块，40–59tick原生计划更新、0–15年龄、雨天清除概率及年龄后1/6熄灭、8秒原生点燃、实际接触火伤。用独立紫焰交叉贴图、安全实心支撑及非碰撞空格实现。3.0.7 最后一个同名缺失块 fracture_block 用途是客户端动态裂纹演出；不部署会替换地形的假原态块，保留已有无破坏地裂粒子表现，待专属客户端渲染实现。
 - 06:43：公开基岩版介绍确认铜合金（铜+金）、精炼装备、村侦装备变化、绿村骑弓兵可俘虏交易、战斧铁傀儡。独立候选新增10实物/10份配方（铜合金锭、两剑、四铜甲、三精铁）、4真实实体、实体装备渲染/自然巡逻与有界红信号小队。捕获和交易细节为独立移动端设计，未获取网易专有源代码及资源；短视频平台实际视频播放受限，因此不声称完整观看或精确复刻。
+- 06:47：原版 DarknessSwordItem 明确标记 future_update，无主动技能，因此不将黑洞错误装到这把剑上。RigAnimationSpecs 的 NULL_ATTACK5 与 BlackHoleEntity 真正对应60tick/30tick释放、140tick、6格吸力、2点真实伤害及实际物品运动。ElectricPhaseEntity/ThunderDiamondBladeItem 为跟剑20tick、7tick间隔、源代码只施加Electrify（旧damageAmount字段没有调用）；ElectricAreaEntity 为区域12tick等级2，每10tick，不是固定4点直接伤害。按源码更正并保留移动端性能/不毁地形差异。

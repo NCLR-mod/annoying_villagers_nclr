@@ -139,6 +139,8 @@ impl SkinRenderers {
         event.renderers.register(super::golem_arms::KIND.to_string(),Arc::new(GolemArmsRenderer));
         event.renderers.register(super::black_fire::KIND.to_string(),Arc::new(BlackFireRenderer));
         event.renderers.register(super::vacuum_slice::KIND.to_string(),Arc::new(VacuumRenderer));
+        for key in [super::hazards::PHASE,super::hazards::AREA]{event.renderers.register(key.to_string(),Arc::new(BlackFireRenderer));}
+        event.renderers.register(super::hazards::HOLE.to_string(),Arc::new(BlackHoleRenderer));
         event.renderers.register(super::null_skeletons::KIND.to_string(),Arc::new(NullSkeletonRenderer{held:Arc::clone(&self.held)}));
         for id in super::null_weapons::KINDS{
             event.renderers.register(id.to_string(),Arc::new(FloatingNullTool{held:Arc::clone(&self.held)}));
@@ -221,7 +223,7 @@ impl EntityRenderStateModifier for EquipmentCapture {
         if let Some((a,_))=action{if (super::poses::SAUCE_BBQ..=super::poses::SAUCE_ONION).contains(&a){values.set("av_sauce_role".to_owned(),Tag::Int(i32::from(a-super::poses::SAUCE_BBQ)));}}
         if let Some((super::poses::NULL_SPIN,t))=action{values.set("av_null_spin".to_owned(),Tag::Int(t));}
         if let Some((super::poses::NULL_STRIKE,t))=action{values.set("av_null_strike".to_owned(),Tag::Int(t));}
-        if let Some((a,t))=action.filter(|(a,_)|(super::poses::BLUE_THROW_MAIN..=super::poses::STUN_DOWN).contains(a)){
+        if let Some((a,t))=action.filter(|(a,_)|(super::poses::BLUE_THROW_MAIN..=super::poses::NULL_CHARGE).contains(a)){
             values.set("av_blue_pose".to_owned(),Tag::Int(i32::from(a)));
             values.set("av_blue_pose_tick".to_owned(),Tag::Int(t));
             // Original weapon remains in inventory; only hide the released
@@ -671,6 +673,7 @@ impl EntityRenderer for SkinRenderer {
                 angle
             };
             let angle=match blue{
+                super::poses::NULL_CHARGE=>{draw.rotate_about([0.,1.,0.],sign*20.,[mid,1.375,0.]);if i==0{-85.-(bt/30.).min(1.)*35.+((bt-30.).max(0.)/30.)*100.}else{-35.}},
                 super::poses::BLUE_THROW_MAIN if i==0=>-118.+(bt/16.).clamp(0.,1.)*80.,
                 super::poses::BLUE_THROW_OFF if i==1=>-118.+(bt/16.).clamp(0.,1.)*80.,
                 super::poses::BLUE_THROW_BOTH=>-118.+(bt/16.).clamp(0.,1.)*80.,
@@ -987,3 +990,9 @@ impl EntityRenderer for BlackFireRenderer{fn submit(&self,_:&EntityRenderState,_
 // The user-supplied white-alpha vacuum-slice sprite, on a broad thin plane.
 struct VacuumRenderer;
 impl EntityRenderer for VacuumRenderer{fn submit(&self,e:&EntityRenderState,d:&mut dyn BlockEntityDrawContext)->Result<(),String>{if let Some(l)=e.living{d.push();d.rotate_about([0.,1.,0.],-l.body_rot,[0.;3]);d.rotate_about([1.,0.,0.],24.,[0.;3]);d.unlit(true);d.cube([-68.,-0.4,-68.],[68.,0.4,68.],std::array::from_fn(|_|Some(CubeFace::new("annoying_villagers_nclr:item/boss_skill/vacuum_slice"))),0xc7dcff);d.unlit(false);d.pop();}Ok(())}}
+
+// Animated crossed planes with an original stylised gravitational lens.
+struct BlackHoleRenderer;
+impl EntityRenderer for BlackHoleRenderer{fn submit(&self,e:&EntityRenderState,d:&mut dyn BlockEntityDrawContext)->Result<(),String>{
+    d.push();d.unlit(true);for i in 0..3{d.push();d.rotate_about([0.,1.,0.],i as f32*60.+e.age*2.,[0.;3]);d.cube([-21.,-21.,-0.15],[21.,21.,0.15],std::array::from_fn(|_|Some(CubeFace::new("annoying_villagers_nclr:item/boss_skill/black_hole"))),0xffffff);d.pop();}d.unlit(false);d.pop();Ok(())
+}}

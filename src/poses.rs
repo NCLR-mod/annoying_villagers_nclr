@@ -38,6 +38,7 @@ pub const STUN_BACK:u8=48;
 pub const STUN_LEFT:u8=49;
 pub const STUN_RIGHT:u8=50;
 pub const STUN_DOWN:u8=51;
+pub const NULL_CHARGE:u8=52;
 pub const EAT: u8 = 3;
 pub const PARRY: u8 = 4;
 pub const PEARL: u8 = 5;
@@ -46,7 +47,7 @@ pub const STRIKE: u8 = 2;
 #[derive(Default)]
 pub struct Poses(Mutex<HashMap<u32, (i64, u8)>>);
 fn decode(bytes: &[u8]) -> Option<(u32, u8)> {
-    if bytes.len() != 5 || !matches!(bytes[4], CLEAR | BLOCK | STRIKE | EAT | PARRY | PEARL | BOW_MAIN | BOW_OFF | NULL_SPIN | NULL_STRIKE | SAUCE_BBQ | SAUCE_HONEY | SAUCE_SOY | SAUCE_ONION | BLUE_THROW_MAIN | BLUE_THROW_OFF | BLUE_THROW_BOTH | BLUE_BEAM | BLUE_ULT | BLUE_TRANSFORM | BLUE_DEATH | KNOCKED | WARDEN_BITE | WARDEN_BURROW | ARMS_ONE | ARMS_TWO | ARMS_THREE | ARMS_RUN | ARMS_AIR | ARMS_GUARD_START | ARMS_GUARD | ARMS_FINISH | STUN_BACK | STUN_LEFT | STUN_RIGHT | STUN_DOWN) {
+    if bytes.len() != 5 || !matches!(bytes[4], CLEAR | BLOCK | STRIKE | EAT | PARRY | PEARL | BOW_MAIN | BOW_OFF | NULL_SPIN | NULL_STRIKE | SAUCE_BBQ | SAUCE_HONEY | SAUCE_SOY | SAUCE_ONION | BLUE_THROW_MAIN | BLUE_THROW_OFF | BLUE_THROW_BOTH | BLUE_BEAM | BLUE_ULT | BLUE_TRANSFORM | BLUE_DEATH | KNOCKED | WARDEN_BITE | WARDEN_BURROW | ARMS_ONE | ARMS_TWO | ARMS_THREE | ARMS_RUN | ARMS_AIR | ARMS_GUARD_START | ARMS_GUARD | ARMS_FINISH | STUN_BACK | STUN_LEFT | STUN_RIGHT | STUN_DOWN | NULL_CHARGE) {
         return None;
     }
     let id=u32::from_le_bytes(bytes[..4].try_into().ok()?);
@@ -68,7 +69,7 @@ fn active(start: i64, now: i64, action: u8) -> Option<(u8, i32)> {
         WARDEN_BITE=>24,
         WARDEN_BURROW=>110,
         ARMS_ONE|ARMS_RUN=>40, ARMS_TWO=>43, ARMS_THREE=>37, ARMS_AIR=>33, ARMS_GUARD_START|ARMS_FINISH=>10, ARMS_GUARD=>30,
-        STUN_BACK=>21, STUN_LEFT=>19, STUN_RIGHT=>17, STUN_DOWN=>78,
+        STUN_BACK=>21, STUN_LEFT=>19, STUN_RIGHT=>17, STUN_DOWN=>78,NULL_CHARGE=>60,
         CLEAR => 0,
         BLOCK | PARRY => 10,
         _ => 7,

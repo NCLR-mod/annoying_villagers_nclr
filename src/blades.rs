@@ -129,7 +129,6 @@ impl Blades {
             return None;
         }
         let actual=event.click.stack.item().id(host); let id = match actual.as_str() {
-            LIGHT => LIGHT,
             DNA => DNA,
             FLANK => FLANK,
             HACK => HACK,

@@ -185,6 +185,11 @@ impl Hooks for VillageCombat {
     fn get_equipment_drop_chance(&self,host:&mut dyn ServerHost,event:&mut mod_api::GetEquipmentDropChanceEvent<'_>){self.equipment.drop_chance(host,event)}
     fn living_drops(&self,host:&mut dyn ServerHost,event:&mut mod_api::LivingDropsEvent<'_>)->Flow{self.equipment.drops(host,event)}
     fn right_click_item(&self,mut side:mod_api::HostSide,event:&mut mod_api::RightClickItemEvent<'_>)->Flow{if let Some(flow)=self.reinforcements.click(&mut side,event).or_else(||additions::use_weapon(&mut side,event)).or_else(||self.eggs.click(&mut side,event)).or_else(||self.blades.click(&mut side,event)).or_else(||self.story.click(&mut side,event)){flow}else{self.skills.click(side,event)}}
+    // The pinned SDK uses compatible living templates for these two
+    // custom companions. Do not expose their unrelated vanilla trade or taming UI.
+    fn entity_interact(&self,_:mod_api::HostSide,event:&mut mod_api::EntityInteractEvent<'_>)->Option<mod_api::InteractionResult>{
+        matches!(event.kind,IRON|BBQ).then_some(mod_api::InteractionResult::Consume)
+    }
     fn right_click_block(&self,side:mod_api::HostSide,event:&mut mod_api::RightClickBlockEvent<'_>)->Flow{self.signals.click(side,event)}
     fn hears_projectile_impacts(&self,_:&dyn mod_api::Host,event:&mut mod_api::HearsProjectileImpactsEvent){if self.eggs.watching()||self.story.hears(){event.hears=true;}}
     fn projectile_impact(&self,host:&mut dyn ServerHost,event:&mut mod_api::ProjectileImpactEvent<'_>)->Flow{self.eggs.impact(event);self.story.impact(host,event);Flow::Continue}
@@ -195,7 +200,7 @@ impl Hooks for VillageCombat {
     fn entity_join_level(&self, _: &mut dyn ServerHost, event: &mut EntityJoinLevelEvent<'_>) -> Flow {
         if event.loaded_from_disk && tiers::tier(event.kind)==Some(tiers::Tier::High){self.shields.schedule(event.entity,None,0);}
         self.story.observe_load(event.kind,event.entity,event.loaded_from_disk);
-        if !event.loaded_from_disk && npc(event.kind) {
+        if !event.loaded_from_disk && (npc(event.kind)||event.kind==BBQ) {
             if let Ok(mut pending)=self.pending.lock() { if pending.len() < MAX_PENDING { pending.push_back((event.entity,event.kind.to_owned())); } }
         }
         Flow::Continue
@@ -216,7 +221,7 @@ impl Hooks for VillageCombat {
             let Some(entity)=host.entity(id) else {continue};
             if kind_of(host,entity).as_deref()!=Some(&expected) { continue; }
             let Some(living)=host.living(entity) else{continue};
-            if expected==IRON{continue}
+            if matches!(expected.as_str(),IRON|BBQ){if let Some(mob)=host.mob(entity){let _=mob.set_persistence_required(host);}continue}
             let (weapon,hat)=loadout(&expected);
             if let Some(stack)=make_stack(host,weapon){let _=living.set_equipment(host,EquipmentSlot::MainHand,Some(stack));}
             if let Some(stack)=hat.and_then(|id|make_stack(host,id)){let _=living.set_equipment(host,EquipmentSlot::Head,Some(stack));}

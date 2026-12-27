@@ -72,3 +72,9 @@
 - `signal_firework.rs`：严格识别普通烟花火箭的单一 creeper 爆炸及唯一纯黑色（值 0），不会拦截普通近黑色或多个爆炸的烟花。按原版 5 经验等级、250 tick 冷却及 50 tick 延迟执行，适配 NCLR 的右键方块和真实 vanilla 火箭实体。前方基础 3 村侦与随机村骑/队长，另有随机额外增援至 8；只从安全已加载干燥落点生成，附近模组 NPC 上限 8、全局待发 8、每 tick 最多处理 2 批。保留红色信号弹作为独立玩法。
 - 增加可生存制作的精确纯黑信号火箭配方（普通火箭+黑色染料+绿宝石，是适配性获取方式，不是宣称 Java 原配方），已有本地中英文翻译。参考固定 Horizon [item_data.rs](https://github.com/horizon-rust/horizon/blob/c666da0ce8ba97d5542e9d321d40f9df10455e29/crates/horizon-items/src/item_data.rs) 的组件编码、[crafting.rs](https://github.com/horizon-rust/horizon/blob/c666da0ce8ba97d5542e9d321d40f9df10455e29/crates/horizon-client/src/crafting.rs) 的配方模板组件以及 [entity_nbt.rs](https://github.com/horizon-rust/horizon/blob/c666da0ce8ba97d5542e9d321d40f9df10455e29/crates/horizon-client/src/entity_nbt.rs) 的火箭保存字段。引擎接口已编译验证；具体火箭视觉、XP/道具事务及配方产物仍待实机。起始位置无法安全增援时不收费；信号已发后区块卸载/地形变化可能导致部分或全部增援未到，仿原版不退款；待发队列不跨重启。
 - 50/50 Rust 单测通过（新增组件匹配/阵型测试），WASM cargo check 通过，670 个 JSON 与本地引用、纯黑配方字段检查通过。
+
+## 首次完整优化编译发现的基线打包错误（02:31）
+- 0.7.0-preview.1 的官方命令实际完成 WASM 优化编译（29m51s，17,286,662 字节），却被官方内容包检查拒绝：用户基线 BBQ 使用未受精确 SDK 支持的 `minecraft:chicken` 模板；全量扫描另发现铁傀儡战士使用同样不支持的 `minecraft:iron_golem` 模板。没有生成完整 HMOD，不能把 WASM 单独交付为可安装模组。
+- 官方固定版本 `horizon-mod-package/src/content.rs` ENTITY_TEMPLATES 只有 snowball/cat/drowned/parrot/skeleton/villager/wandering_trader/wolf/zombie。按真实支持范围以 parrot 兼容小型飞行 BBQ，以 villager 兼容中立铁傀儡战士，保留原 ID、刷怪蛋、皮肤、自定义渲染、主要属性、BBQ 载人救援和铁傀儡已有手动攻击/击飞；通过官方 `width/height/passenger_attachments/sounds` 字段声明尺寸、骑乘点、原版鸡/铁傀儡声音。去掉村民模板不需要的原生 attack_damage（手动攻击仍 13 点），为两种实体屏蔽无关模板的右键交互并要求持久化。替代模板原生行为不是原版实体等同，尤其需实测载人、寻路、模型尺寸、原有存档。
+- 官方 content-only preflight 成功生成仅供检查的包；检测到基线 8 项英文物品名缺失，已补齐两种语言的物品及投射物名称。资源检查加入精确模板白名单。不交付没有 WASM 的预检包。修改后 50/50 单测和 WASM cargo check 均通过。
+- 重新打包应复用首次编译的官方目标缓存，不重复下载 SDK。首次失败日志另存，最新完整源码版本用 0.7.0-preview.2，独立 staging 目录名称仍保留 0.7.0-preview.1（历史缓存路径），以 manifest 版本和明确 commit 为准，不混用旧 WASM。

@@ -202,5 +202,19 @@
   "entity.annoying_villagers_nclr.bbq": "烧烤酱",
   "item.annoying_villagers_nclr.pure_diamond_splash": "喷溅型纯钻药水 · 保护 IV（3:00）",
   "item.annoying_villagers_nclr.villager_signal_flare": "村民红色信号弹",
-  "item.annoying_villagers_nclr.black_creeper_signal": "黑色苦力怕信号火箭"
+  "item.annoying_villagers_nclr.black_creeper_signal": "黑色苦力怕信号火箭",
+  "item.annoying_villagers_nclr.villager_scout_helmet_fix": "村民侦察兵头盔",
+  "item.annoying_villagers_nclr.classic_golden_helmet": "村民侦察兵金盔",
+  "item.annoying_villagers_nclr.purple_villager_knight_helmet_fix": "紫色村民骑士头盔",
+  "item.annoying_villagers_nclr.blue_villager_knight_helmet_fix": "蓝色村民骑士头盔",
+  "item.annoying_villagers_nclr.green_villager_knight_helmet_fix": "绿色村民骑士头盔",
+  "item.annoying_villagers_nclr.red_villager_knight_helmet_fix": "红色村民骑士头盔",
+  "item.annoying_villagers_nclr.glaive_slice_projectile": "末影长柄刃斩击",
+  "item.annoying_villagers_nclr.obsidian_skill_projectile": "暗影黑曜石弹",
+  "entity.annoying_villagers_nclr.glaive_slice_projectile": "末影长柄刃斩击",
+  "entity.annoying_villagers_nclr.obsidian_skill_projectile": "暗影黑曜石弹",
+  "entity.annoying_villagers_nclr.trident_skill_projectile": "三叉戟投射物",
+  "entity.annoying_villagers_nclr.hook_skill_projectile": "钩枪投射物",
+  "entity.annoying_villagers_nclr.pure_diamond_skill_projectile": "纯钻投射物",
+  "entity.annoying_villagers_nclr.poison_egg_skill_projectile": "毒鸡蛋投射物"
 }

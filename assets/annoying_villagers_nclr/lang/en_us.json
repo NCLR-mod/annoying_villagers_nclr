@@ -202,5 +202,19 @@
   "entity.annoying_villagers_nclr.bbq": "Bbq",
   "item.annoying_villagers_nclr.pure_diamond_splash": "Splash Potion of Pure Diamond · Protection IV (3:00)",
   "item.annoying_villagers_nclr.villager_signal_flare": "Villager Red Signal Flare",
-  "item.annoying_villagers_nclr.black_creeper_signal": "Black Creeper Signal Firework"
+  "item.annoying_villagers_nclr.black_creeper_signal": "Black Creeper Signal Firework",
+  "item.annoying_villagers_nclr.villager_scout_helmet_fix": "Villager Scout Helmet",
+  "item.annoying_villagers_nclr.classic_golden_helmet": "Villager Scout Golden Helmet",
+  "item.annoying_villagers_nclr.purple_villager_knight_helmet_fix": "Purple Villager Knight Helmet",
+  "item.annoying_villagers_nclr.blue_villager_knight_helmet_fix": "Blue Villager Knight Helmet",
+  "item.annoying_villagers_nclr.green_villager_knight_helmet_fix": "Green Villager Knight Helmet",
+  "item.annoying_villagers_nclr.red_villager_knight_helmet_fix": "Red Villager Knight Helmet",
+  "item.annoying_villagers_nclr.glaive_slice_projectile": "Ender Glaive Slice",
+  "item.annoying_villagers_nclr.obsidian_skill_projectile": "Shadow Obsidian Projectile",
+  "entity.annoying_villagers_nclr.glaive_slice_projectile": "Ender Glaive Slice",
+  "entity.annoying_villagers_nclr.obsidian_skill_projectile": "Shadow Obsidian Projectile",
+  "entity.annoying_villagers_nclr.trident_skill_projectile": "Trident Projectile",
+  "entity.annoying_villagers_nclr.hook_skill_projectile": "Hook Projectile",
+  "entity.annoying_villagers_nclr.pure_diamond_skill_projectile": "Pure Diamond Projectile",
+  "entity.annoying_villagers_nclr.poison_egg_skill_projectile": "Poison Egg Projectile"
 }

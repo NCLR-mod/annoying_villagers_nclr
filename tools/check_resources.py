@@ -30,9 +30,16 @@ def file_for(value, directory, suffix, source, description):
 
 items = DATA / "horizon/item"
 entities = DATA / "horizon/entity_type"
+# Exact SDK c666da0ce8ba97d5542e9d321d40f9df10455e29 package content.rs.
+TEMPLATES = {"minecraft:" + name for name in ["snowball", "cat", "drowned", "parrot", "skeleton", "villager", "wandering_trader", "wolf", "zombie"]}
 for path, doc in parsed.items():
     if not isinstance(doc, dict):
         continue
+    if path.is_relative_to(entities):
+        if doc.get("template") not in TEMPLATES:
+            errors.append(f"{path.relative_to(ROOT)}: unsupported fixed SDK template {doc.get('template')}")
+        if ("height" in doc) != ("width" in doc):
+            errors.append(f"{path.relative_to(ROOT)}: incomplete entity box")
     if path.is_relative_to(DATA / "horizon/creative_tab"):
         for item in doc.get("items", []):
             file_for(item, items, ".json", path, "creative item")

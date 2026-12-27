@@ -7,6 +7,7 @@ fn theme(id: &str) -> Option<(&'static str, BossBarColor)> {
         "angry_steve" => ("史蒂夫 · 暴怒", Red),
         "steve" => ("史蒂夫 · 传奇之剑", Yellow),
         "blue_demon" => ("蓝魔 · 雷霆", Blue),
+        "bedrock_axe_golem" => ("战斧铁傀儡 · 重装", Red),
         "iron_golem_warrior" => ("铁傀儡战士 · 铁壁", Red),
         "null" => ("Null · 虚无", White),
         "elite_raider" => ("精英袭击者", Red),

@@ -1,0 +1,14 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    "MMM",
+    "M M"
+  ],
+  "key": {
+    "M": "annoying_villagers_nclr:copper_alloy_ingot"
+  },
+  "result": {
+    "id": "annoying_villagers_nclr:copper_alloy_helmet",
+    "count": 1
+  }
+}

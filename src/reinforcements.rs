@@ -92,7 +92,7 @@ impl Reinforcements {
         }
         let Some(entities)=level.entities_in(h,[at[0]-20.,at[1]-10.,at[2]-20.],[at[0]+20.,at[1]+10.,at[2]+20.]) else{return Some(Flow::Cancel)};
         if entities.len()>MAX_QUERY {let _=p.action_bar(h,Text::literal("附近生物过多，无法安全召集"));return Some(Flow::Cancel);}
-        let nearby=entities.into_iter().filter(|v|v.is_alive(h)==Some(true)&&super::kind_of(h,*v).as_deref()==Some(GREEN)).count();
+        let nearby=entities.into_iter().filter(|v|v.is_alive(h)==Some(true)&&matches!(super::kind_of(h,*v).as_deref(),Some(GREEN|super::bedrock_extras::ARCHER))).count();
         let limit=squad_limit(nearby);
         if limit==0 {let _=p.action_bar(h,Text::literal("附近绿村骑已达上限"));return Some(Flow::Cancel);}
         let sites:Vec<_>=candidate_columns(at).into_iter().filter_map(|column|safe_column(h,level,column)).take(limit).collect();
@@ -105,8 +105,8 @@ impl Reinforcements {
             if l.set_equipment(h,slot,remaining).ok()!=Some(true){return Some(Flow::Cancel);}
         }
         let mut spawned=0;
-        for site in sites{
-            if level.spawn_mob(h,GREEN,site,SpawnReason::Reinforcement).is_some(){spawned+=1;}
+        for (i,site) in sites.into_iter().enumerate(){
+            if level.spawn_mob(h,super::bedrock_extras::squad_member(i),site,SpawnReason::Reinforcement).is_some(){spawned+=1;}
         }
         if spawned==0{
             // Refund exactly the consumed item, never overwrite a hand that an

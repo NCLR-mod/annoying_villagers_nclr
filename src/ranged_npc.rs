@@ -14,7 +14,7 @@ const REST:i64=20;
 const MELEE2:f64=36.;
 const RANGE2:f64=196.;
 pub fn supports(k:&str)->bool{
-    matches!(k,"annoying_villagers_nclr:player_low"|"annoying_villagers_nclr:player_mid"|"annoying_villagers_nclr:player_high"|
+    matches!(k,super::bedrock_extras::ARCHER|super::bedrock_extras::COPPER_SCOUT|super::bedrock_extras::IRON_SCOUT|"annoying_villagers_nclr:player_low"|"annoying_villagers_nclr:player_mid"|"annoying_villagers_nclr:player_high"|
         "annoying_villagers_nclr:villager_scout"|"annoying_villagers_nclr:villager_scout_captain"|
         "annoying_villagers_nclr:villager_knight"|"annoying_villagers_nclr:red_villager_knight"|"annoying_villagers_nclr:blue_villager_knight"|
         "annoying_villagers_nclr:green_villager_knight"|"annoying_villagers_nclr:purple_villager_knight"|
@@ -94,6 +94,7 @@ fn ranged_weapon(h:&dyn Host,k:&str)->Option<ItemStack>{
         "annoying_villagers_nclr:villager_scout_captain"=>&[("minecraft:power",1),("minecraft:punch",1)],
         "annoying_villagers_nclr:red_villager_knight"=>&[("minecraft:flame",2)],
         "annoying_villagers_nclr:blue_villager_knight"=>&[("minecraft:power",2)],
+        super::bedrock_extras::ARCHER=>&[("minecraft:power",2)],
         "annoying_villagers_nclr:green_villager_knight"=>&[("minecraft:power",1),("minecraft:flame",1)],
         "annoying_villagers_nclr:purple_villager_knight"=>&[("minecraft:punch",2)],
         "annoying_villagers_nclr:angry_steve"=>&[("minecraft:power",2),("minecraft:punch",2),("minecraft:flame",2)],
@@ -106,6 +107,7 @@ fn ranged_weapon(h:&dyn Host,k:&str)->Option<ItemStack>{
     Some(bow)
 }
 fn initial_ammo(k:&str)->u8{
+    if super::bedrock_extras::scout(k){return 12}
     match k{"annoying_villagers_nclr:player_low"=>8,"annoying_villagers_nclr:player_mid"|"annoying_villagers_nclr:villager_scout"=>12,_=>16}
 }
 pub fn seed(h:&mut dyn ServerHost,e:EntityRef,k:&str){
@@ -168,7 +170,7 @@ struct State{attacks:HashMap<u128,Attack>,tick:u64,flight_until:u64,recovery:Vec
 #[derive(Default)]
 pub struct RangedNpc{state:Mutex<State>}
 fn eligible(h:&dyn ServerHost,e:EntityRef,t:EntityRef)->bool{
-    if e.is_alive(h)!=Some(true)||e.level(h)!=t.level(h)||!super::skills::safe_target(h,t)||super::friends(h,e,t)
+    if e.is_alive(h)!=Some(true)||super::bedrock_extras::captive(h,e)||e.level(h)!=t.level(h)||!super::skills::safe_target(h,t)||super::friends(h,e,t)
         ||e.fire_ticks(h).unwrap_or(0)>0||e.is_in_lava(h)==Some(true)||e.is_passenger(h)==Some(true)&&super::villager_society::mount(h,e).is_none(){return false;}
     let Some(l)=h.living(e)else{return false;};
     if l.health(h).zip(l.max_health(h)).is_some_and(|(a,b)|super::combat_rules::hungry(a,b)){return false;}

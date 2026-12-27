@@ -26,7 +26,8 @@ fn plan(roll:u64, stage:Stage, difficulty:&str, local:usize) -> Vec<&'static str
         (Stage::Easy,2)=>vec!["annoying_villagers_nclr:chris"],
         (Stage::Easy,_)=>vec![LOW],
         (Stage::Medium,0)=>vec![CAPTAIN,SCOUT],
-        (Stage::Medium,1|2)=>vec![SCOUT,SCOUT],
+        (Stage::Medium,1)=>vec![SCOUT,super::bedrock_extras::COPPER_SCOUT],
+        (Stage::Medium,2)=>vec![SCOUT,super::bedrock_extras::IRON_SCOUT],
         (Stage::Medium,3)=>vec!["annoying_villagers_nclr:low_herobrine_clone"],
         (Stage::Medium,4)=>vec!["annoying_villagers_nclr:low_shadow_herobrine_clone"],
         (Stage::Medium,5|6)=>vec![MID],
@@ -37,6 +38,7 @@ fn plan(roll:u64, stage:Stage, difficulty:&str, local:usize) -> Vec<&'static str
         (Stage::Hard,3)=>vec!["annoying_villagers_nclr:shadow_herobrine_clone"],
         (Stage::Hard,4)=>vec![HIGH],
         (Stage::Hard,5)=>vec![CAPTAIN,SCOUT],
+        (Stage::Hard,6) if roll%32==6=>vec![super::bedrock_extras::AXE_GOLEM],
         (Stage::Hard,6)=>vec![MID],
         (Stage::Hard,_)=>vec!["annoying_villagers_nclr:blue_villager_knight"],
     };
@@ -87,7 +89,7 @@ pub fn tick(h:&mut dyn ServerHost,tick:u64,stage:Stage){
         sites.push(site);
         if sites.len()>=wanted.len(){break;}
     }
-    for (kind,site) in wanted.into_iter().zip(sites){if kind==super::rare_spawn::BLUE{if let Some(now)=now{let _=super::rare_spawn::spawn(h,level,site,now);}}else{let _=level.spawn_mob(h,kind,site,SpawnReason::Patrol);}}
+    for (kind,site) in wanted.into_iter().zip(sites){if kind==super::bedrock_extras::AXE_GOLEM&&level.has_collisions(h,[site[0]-0.7,site[1],site[2]-0.7,site[0]+0.7,site[1]+2.7,site[2]+0.7])!=Some(false){continue}if kind==super::rare_spawn::BLUE{if let Some(now)=now{let _=super::rare_spawn::spawn(h,level,site,now);}}else{let _=level.spawn_mob(h,kind,site,SpawnReason::Patrol);}}
 }
 
 #[cfg(test)]

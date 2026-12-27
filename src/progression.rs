@@ -1,5 +1,6 @@
 //! World-level Annoying Villagers progression, independent of vanilla difficulty.
-//! The original published description advances on visiting the Nether and End.
+//! The exact archived 3.0.7 source advances on dimensional travel and the
+//! dragon victory, including achievements from a world played before installation.
 use mod_api::*;
 use std::sync::Mutex;
 const FILE: &str = "progression-v1.dat";
@@ -10,7 +11,10 @@ const PLAYER_ROOT: &str = "PlayerPersisted";
 pub enum Stage { #[default] Easy, Medium, Hard }
 impl Stage {
     pub fn for_dimension(id: &str) -> Self {
-        match id { "minecraft:the_nether"=>Self::Medium,"minecraft:the_end"=>Self::Hard,_=>Self::Easy }
+        if id.is_empty()||id=="minecraft:overworld"{Self::Easy}else{Self::Medium}
+    }
+    fn historical(dimension:&str,visited:bool,killed_dragon:bool)->Self{
+        if killed_dragon {Self::Hard} else if visited {Self::Medium} else {Self::for_dimension(dimension)}
     }
     fn num(self) -> i32 { match self { Self::Easy=>0,Self::Medium=>1,Self::Hard=>2 } }
     fn from_num(n: i32) -> Option<Self> { match n {0=>Some(Self::Easy),1=>Some(Self::Medium),2=>Some(Self::Hard),_=>None} }
@@ -22,6 +26,9 @@ impl Stage {
 struct State { loaded: bool, world: Option<u128>, stage: Stage, persisted: Stage, writable: bool }
 #[derive(Default)]
 pub struct Progression(Mutex<State>);
+fn has_advancement(h:&mut dyn ServerHost,p:PlayerRef,name:&str)->bool{
+    Identifier::parse(name).ok().and_then(|id|p.advancement_progress(h,&id)).is_some_and(|a|a.done)
+}
 fn player_stage(data: &Compound) -> Stage {
     match data.get(&PLAYER_ROOT.into()) {
         Some(Tag::Compound(root))=>match root.get(&KEY.into()) {Some(Tag::Int(v))=>Stage::from_num(*v).unwrap_or_default(),_=>Stage::Easy},
@@ -41,9 +48,9 @@ impl Progression {
     pub fn current(&self)->Stage{self.0.lock().map(|s|s.stage).unwrap_or_default()}
     pub fn tick(&self,h:&mut dyn ServerHost,tick:u64){if tick%100==0{self.refresh(h,Stage::Easy);}}
     pub fn dimension(&self,h:&mut dyn ServerHost,event:&PlayerChangedDimensionEvent<'_>){
-        if Stage::for_dimension(event.to)==Stage::Easy{return;}
+        if event.from==event.to||event.to.is_empty(){return;}
         if h.players().server_players().into_iter().any(|p|p.uuid()==event.player&&matches!(p.game_mode(h),Some(GameMode::Survival|GameMode::Adventure))){
-            self.refresh(h,Stage::for_dimension(event.to));
+            self.refresh(h,Stage::Medium);
         }
     }
     fn refresh(&self,h:&mut dyn ServerHost,hint:Stage){
@@ -64,10 +71,18 @@ impl Progression {
         let prior=state.stage;
         let players=h.players().server_players();
         let mut observed=hint;
+        // The actual 3.0.7 implementation reconciles already completed dragon
+        // fights; do not force Hard merely for visiting the End (older prose).
+        if state.stage<Stage::Hard&&h.level("minecraft:the_end").and_then(|end|end.dragon_fight(h)).is_some_and(|fight|fight.previously_killed||fight.dragon_killed){observed=Stage::Hard;}
         let mut mirrors=Vec::new();
         for p in players.into_iter().take(32){
-            if matches!(p.game_mode(h),Some(GameMode::Survival|GameMode::Adventure)){
-                if let Some(id)=p.dimension(h){observed=observed.max(Stage::for_dimension(&id.to_string()));}
+            if state.stage.max(observed)<Stage::Hard{
+                // Historical advancements remain valid after reconnect, even if the
+                // player returned from the Nether/End before installing the mod.
+                let dragon=has_advancement(h,p,"minecraft:end/kill_dragon");
+                let visited=!dragon&&state.stage.max(observed)<Stage::Medium&&(has_advancement(h,p,"minecraft:story/enter_the_nether")||has_advancement(h,p,"minecraft:end/root"));
+                let id=if matches!(p.game_mode(h),Some(GameMode::Survival|GameMode::Adventure)){p.dimension(h).map(|id|id.to_string()).unwrap_or_default()}else{String::new()};
+                observed=observed.max(Stage::historical(&id,visited,dragon));
             }
             if let Some(data)=p.persistent_data(h){observed=observed.max(player_stage(&data));mirrors.push((p,data));}
         }
@@ -88,7 +103,8 @@ impl Progression {
 #[cfg(test)]
 mod tests{
     use super::*;
-    #[test]fn dimension_progress_never_regresses(){let mut stage=Stage::Easy;for dim in ["minecraft:overworld","minecraft:the_nether","minecraft:overworld","minecraft:the_end","minecraft:overworld"]{let next=stage.max(Stage::for_dimension(dim));assert!(next>=stage);stage=next;}assert_eq!(stage,Stage::Hard);}
+    #[test]fn dimension_progress_never_regresses(){let mut stage=Stage::Easy;for dim in ["minecraft:overworld","minecraft:the_nether","minecraft:overworld","minecraft:the_end","minecraft:overworld"]{let next=stage.max(Stage::for_dimension(dim));assert!(next>=stage);stage=next;}assert_eq!(stage,Stage::Medium);let next=stage.max(Stage::historical("minecraft:overworld",true,true));assert_eq!(next,Stage::Hard);assert_eq!(next.max(Stage::Easy),Stage::Hard);}
+    #[test]fn historical_progress_matches_archived_source(){assert_eq!(Stage::historical("minecraft:overworld",false,false),Stage::Easy);assert_eq!(Stage::historical("minecraft:overworld",true,false),Stage::Medium);assert_eq!(Stage::historical("minecraft:the_end",false,false),Stage::Medium);assert_eq!(Stage::historical("minecraft:overworld",false,true),Stage::Hard);}
     #[test]fn encoding_rejects_invalid_versions(){for stage in [Stage::Easy,Stage::Medium,Stage::Hard]{assert_eq!(Stage::decode(&stage.encode()),Some(stage));}assert_eq!(Stage::decode(&[2,2]),None);assert_eq!(Stage::decode(&[1,4]),None);assert_eq!(Stage::decode(&[]),None);}
     #[test]fn preserves_unknown_future_stage(){let mut data=Compound::new();let mut root=Compound::new();root.insert(KEY.into(),Tag::Int(99));data.insert(PLAYER_ROOT.into(),Tag::Compound(root));assert!(player_write(data,Stage::Hard).is_none());}
     #[test]fn mirrors_preserve_other_player_data(){let mut data=Compound::new();let mut root=Compound::new();root.insert("existing".into(),Tag::Int(17));data.insert(PLAYER_ROOT.into(),Tag::Compound(root));let result=player_write(data,Stage::Medium).unwrap();assert_eq!(player_stage(&result),Stage::Medium);let Some(Tag::Compound(root))=result.get(&PLAYER_ROOT.into())else{panic!("missing root")};assert!(matches!(root.get(&"existing".into()),Some(Tag::Int(17))));assert!(player_write(result,Stage::Easy).is_none());}

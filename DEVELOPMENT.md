@@ -56,3 +56,6 @@
 - 原始工具 TLS 在云电脑返回 UnknownIssuer；没有关闭证书验证，也没有更换签名信任根。通过系统可信 TLS 下载官方签名发行目录，使用同版 `horizon_release_sign::dist_store::refresh` 核验签名与角色链，再通过官方支持的 `HORIZON_SDK_BASE` 本地镜像读取已核验的 SDK 文件。镜像的 api-source、sdk.json、surface.json SHA256 均匹配官方清单；原工具负责签名及固定 SDK 验证。
 - 从工作区根设置 `CARGO_HOME=<根>/rust-toolchain/cargo`、`RUSTUP_HOME=<根>/rust-toolchain/rustup`、PATH 追加 `<根>/rust-toolchain/cargo/bin`、`HORIZON_HOME=<根>/rust-toolchain/horizon-home`，`HORIZON_SDK_BASE=<根>/rust-toolchain/sdk-mirror`。普通验证 `cargo +1.99.1 test --locked --lib` 及 `cargo +1.99.1 check --locked --target wasm32-unknown-unknown --features horizon-mod-api/wasm-guest`；正式打包使用 `cargo +1.99.1 horizon-mod build --wasm`，不能手工拼装假 WASM。
 - `av-builds/0.7.0-preview.1/` 为从本地源码提交 `207a5d6` 创建、单独调整版本号的正式构建 staging。当前构建日志 `av-builds/0.7.0-preview.1-build.log`。源码保存在本地 `dot/annoying-villagers-development` 分支，未上传远端。首次签名 SDK 通过后不要重复编译工具或下载全量引擎仓库。
+
+## 下一版实际源码对齐（待重新构建）
+已找到原版 1.21.1/2.0.9 与 26.1.2/3.0.7 历史源码分支及直接注册 ID 差距（见 `REFERENCE_COVERAGE.md`）。3.0.7 的 `ProgressionEvent`/`ProgressionUtil` 实际按跨维度或历史前往下界/末地成就提高到 Medium，击败末影龙或龙战已完成、历史击败龙成就才提高到 Hard。当前后续开发分支已改为代码证据优先；0.7.0-preview.1 的独立 staging 仍是早期公开描述的“进入末地 Hard”实现。已保存的旧阶段不回退，避免预览存档损坏。下一次重新打包采用最新源码并验证所有历史/多人流程。

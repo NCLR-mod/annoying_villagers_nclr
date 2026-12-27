@@ -54,6 +54,7 @@ const TYPES: &[(&str, &str, Option<&str>, bool)] = &[
         false,
     ),
     ("blue_demon", "blue_demon", None, false),
+    ("elite_herobrine_knocked", "boss_skin/elite_herobrine", None, false),
     ("steve", "steve", Some("steve_dead"), false),
     ("player_low", "steve", Some("steve_dead"), false),
     ("player_mid", "steve", Some("steve_dead"), false),
@@ -131,6 +132,7 @@ impl SkinRenderers {
         }
         event.renderers.register(super::reaper_dragons::DRAGON.to_string(),Arc::new(DragonRenderer(false)));
         event.renderers.register(super::reaper_dragons::CRYSTAL.to_string(),Arc::new(DragonRenderer(true)));
+        event.renderers.register(super::elite_knocked::WARDEN.to_string(),Arc::new(AvWardenRenderer));
         event.renderers.register(super::null_skeletons::KIND.to_string(),Arc::new(NullSkeletonRenderer{held:Arc::clone(&self.held)}));
         for id in super::null_weapons::KINDS{
             event.renderers.register(id.to_string(),Arc::new(FloatingNullTool{held:Arc::clone(&self.held)}));
@@ -157,6 +159,7 @@ impl SkinRenderers {
             .modifiers
             .register(format!("{NS}iron_golem_warrior"), capture.clone());
         event.modifiers.register(super::null_skeletons::KIND.to_string(),capture.clone());
+        event.modifiers.register(super::elite_knocked::WARDEN.to_string(),capture.clone());
         event.modifiers.register(super::blue_sauces::BBQ.to_string(),capture.clone());
         for id in super::null_weapons::KINDS{event.modifiers.register(id.to_string(),capture.clone());}
         for &(id, ..) in TYPES {
@@ -210,7 +213,7 @@ impl EntityRenderStateModifier for EquipmentCapture {
         if let Some((a,_))=action{if (super::poses::SAUCE_BBQ..=super::poses::SAUCE_ONION).contains(&a){values.set("av_sauce_role".to_owned(),Tag::Int(i32::from(a-super::poses::SAUCE_BBQ)));}}
         if let Some((super::poses::NULL_SPIN,t))=action{values.set("av_null_spin".to_owned(),Tag::Int(t));}
         if let Some((super::poses::NULL_STRIKE,t))=action{values.set("av_null_strike".to_owned(),Tag::Int(t));}
-        if let Some((a,t))=action.filter(|(a,_)|(super::poses::BLUE_THROW_MAIN..=super::poses::BLUE_DEATH).contains(a)){
+        if let Some((a,t))=action.filter(|(a,_)|(super::poses::BLUE_THROW_MAIN..=super::poses::WARDEN_BURROW).contains(a)){
             values.set("av_blue_pose".to_owned(),Tag::Int(i32::from(a)));
             values.set("av_blue_pose_tick".to_owned(),Tag::Int(t));
             // Original weapon remains in inventory; only hide the released
@@ -435,6 +438,7 @@ impl EntityRenderer for SkinRenderer {
         let blue=match e.values.get("av_blue_pose"){Some(Tag::Int(v))=>*v as u8,_=>0};
         let bt=match e.values.get("av_blue_pose_tick"){Some(Tag::Int(v))=>*v as f32,_=>0.};
         draw.rotate_about([0., 1., 0.], -l.body_rot, [0.; 3]);
+        if blue==super::poses::KNOCKED{draw.rotate_about([1.,0.,0.],57.,[0.,0.35,0.]);}
         if blue==super::poses::BLUE_DEATH{draw.rotate_about([1.,0.,0.],35.,[0.,0.6,0.]);}
         if blue==super::poses::BLUE_TRANSFORM{draw.rotate_about([1.,0.,0.],8.+(bt*0.17).sin()*4.,[0.,0.7,0.]);}
         draw.rotate_about([0., 1., 0.], twist * 0.48, [0., 0.8, 0.]);
@@ -662,7 +666,7 @@ impl EntityRenderer for SkinRenderer {
                 super::poses::BLUE_BEAM=>{draw.rotate_about([0.,1.,0.],if i==0{30.}else{-30.},[mid,1.375,0.]);-88.+l.x_rot*0.4},
                 super::poses::BLUE_ULT=>{draw.rotate_about([0.,0.,1.],sign*35.,[mid,1.375,0.]);-58.+(bt*0.18).sin()*6.},
                 super::poses::BLUE_TRANSFORM=>{draw.rotate_about([0.,0.,1.],sign*20.,[mid,1.375,0.]);-34.+(bt*0.2).sin()*5.},
-                super::poses::BLUE_DEATH=>-10.,
+                super::poses::BLUE_DEATH|super::poses::KNOCKED=>-10.,
                 _=>angle,
             };
             draw.rotate_about([1., 0., 0.], angle, [mid, 1.375, 0.]);
@@ -738,6 +742,32 @@ mod armor_uv_tests {
         assert_eq!(sheet64[3], [1., 5., 2., 8.]);
         assert!(sheet32.iter().flatten().all(|v| (0.0..=16.0).contains(v)));
     }
+}
+
+// Fixed SDK does not admit a Warden entity template. Render the actual
+// custom NoAI entity with a separate articulated sculk-block silhouette,
+// using only built-in texture sprites and independent geometrical choices.
+struct AvWardenRenderer;
+impl EntityRenderer for AvWardenRenderer{
+ fn submit(&self,e:&EntityRenderState,d:&mut dyn BlockEntityDrawContext)->Result<(),String>{
+  let Some(l)=e.living else{return Ok(())};let blue=match e.values.get("av_blue_pose"){Some(Tag::Int(v))=>*v as u8,_=>0};let t=match e.values.get("av_blue_pose_tick"){Some(Tag::Int(v))=>*v as f32,_=>0.};let size=(l.scale*l.age_scale).clamp(0.1,5.);
+  let tint=if l.has_red_overlay{0xff7777}else{0xffffff};
+  let cube=|d:&mut dyn BlockEntityDrawContext,a:[f32;3],b:[f32;3],tex:&str,color:u32|d.cube(a,b,std::array::from_fn(|_|Some(CubeFace::new(tex))),color);
+  let dark="minecraft:block/sculk";let rib="minecraft:block/sculk_catalyst_side";let pale="minecraft:block/sculk_sensor_top";
+  d.push();d.rotate_about([0.,1.,0.],-l.body_rot,[0.;3]);d.scale([size;3]);if blue==super::poses::WARDEN_BURROW{d.translate([0.,-2.9*(t/101.).clamp(0.,1.).powf(1.5),0.]);}
+  let bite=if blue==super::poses::WARDEN_BITE{(t/24.*std::f32::consts::PI).sin().max(0.)}else{0.};
+  cube(d,[-10.,14.,-6.],[10.,35.,6.],dark,tint);
+  // Open ribs and visible cyan heart, distinct from a humanoid zombie.
+  for y in [18.,23.,28.] {cube(d,[-9.,y,-7.],[9.,y+2.,-4.],rib,tint);}
+  d.unlit(true);cube(d,[-3.,22.,-7.2],[3.,27.,-6.], "minecraft:block/sea_lantern",0x53d9d8);d.unlit(false);
+  d.push();d.rotate_about([0.,1.,0.],-l.y_rot,[0.,2.14,0.]);d.rotate_about([1.,0.,0.],l.x_rot-bite*12.,[0.,2.14,0.]);cube(d,[-8.,34.,-7.],[8.,43.,7.],dark,tint);
+  for s in [-1.,1.]{let x=s*9.;d.push();d.rotate_about([0.,0.,1.],s*(15.+(e.age*0.15).sin()*6.),[x/16.,2.45,0.]);cube(d,[x-2.,38.,-2.],[x+2.,47.,2.],pale,tint);d.pop();}
+  d.pop();
+  let step=(l.walk_animation_pos*0.6662).cos()*l.walk_animation_speed.clamp(0.,1.)*28.;
+  for s in [-1.,1.]{d.push();d.rotate_about([1.,0.,0.],step*s,[s*0.29,0.95,0.]);let x=s*4.6;cube(d,[x-3.6,0.,-3.8],[x+3.6,15.,3.8],dark,tint);d.pop();
+   d.push();d.rotate_about([1.,0.,0.],-step*s*0.5-bite*95.,[s*0.74,2.04,0.]);let x=s*13.;cube(d,[x-4.,12.,-4.],[x+4.,34.,4.],dark,tint);cube(d,[x-4.3,10.,-4.3],[x+4.3,14.,4.3],rib,tint);d.pop();}
+  d.pop();Ok(())
+ }
 }
 
 // SDK-native segmented dragon silhouette, with vanilla dark-block palette.

@@ -65,6 +65,11 @@ fn replace_plan(h:&mut dyn ServerHost,e:EntityRef,old:Option<&str>,new:Plan)->bo
 }
 fn parse_uuid(s:&str)->Option<u128>{(s.len()==32).then_some(())?;let u=u128::from_str_radix(s,16).ok()?;(u!=0).then_some(u)}
 fn dead_path(uuid:u128)->Option<ConfigPath>{ConfigPath::new(&format!("greg-invasion-companion-dead-v1-{uuid:032x}.dat")).ok()}
+pub fn mark_dead(h:&mut dyn ServerHost,u:u128){if let Some(path)=dead_path(u){let _=h.world_data_files().write(&path,&[1]);}}
+pub fn replace_member(h:&mut dyn ServerHost,original:EntityRef,replacement:EntityRef){
+ let Some(owner)=original.tags(h).unwrap_or_default().iter().find_map(|t|t.strip_prefix(OWNER).and_then(parse_uuid))else{return};
+ let Some(u)=replacement.uuid(h)else{return};if replacement.add_tag(h,&format!("{OWNER}{owner:032x}")){if let Some(g)=h.entity_by_uuid(EntityUuid(owner)){let _=g.add_tag(h,&format!("{ALLY}{u:032x}"));}}
+}
 pub fn death(h:&mut dyn ServerHost,event:&LivingDeathEvent<'_>){
     let Some(e)=h.entity(event.entity)else{return;};if !e.tags(h).is_some_and(|tags|tags.iter().any(|t|t.strip_prefix(OWNER).and_then(parse_uuid).is_some())){return;}
     if let Some(path)=e.known_uuid(h).and_then(dead_path){let _=h.world_data_files().write(&path,&[1]);}

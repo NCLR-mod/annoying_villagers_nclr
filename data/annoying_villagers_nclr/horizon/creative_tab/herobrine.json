@@ -47,6 +47,9 @@
     "annoying_villagers_nclr:shadow_obsidian_middle_pillar",
     "annoying_villagers_nclr:shadow_obsidian_long_pillar",
     "annoying_villagers_nclr:enchanted_ender_pearl",
-    "annoying_villagers_nclr:bedrock_weapon"
+    "annoying_villagers_nclr:bedrock_weapon",
+    "annoying_villagers_nclr:demoniac_voltage_reaver_fragment",
+    "annoying_villagers_nclr:demoniac_voltage_reaver_blade",
+    "annoying_villagers_nclr:demoniac_voltage_reaver_hilt"
   ]
 }

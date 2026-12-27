@@ -252,5 +252,10 @@
   "item.annoying_villagers_nclr.bedrock_weapon": "Bedrock Weapon",
   "tooltip.annoying_villagers_nclr.pearl": "Hold and release to teleport · %s uses left",
   "tooltip.annoying_villagers_nclr.pearl_unsafe": "Unsafe landing, teleport cancelled",
-  "tooltip.annoying_villagers_nclr.bedrock_weapon": "Hits damage each worn armour piece by 1–2 durability"
+  "tooltip.annoying_villagers_nclr.bedrock_weapon": "Hits damage each worn armour piece by 1–2 durability",
+  "entity.annoying_villagers_nclr.elite_herobrine_knocked": "Knocked Elite Herobrine",
+  "entity.annoying_villagers_nclr.av_warden": "AV Warden",
+  "item.annoying_villagers_nclr.demoniac_voltage_reaver_fragment": "Demoniac Voltage Reaver Fragment",
+  "item.annoying_villagers_nclr.demoniac_voltage_reaver_blade": "Demoniac Voltage Reaver Blade",
+  "item.annoying_villagers_nclr.demoniac_voltage_reaver_hilt": "Demoniac Voltage Reaver Hilt"
 }

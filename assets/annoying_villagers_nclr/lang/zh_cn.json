@@ -252,5 +252,10 @@
   "item.annoying_villagers_nclr.bedrock_weapon": "基岩武器",
   "tooltip.annoying_villagers_nclr.pearl": "长按松开传送 · 剩余 %s 次",
   "tooltip.annoying_villagers_nclr.pearl_unsafe": "落点不安全，已取消传送",
-  "tooltip.annoying_villagers_nclr.bedrock_weapon": "命中时额外损伤每件护甲1–2耐久"
+  "tooltip.annoying_villagers_nclr.bedrock_weapon": "命中时额外损伤每件护甲1–2耐久",
+  "entity.annoying_villagers_nclr.elite_herobrine_knocked": "倒地精英 HIM",
+  "entity.annoying_villagers_nclr.av_warden": "监守者",
+  "item.annoying_villagers_nclr.demoniac_voltage_reaver_fragment": "恶魔电压剑碎片",
+  "item.annoying_villagers_nclr.demoniac_voltage_reaver_blade": "恶魔电压剑刃",
+  "item.annoying_villagers_nclr.demoniac_voltage_reaver_hilt": "恶魔电压剑柄"
 }

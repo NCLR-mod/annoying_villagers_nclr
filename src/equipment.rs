@@ -496,7 +496,7 @@ fn registered_living_loadouts_have_drops() {
         }
         if matches!(kind.as_str(),super::reaper_dragons::DRAGON|super::reaper_dragons::CRYSTAL){assert!(!super::npc(&kind));continue;}
         if kind==super::null_skeletons::KIND{assert!(!super::npc(&kind));assert!(!eligible(&kind,"minecraft:diamond_sword"));continue;}
-        if super::possession::corpse(&kind){assert!(!super::npc(&kind));continue;}
+        if super::possession::corpse(&kind)||super::elite_knocked::controlled(&kind){assert!(!super::npc(&kind));continue;}
         if kind==super::BBQ||kind==super::IRON{continue}
         let (main, head) = super::loadout(&kind);
         for id in std::iter::once(main)

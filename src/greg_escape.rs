@@ -146,8 +146,8 @@ impl GregEscape{
     pub fn support(&self,h:&mut dyn ServerHost,e:EntityRef,enemy:Option<(EntityRef,[f64;3])>,near:&[(EntityRef,[f64;3],String)]){
         let (Some(m),Some(at),Some(level))=(h.mob(e),e.position(h),e.level(h))else{return;};
         let _=m.set_target(h,None);
-        let ally=near.iter().filter(|(a,_,k)|a.id()!=e.id()&&super::skills::is_boss(k)&&k!=GREG&&a.is_alive(h)==Some(true)&&a.vehicle(h).is_none())
-            .min_by(|a,b|super::dist2(at,a.1).total_cmp(&super::dist2(at,b.1)));
+        let ally=near.iter().filter(|(a,_,k)|a.id()!=e.id()&&(super::skills::is_boss(k)||k==super::elite_knocked::KNOCKED)&&k!=GREG&&a.is_alive(h)==Some(true)&&a.vehicle(h).is_none())
+            .min_by(|a,b|{let u=e.known_uuid(h).unwrap_or(0);let x=super::elite_knocked::protected_by(h,a.0,u);let y=super::elite_knocked::protected_by(h,b.0,u);y.cmp(&x).then_with(||super::dist2(at,a.1).total_cmp(&super::dist2(at,b.1))) });
         let threat=enemy.map(|(_,p)|p);let danger=threat.is_some_and(|p|super::dist2(at,p)<144.);
         if danger{
             let p=threat.unwrap();let dx=at[0]-p[0];let dz=at[2]-p[2];let n=dx.hypot(dz).max(0.01);

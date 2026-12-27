@@ -220,5 +220,10 @@
   "item.annoying_villagers_nclr.dark_obsidian_pillar_projectile": "暗影黑曜石短柱",
   "entity.annoying_villagers_nclr.dark_obsidian_pillar_projectile": "暗影黑曜石短柱",
   "item.annoying_villagers_nclr.heart_trial_sigil": "心相试炼印记",
-  "item.annoying_villagers_nclr.disaster_token": "灾厄令牌"
+  "item.annoying_villagers_nclr.disaster_token": "灾厄令牌",
+  "entity.annoying_villagers_nclr.null_sword": "Null · 悬浮剑",
+  "entity.annoying_villagers_nclr.null_axe": "Null · 悬浮斧",
+  "entity.annoying_villagers_nclr.null_pickaxe": "Null · 悬浮镐",
+  "entity.annoying_villagers_nclr.null_shovel": "Null · 悬浮锹",
+  "entity.annoying_villagers_nclr.null_hoe": "Null · 悬浮锄"
 }

@@ -18,6 +18,7 @@ mod shadow_pillars;
 mod ranged_npc;
 mod heart_trial;
 mod greg_escape;
+mod null_weapons;
 mod elite;
 mod commanded;
 mod blades;
@@ -50,9 +51,9 @@ enum Team { Guard, Players, Raider, Herobrine, Special }
 const BBQ:&str="annoying_villagers_nclr:bbq";
 fn hostile(a:Team,b:Team)->bool{a!=b}
 const HUMAN:&str="minecraft:player";
-fn npc(k:&str)->bool{k!=HUMAN && k!=BBQ && team(k).is_some()}
+fn npc(k:&str)->bool{k!=HUMAN && k!=BBQ && !null_weapons::is_weapon(k) && team(k).is_some()}
 fn team(kind: &str) -> Option<Team> {
-    if skills::is_boss(kind){return Some(Team::Herobrine);}
+    if skills::is_boss(kind)||null_weapons::is_weapon(kind){return Some(Team::Herobrine);}
     match kind { IRON | SCOUT | CAPTAIN | KNIGHT |
         "annoying_villagers_nclr:red_villager_knight" |
         "annoying_villagers_nclr:blue_villager_knight" |
@@ -159,12 +160,12 @@ fn kind_of(host: &dyn mod_api::Host, ent: EntityRef) -> Option<String> { ent.kin
 fn make_stack(host: &dyn mod_api::Host, id: &str) -> Option<ItemStack> { host.item_key(&Identifier::parse(id).ok()?).map(ItemStack::of) }
 
 #[derive(Default)]
-struct VillageCombat { progression:progression::Progression, reinforcements:reinforcements::Reinforcements, signals:signal_firework::SignalFirework, phases:boss_phase::BossPhases, shadow:shadow_pillars::ShadowPillars, ranged:ranged_npc::RangedNpc, heart:heart_trial::HeartTrial, greg:greg_escape::GregEscape, melee:combat_schedule::MeleeCadence, extras:additions::Extras, fx:fx::Fx, eggs:poison::Eggs, elite:elite::Elite, blades:blades::Blades, shields:tactics::Shields, pending: Mutex<VecDeque<(u32, String)>>, skins: render::SkinRenderers, skills: skills::Skills, story: story::Story, equipment: equipment::Equipment }
+struct VillageCombat { progression:progression::Progression, reinforcements:reinforcements::Reinforcements, signals:signal_firework::SignalFirework, phases:boss_phase::BossPhases, shadow:shadow_pillars::ShadowPillars, ranged:ranged_npc::RangedNpc, heart:heart_trial::HeartTrial, greg:greg_escape::GregEscape, null_arms:null_weapons::NullWeapons, melee:combat_schedule::MeleeCadence, extras:additions::Extras, fx:fx::Fx, eggs:poison::Eggs, elite:elite::Elite, blades:blades::Blades, shields:tactics::Shields, pending: Mutex<VecDeque<(u32, String)>>, skins: render::SkinRenderers, skills: skills::Skills, story: story::Story, equipment: equipment::Equipment }
 
 #[mod_api::horizon_mod]
 impl Hooks for VillageCombat {
-    fn server_about_to_start(&self,_:&mut dyn ServerHost,_:&mut mod_api::ServerAboutToStartEvent){self.progression.reset();self.signals.reset();self.phases.reset();self.shadow.reset();self.ranged.reset();self.heart.reset();self.greg.reset();}
-    fn server_stopped(&self,_:&mut dyn ServerHost,_:&mut mod_api::ServerStoppedEvent){self.progression.reset();self.signals.reset();self.phases.reset();self.shadow.reset();self.ranged.reset();self.heart.reset();self.greg.reset();}
+    fn server_about_to_start(&self,_:&mut dyn ServerHost,_:&mut mod_api::ServerAboutToStartEvent){self.progression.reset();self.signals.reset();self.phases.reset();self.shadow.reset();self.ranged.reset();self.heart.reset();self.greg.reset();self.null_arms.reset();}
+    fn server_stopped(&self,_:&mut dyn ServerHost,_:&mut mod_api::ServerStoppedEvent){self.progression.reset();self.signals.reset();self.phases.reset();self.shadow.reset();self.ranged.reset();self.heart.reset();self.greg.reset();self.null_arms.reset();}
     fn player_changed_dimension(&self,h:&mut dyn ServerHost,e:&mut mod_api::PlayerChangedDimensionEvent<'_>){self.progression.dimension(h,e);}
  fn play_level_sound_at_entity(&self,h:mod_api::HostSide,e:&mut mod_api::PlayLevelSoundAtEntityEvent<'_>)->Flow{
  if !elite::ambient(&e.sound.to_string()){return Flow::Continue}
@@ -176,7 +177,7 @@ impl Hooks for VillageCombat {
  let skip=match h{mod_api::HostSide::Server(s)=>elite::at(s,e.level,e.position),mod_api::HostSide::Client(c)=>elite::at(c,e.level,e.position)};
  if skip{Flow::Cancel}else{Flow::Continue}
  }
- fn living_incoming_damage(&self,h:&mut dyn mod_api::LevelRandomHost,e:&mut mod_api::LivingIncomingDamageEvent<'_>)->Flow{if matches!(self.phases.defend(e),Flow::Cancel)||matches!(self.greg.defend(e),Flow::Cancel)||matches!(self.shadow.defend(h,e),Flow::Cancel){Flow::Cancel}else{self.elite.defend(e)}}
+ fn living_incoming_damage(&self,h:&mut dyn mod_api::LevelRandomHost,e:&mut mod_api::LivingIncomingDamageEvent<'_>)->Flow{if matches!(self.phases.defend(e),Flow::Cancel)||matches!(self.greg.defend(e),Flow::Cancel)||matches!(self.null_arms.defend(h,e),Flow::Cancel)||matches!(self.shadow.defend(h,e),Flow::Cancel){Flow::Cancel}else{self.elite.defend(e)}}
 
     fn register(&self,registrar:&mut dyn mod_api::Registrar,_:&mod_api::RegistrationContext){self.reinforcements.register(registrar);self.phases.register(registrar);self.greg.register(registrar);self.fx.register(registrar);self.eggs.register(registrar);self.blades.register(registrar);self.skins.poses.register(registrar);self.skills.register(registrar);self.story.register(registrar);}
     fn living_damage_post(&self,_:&mut dyn mod_api::LevelRandomHost,event:&mut mod_api::LivingDamagePostEvent<'_>){self.extras.hit(event);self.fx.hit(event);self.blades.hit(event);self.skills.damage_post(event);self.phases.hit(event);self.greg.hit(event);}
@@ -186,16 +187,16 @@ impl Hooks for VillageCombat {
         if matches!(self.phases.death(host,event),Flow::Cancel){return Flow::Cancel}
         if matches!(self.greg.death(host,event),Flow::Cancel){return Flow::Cancel}
         let result=self.skills.death(host,event,self.progression.current());
-        if !matches!(result,Flow::Cancel){self.equipment.capture(host,event);rare_spawn::death(host,event);self.heart.death(host,event);}
+        if !matches!(result,Flow::Cancel){self.equipment.capture(host,event);rare_spawn::death(host,event);self.heart.death(host,event);self.null_arms.death(host,event);}
         result
     }
-    fn get_equipment_drop_chance(&self,host:&mut dyn ServerHost,event:&mut mod_api::GetEquipmentDropChanceEvent<'_>){self.equipment.drop_chance(host,event)}
-    fn living_drops(&self,host:&mut dyn ServerHost,event:&mut mod_api::LivingDropsEvent<'_>)->Flow{self.equipment.drops(host,event)}
+    fn get_equipment_drop_chance(&self,host:&mut dyn ServerHost,event:&mut mod_api::GetEquipmentDropChanceEvent<'_>){if null_weapons::is_weapon(event.kind){event.chance=0.0;}else{self.equipment.drop_chance(host,event)}}
+    fn living_drops(&self,host:&mut dyn ServerHost,event:&mut mod_api::LivingDropsEvent<'_>)->Flow{if null_weapons::is_weapon(event.kind){return Flow::Cancel;}let flow=self.equipment.drops(host,event);if !matches!(flow,Flow::Cancel){self.null_arms.drops(host,event);}flow}
     fn right_click_item(&self,mut side:mod_api::HostSide,event:&mut mod_api::RightClickItemEvent<'_>)->Flow{if let Some(flow)=self.heart.click(&mut side,event,self.progression.current()).or_else(||self.reinforcements.click(&mut side,event)).or_else(||additions::use_weapon(&mut side,event)).or_else(||self.eggs.click(&mut side,event)).or_else(||self.blades.click(&mut side,event)).or_else(||self.story.click(&mut side,event)){flow}else{self.skills.click(side,event)}}
     // The pinned SDK uses compatible living templates for these two
     // custom companions. Do not expose their unrelated vanilla trade or taming UI.
     fn entity_interact(&self,_:mod_api::HostSide,event:&mut mod_api::EntityInteractEvent<'_>)->Option<mod_api::InteractionResult>{
-        matches!(event.kind,IRON|BBQ).then_some(mod_api::InteractionResult::Consume)
+        (matches!(event.kind,IRON|BBQ)||null_weapons::is_weapon(event.kind)).then_some(mod_api::InteractionResult::Consume)
     }
     fn right_click_block(&self,side:mod_api::HostSide,event:&mut mod_api::RightClickBlockEvent<'_>)->Flow{self.signals.click(side,event)}
     fn hears_projectile_impacts(&self,_:&dyn mod_api::Host,event:&mut mod_api::HearsProjectileImpactsEvent){if self.eggs.watching()||self.story.hears()||self.shadow.hears()||self.ranged.hears(){event.hears=true;}}
@@ -206,7 +207,7 @@ impl Hooks for VillageCombat {
 
     fn entity_join_level(&self, _: &mut dyn ServerHost, event: &mut EntityJoinLevelEvent<'_>) -> Flow {
         if event.loaded_from_disk && tiers::tier(event.kind)==Some(tiers::Tier::High){self.shields.schedule(event.entity,None,0);}
-        self.story.observe_load(event.kind,event.entity,event.loaded_from_disk);self.phases.join(event);self.shadow.join(event);self.ranged.join(event);self.heart.join(event);self.greg.join(event);
+        self.story.observe_load(event.kind,event.entity,event.loaded_from_disk);self.phases.join(event);self.shadow.join(event);self.ranged.join(event);self.heart.join(event);self.greg.join(event);self.null_arms.join(event);
         if !event.loaded_from_disk && (npc(event.kind)||event.kind==BBQ) {
             if let Ok(mut pending)=self.pending.lock() { if pending.len() < MAX_PENDING { pending.push_back((event.entity,event.kind.to_owned())); } }
         }
@@ -215,7 +216,7 @@ impl Hooks for VillageCombat {
     fn server_tick(&self, host: &mut dyn ServerHost, event: &mut ServerTickEvent<'_>) {
         if !matches!(event.phase, ServerTickPhase::ServerTickEnd{world_running:true}) { return; }
         let tick=event.context.tick.get();
-        self.progression.tick(host,tick);self.signals.tick(host);self.phases.tick(host,tick);self.heart.tick(host,tick);self.greg.tick(host,tick);
+        self.progression.tick(host,tick);self.signals.tick(host);self.phases.tick(host,tick);self.heart.tick(host,tick);self.greg.tick(host,tick);self.null_arms.tick(host,tick);
         encounters::tick(host,tick,self.progression.current());
         invasion::tick(host,tick,self.progression.current(),&self.greg);
         self.extras.tick(host,tick);self.fx.tick(host,tick);self.eggs.tick(host,tick);self.elite.tick(host,tick);
@@ -276,6 +277,7 @@ impl Hooks for VillageCombat {
                     alarms.push((a.id(),*pos,faction));
                 }
             }
+            if tick%20==0{for (e,_,k) in nearby.iter().filter(|(_,_,k)|null_weapons::is_weapon(k)).take(8){self.null_arms.observe(host,*e,k);}}
             let mut fighters:Vec<_>=nearby.iter().filter(|(e,_,k)|(npc(k)||k==BBQ)&&!commanded.contains(&e.id())).collect();
             fighters.sort_by_key(|(e,_,_)|e.id());
             combat_schedule::rotate_window(&mut fighters,fighter_epoch,MAX_FIGHTERS);
@@ -290,6 +292,7 @@ impl Hooks for VillageCombat {
                 // Scripted transition is advanced separately; no ordinary AI while
                 // an entity has been immobilised or is riding another entity.
                 if tick%10==0 && ((kind=="annoying_villagers_nclr:blue_demon"&&self.story.phase_tracked(host,*entity))||self.story.observe(host,*entity,kind,&nearby)){continue;}
+                self.null_arms.observe(host,*entity,kind);
                 if self.heart.observe(host,*entity,kind,tick)||self.phases.observe(host,*entity,kind)||self.greg.observe(host,*entity,kind){continue;}
                 ranged_npc::observe(host,*entity,kind,&nearby,tick);
                 if mob.no_ai(host)==Some(true)||entity.is_passenger(host)==Some(true)||self.skills.barrage_active(host,*entity){continue;}
@@ -301,7 +304,7 @@ impl Hooks for VillageCombat {
                 let mut rank=0;
                 let mut best=f64::INFINITY;
                 for (other,op,okind) in &nearby {
-                    if other.id()==entity.id() {continue;}
+                    if other.id()==entity.id()||null_weapons::is_weapon(okind) {continue;}
                     let d=dist2(*at,*op);
                     if d>400.0{continue}
                     let faction=team(okind);
@@ -318,7 +321,7 @@ impl Hooks for VillageCombat {
                         let valid=current.id()!=entity.id()&&current.level(host)==Some(level)&&current.is_alive(host)==Some(true)
                             &&kind_of(host,current).zip(current.position(host)).is_some_and(|(k,p)|{
                                 let f=team(&k);let d=dist2(*at,p);
-                                d<=2304.&&enemy_candidate(side,tier,f,f.is_none()&&k!=HUMAN&&host.entity_type_is_enemy(&k),retaliate==Some(current.id()),k==HUMAN,attackable_players.contains(&current.id()),d)
+                                d<=2304.&&!null_weapons::is_weapon(&k)&&enemy_candidate(side,tier,f,f.is_none()&&k!=HUMAN&&host.entity_type_is_enemy(&k),retaliate==Some(current.id()),k==HUMAN,attackable_players.contains(&current.id()),d)
                             });
                         if !valid{let _=mob.set_target(host,None);let _=mob.stop(host);}
                     }
@@ -337,6 +340,7 @@ impl Hooks for VillageCombat {
                     // Villagers' brain does not provide a hostile melee goal; bounded path navigation
                     // and attributed manual hits supply that gameplay on this older SDK.
                     let _=mob.look_at(host,op);
+                    if kind==null_weapons::NULL{self.null_arms.engage(host,*entity,other);}
                     if self.ranged.engage(host,*entity,kind,other){continue;}
                     if kind==shadow_pillars::SHADOW{
                         self.skills.combat(host,*entity,kind,other,best);

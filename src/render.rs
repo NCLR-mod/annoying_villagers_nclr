@@ -127,6 +127,9 @@ impl SkinRenderers {
                 .renderers
                 .register(format!("{NS}{id}"), Arc::new(Companion(g)));
         }
+        for id in super::null_weapons::KINDS{
+            event.renderers.register(id.to_string(),Arc::new(FloatingNullTool{held:Arc::clone(&self.held)}));
+        }
         for &(id, skin, dead, slim) in TYPES {
             event.renderers.register(
                 format!("{NS}{id}"),
@@ -148,6 +151,7 @@ impl SkinRenderers {
         event
             .modifiers
             .register(format!("{NS}iron_golem_warrior"), capture.clone());
+        for id in super::null_weapons::KINDS{event.modifiers.register(id.to_string(),capture.clone());}
         for &(id, ..) in TYPES {
             event
                 .modifiers
@@ -196,6 +200,9 @@ impl EntityRenderStateModifier for EquipmentCapture {
         }
         // The synchronized equipment gives distinct ready poses without a Java animation engine.
         let action = self.1.read(host, entity);
+        if let Some((super::poses::NULL_SPIN,t))=action{values.set("av_null_spin".to_owned(),Tag::Int(t));}
+        if let Some((super::poses::NULL_STRIKE,t))=action{values.set("av_null_strike".to_owned(),Tag::Int(t));}
+
         if let Some((a, _)) = action {
             if a == super::poses::EAT || a == super::poses::PEARL {
                 let id = if a == super::poses::EAT {
@@ -700,6 +707,19 @@ mod armor_uv_tests {
     }
 }
 
+struct FloatingNullTool{held:Held}
+impl EntityRenderer for FloatingNullTool{
+    fn submit(&self,e:&EntityRenderState,d:&mut dyn BlockEntityDrawContext)->Result<(),String>{
+        let stack=self.held.lock().ok().and_then(|m|m.get(&e.id).and_then(|v|v[0].clone()));
+        let Some(stack)=stack else{return Ok(());};
+        let yaw=e.living.map(|l|l.body_rot).unwrap_or(0.);
+        let spin=match e.values.get("av_null_spin"){Some(Tag::Int(t))=>*t as f32*14.,_=>0.};
+        let swing=match e.values.get("av_null_strike"){Some(Tag::Int(t))=>(std::f32::consts::PI*(*t as f32/14.).clamp(0.,1.)).sin()*110.,_=>0.};
+        d.push();d.translate([0.,0.9,0.]);d.rotate_about([0.,1.,0.],-yaw+spin,[0.;3]);
+        d.rotate_about([0.,0.,1.],swing,[0.;3]);d.scale([1.25;3]);
+        let _=d.item(&stack,ItemDisplayContext::Fixed,None,e.id as i32);d.pop();Ok(())
+    }
+}
 struct Companion(bool);
 impl EntityRenderer for Companion {
     fn submit(

@@ -10,6 +10,8 @@ const ID: &str = "annoying_villagers_nclr:combat_pose";
 pub const CLEAR:u8=0;
 pub const BOW_MAIN:u8=8;
 pub const BOW_OFF:u8=9;
+pub const NULL_SPIN:u8=10;
+pub const NULL_STRIKE:u8=11;
 pub const EAT: u8 = 3;
 pub const PARRY: u8 = 4;
 pub const PEARL: u8 = 5;
@@ -18,7 +20,7 @@ pub const STRIKE: u8 = 2;
 #[derive(Default)]
 pub struct Poses(Mutex<HashMap<u32, (i64, u8)>>);
 fn decode(bytes: &[u8]) -> Option<(u32, u8)> {
-    if bytes.len() != 5 || !matches!(bytes[4], CLEAR | BLOCK | STRIKE | EAT | PARRY | PEARL | BOW_MAIN | BOW_OFF) {
+    if bytes.len() != 5 || !matches!(bytes[4], CLEAR | BLOCK | STRIKE | EAT | PARRY | PEARL | BOW_MAIN | BOW_OFF | NULL_SPIN | NULL_STRIKE) {
         return None;
     }
     let id=u32::from_le_bytes(bytes[..4].try_into().ok()?);
@@ -29,6 +31,8 @@ fn active(start: i64, now: i64, action: u8) -> Option<(u8, i32)> {
     (0..match action {
         EAT => 32,
         BOW_MAIN | BOW_OFF => 22,
+        NULL_SPIN=>100,
+        NULL_STRIKE=>14,
         CLEAR => 0,
         BLOCK | PARRY => 10,
         _ => 7,

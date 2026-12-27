@@ -480,7 +480,7 @@ mod tests {
 fn registered_living_loadouts_have_drops() {
     let base = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("data/annoying_villagers_nclr/horizon");
-    let mut n = 0;
+    let mut n = 0;let mut controlled=0;
     for entry in std::fs::read_dir(base.join("entity_type")).unwrap() {
         let path = entry.unwrap().path();
         let name = path.file_stem().unwrap().to_str().unwrap();
@@ -489,6 +489,10 @@ fn registered_living_loadouts_have_drops() {
         }
         let kind = format!("{NS}{name}");
         assert!(super::team(&kind).is_some(), "{name}");
+        if super::null_weapons::is_weapon(&kind){
+            assert!(!super::npc(&kind));assert!(!eligible(&kind,&kind));assert!(base.join(format!("item/{name}.json")).exists());
+            controlled+=1;continue;
+        }
         if kind==super::BBQ||kind==super::IRON{continue}
         let (main, head) = super::loadout(&kind);
         for id in std::iter::once(main)
@@ -505,5 +509,5 @@ fn registered_living_loadouts_have_drops() {
         }
         n += 1;
     }
-    assert_eq!(n, 33);
+    assert_eq!(n, 33);assert_eq!(controlled,5);
 }

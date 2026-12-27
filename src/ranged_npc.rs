@@ -79,7 +79,7 @@ pub fn seed(h:&mut dyn ServerHost,e:EntityRef,k:&str){
     if bow_hand(h,e).is_some(){let _=save(h,e,&tags,Quiver{ammo:initial_ammo(k),..Quiver::default()});return;}
     let Some(bow)=ranged_weapon(h,k)else{return;};
     let q=Quiver{ammo:initial_ammo(k),..Quiver::default()};
-    if l.equipment(h,EquipmentSlot::OffHand).is_some(){if super::npc_bow::seed(h,e,bow)&&!save(h,e,&tags,q){super::npc_bow::undo_seed(h,e);}return;}
+    if l.equipment(h,EquipmentSlot::OffHand).is_some()||super::villager_society::scout(k){if super::npc_bow::seed(h,e,bow)&&!save(h,e,&tags,q){super::npc_bow::undo_seed(h,e);}return;}
     if save(h,e,&tags,q)&&l.set_equipment(h,EquipmentSlot::OffHand,Some(bow)).ok()!=Some(true){let _=e.remove_tag(h,&q.tag());}
 }
 pub fn remaining(h:&dyn Host,e:EntityRef)->u8{read(h,e).map(|(_,q)|q.total()).unwrap_or(0)}
@@ -129,7 +129,7 @@ struct State{attacks:HashMap<u128,Attack>,tick:u64,flight_until:u64,recovery:Vec
 pub struct RangedNpc{state:Mutex<State>}
 fn eligible(h:&dyn ServerHost,e:EntityRef,t:EntityRef)->bool{
     if e.is_alive(h)!=Some(true)||e.level(h)!=t.level(h)||!super::skills::safe_target(h,t)||super::friends(h,e,t)
-        ||e.fire_ticks(h).unwrap_or(0)>0||e.is_in_lava(h)==Some(true)||e.is_passenger(h)==Some(true){return false;}
+        ||e.fire_ticks(h).unwrap_or(0)>0||e.is_in_lava(h)==Some(true)||e.is_passenger(h)==Some(true)&&super::villager_society::mount(h,e).is_none(){return false;}
     let Some(l)=h.living(e)else{return false;};
     if l.health(h).zip(l.max_health(h)).is_some_and(|(a,b)|super::combat_rules::hungry(a,b)){return false;}
     h.mob(e).is_some_and(|m|m.no_ai(h)!=Some(true))&&e.position(h).zip(t.position(h)).is_some_and(|(a,b)|{let d=super::dist2(a,b);d>MELEE2&&d<=400.})
@@ -204,7 +204,7 @@ impl RangedNpc{
         }
     }
     pub fn engage(&self,h:&mut dyn ServerHost,e:EntityRef,k:&str,t:EntityRef)->bool{
-        if !supports(k)||!eligible(h,e,t){return false;}
+        if !supports(k)||!super::villager_society::has_bow(h,e)||!eligible(h,e,t){return false;}
         let _=e.uuid(h);let _=t.uuid(h);
         let (Some(owner),Some(target),Some(now),Some((_,q)))=(link(h,e),link(h,t),e.level(h).and_then(|l|l.game_time(h)),read(h,e))else{return false;};
         if q.choose(prefer_enchanted(h,t)).is_none()||now<q.cooldown||!self.state.lock().is_ok_and(|s|s.attacks.contains_key(&owner.uuid)||s.attacks.len()<LIMIT){return false;}

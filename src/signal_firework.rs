@@ -95,6 +95,17 @@ fn launch(h:&mut dyn ServerHost,level:LevelRef,at:[f64;3]){
 }
 impl SignalFirework{
     pub fn reset(&self){if let Ok(mut q)=self.pending.lock(){q.clear();}}
+    pub fn captain_death(&self,h:&mut dyn ServerHost,event:&LivingDeathEvent<'_>){
+        if event.kind!=CAPTAIN||event.cancelled{return}
+        let Some(e)=h.entity(event.entity)else{return};let (Some(level),Some(at),Some([yaw,_]))=(e.level(h),e.position(h),e.rotation(h))else{return};
+        if e.tags(h).is_some_and(|t|t.iter().any(|x|x=="av_captain_signal_death_v1"))||!e.add_tag(h,"av_captain_signal_death_v1"){return}
+        if matches!(level.game_rule(h,"minecraft:mob_drops"),Ok(Some(GameRuleValue::Bool(true)))){
+            if let Some(mut s)=super::make_stack(h,ROCKET){if s.apply_components(&Compound::from([("minecraft:fireworks".into(),signal_component())])).is_ok(){let _=e.spawn_at_location(h,s,0.1);}}
+        }
+        if !level.with_random(h,|r|r.next_float()<=0.11).unwrap_or(false){return}
+        let (Some(now),Some(roll))=(level.game_time(h),level.with_random(h,|r|r.next_int_bound(i32::MAX).unwrap_or(0)as u64))else{return};
+        if self.pending.lock().is_ok_and(|mut q|{if q.len()>=MAX_PENDING{false}else{q.push(Wave{player:0,level,origin:at,yaw,roll,due:now+400});true}}){launch(h,level,[at[0],at[1]+10.,at[2]]);}
+    }
     pub fn click(&self,side:HostSide,event:&mut RightClickBlockEvent<'_>)->Flow{
         let HostSide::Server(h)=side else{return Flow::Continue};
         let Some(clicked)=event.click.stack.filter(|stack|signal(h,stack))else{return Flow::Continue};
@@ -148,7 +159,7 @@ impl SignalFirework{
             if now.is_some_and(|n|n<wave.due)||processed>=2{continue;}
             let removed=self.pending.lock().is_ok_and(|mut q|{
                 let n=q.len();
-                q.retain(|w|!(w.player==wave.player&&w.level==wave.level&&w.due==wave.due));
+                q.retain(|w|!(w.player==wave.player&&w.level==wave.level&&w.due==wave.due&&w.origin==wave.origin));
                 q.len()!=n
             });
             if !removed||now.is_none(){continue;}

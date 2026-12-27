@@ -245,3 +245,7 @@
 - 1200已加载 tick 后实际独立 AV Warden（固定SDK不支持warden模板，兼容zombie模板+独立sculk轮廓体型/姿态；500生命、20护甲、30攻击、0.26移速、24追踪）出现并只定位绑定的倒地者；原版除管理员kill/虚空外免伤。四套源攻击系列按 [SpecialAnimationSpecs](https://github.com/PlaIsMe/AnnoyingLib/blob/annoyingvillagers-26.1.2/src/main/java/com/pla/annoyingvillagers/specialanimation/SpecialAnimationSpecs.java) 帧→tick表、20/30/50/20权重，累计10次真实食用状态后消除倒地精英、不发奖励，Warden掘地101tick后撤离。只在mob_griefing启用时把附近最多16个基础天然块改成sculk/催发体，避免破坏容器或不可破坏方块；源原版全范围清场、Warden专用骨骼/开胸动画仍为兼容实现，不做无界建筑破坏。
 - 实际签名主武器先从原死者转到被击倒者的非掉落槽位，手动完成倒地阶段才实际掉出整件和源书/普通资源；失败回退明确防重复掉落。源剑士则在倒地时实际掉出3碎片1剑刃，手动终结才掉剑柄；按原作者 [合成配方](https://github.com/PlaIsMe/AnnoyingLib/blob/annoyingvillagers-26.1.2/src/main/resources/data/annoyingvillagers/recipes/demoniac_voltage_reaver.json) 4+1 件拼成完整武器。三个新部件图标临时采用原版材料，不声称原贴图。
 - 本轮源动作主要针对被绑定的AV Warden，原版独立未绑定Warden攻击/超音波完整特技尚缺。中间守卫源钻石爪和精英黑曜石仍未注册，暂用钻石矛/现有黑曜石物品；原版影曜石道具暂以普通黑曜石替代，避免临时方块变成可滥用的无限资源。
+
+### 0.7.0-preview.25 村民社会
+- 根据 Java VillagerHeadSetEvent、VillagerScoutEntity、VillagerScoutCaptainEntity 的真实逻辑实现动态村民伪装、原生坐骑和装备变体；空主手潜行右键可切换模式，200 tick 冷却。村侦20HP/铁剑、队长20HP/钻石剑，50%弓装备，条件式盾牌/珍珠。五种原生动物30%初始骑乘；脚本寻路由坐骑执行且只关联实际主人。
+- 队长死亡真实黑色苦力怕烟花物品并有11%概率发射400 tick 延迟增援；保留安全落点、上限和规则。无实际客户端验证，不宣称完整 Java 模型动作。

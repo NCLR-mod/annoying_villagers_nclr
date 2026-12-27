@@ -12,7 +12,7 @@ const NULL:&str=super::null_weapons::NULL;
 const TAG:&str="av_hazard_v1_";
 const MAX_ELECTRIC:usize=64;
 const MAX_HOLES:usize=8;
-pub fn controlled(k:&str)->bool{matches!(k,PHASE|AREA|HOLE)}
+pub fn controlled(k:&str)->bool{matches!(k,PHASE|AREA|HOLE|super::transport::KIND)}
 type V=[f64;3];
 fn sub(a:V,b:V)->V{std::array::from_fn(|i|a[i]-b[i])}
 fn len(v:V)->f64{v.into_iter().map(|x|x*x).sum::<f64>().sqrt()}
@@ -64,7 +64,7 @@ fn register(s:&Mutex<Bodies>,h:&mut dyn ServerHost,o:EntityRef,k:Kind,at:V,r:f64
 }
 fn load(s:&Mutex<Bodies>,h:&mut dyn ServerHost,max:usize,accept:impl Fn(Kind)->bool){
  let q=s.lock().map(|mut s|{let n=s.loaded.len().min(12);s.loaded.drain(..n).collect::<Vec<_>>()}).unwrap_or_default();
- for id in q{let Some(e)=h.entity(id).filter(|e|super::kind_of(h,*e).is_some_and(|k|controlled(&k)))else{continue};let Some(u)=e.uuid(h)else{continue};
+ for id in q{let Some(e)=h.entity(id).filter(|e|super::kind_of(h,*e).is_some_and(|k|[Kind::Phase,Kind::Area,Kind::Hole].into_iter().any(|v|accept(v)&&k==v.id())))else{continue};let Some(u)=e.uuid(h)else{continue};
   if s.lock().is_ok_and(|s|s.entries.get(&id)==Some(&u)){continue}
   let ok=info(h,e).is_some_and(|a|accept(a.kind)&&e.level(h).and_then(|l|l.game_time(h)).is_some_and(|n|n>=a.start&&n-a.start<a.kind.life()));
   if !ok||!configure(h,e)||!s.lock().is_ok_and(|mut s|{if s.entries.len()>=max{false}else{s.entries.insert(id,u);true}}){let _=e.discard(h);}

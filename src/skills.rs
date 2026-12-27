@@ -266,19 +266,8 @@ impl Skills{
         }else if kind=="annoying_villagers_nclr:aegis_herobrine"{super::story::effect(host,entity,"minecraft:resistance",35,0);
         }else if kind=="annoying_villagers_nclr:swordsman_herobrine"{super::story::effect(host,entity,"minecraft:speed",45,0);if distance2<=36.{let _=aim_and_fire(host,entity,target,true);}
 
-        }else if matches!(kind,"annoying_villagers_nclr:transporter_herobrine_clone"|"annoying_villagers_nclr:herobrine_greg")&&distance2>64. {
-            // Collision-checked short blink; no destructive block edits or chunk requests.
-            if let (Some(level),Some(p))=(entity.level(host),target.position(host)){
-                for off in [[2.0,0.0],[-2.0,0.0],[0.0,2.0],[0.0,-2.0]]{
-                    let q=[p[0]+off[0],p[1],p[2]+off[1]];
-                    if !level.is_loaded(host,q.map(|v|v.floor() as i32)){continue}
-                    if level.has_collisions(host,[q[0]-0.31,q[1],q[2]-0.31,q[0]+0.31,q[1]+1.95,q[2]+0.31])==Some(false)
-                        &&level.has_collisions(host,[q[0]-0.3,q[1]-0.3,q[2]-0.3,q[0]+0.3,q[1],q[2]+0.3])==Some(true){
-                        let _=entity.teleport_to(host,q,None);sound(host,entity,"herobrine_understood",0.7);self.particles(host,level,q,"minecraft:portal",24,[0.4,0.7,0.4]);break
-                    }
-                }
-            }
         }
+
     }
     pub fn tick(&self,host:&mut dyn ServerHost,now:u64){
         let (hurt,transforms,awakened,shots,waves)=if let Ok(mut s)=self.state.lock(){

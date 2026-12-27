@@ -141,6 +141,7 @@ impl SkinRenderers {
         event.renderers.register(super::vacuum_slice::KIND.to_string(),Arc::new(VacuumRenderer));
         for key in [super::hazards::PHASE,super::hazards::AREA]{event.renderers.register(key.to_string(),Arc::new(BlackFireRenderer));}
         event.renderers.register(super::hazards::HOLE.to_string(),Arc::new(BlackHoleRenderer));
+        event.renderers.register(super::transport::KIND.to_string(),Arc::new(PortalRenderer));
         event.renderers.register(super::null_skeletons::KIND.to_string(),Arc::new(NullSkeletonRenderer{held:Arc::clone(&self.held)}));
         for id in super::null_weapons::KINDS{
             event.renderers.register(id.to_string(),Arc::new(FloatingNullTool{held:Arc::clone(&self.held)}));
@@ -996,3 +997,6 @@ struct BlackHoleRenderer;
 impl EntityRenderer for BlackHoleRenderer{fn submit(&self,e:&EntityRenderState,d:&mut dyn BlockEntityDrawContext)->Result<(),String>{
     d.push();d.unlit(true);for i in 0..3{d.push();d.rotate_about([0.,1.,0.],i as f32*60.+e.age*2.,[0.;3]);d.cube([-21.,-21.,-0.15],[21.,21.,0.15],std::array::from_fn(|_|Some(CubeFace::new("annoying_villagers_nclr:item/boss_skill/black_hole"))),0xffffff);d.pop();}d.unlit(false);d.pop();Ok(())
 }}
+
+struct PortalRenderer;
+impl EntityRenderer for PortalRenderer{fn submit(&self,e:&EntityRenderState,d:&mut dyn BlockEntityDrawContext)->Result<(),String>{d.push();d.rotate_about([0.,1.,0.],-e.yaw,[0.;3]);d.unlit(true);d.cube([-17.6,0.,-0.15],[17.6,35.2,0.15],std::array::from_fn(|_|Some(CubeFace::new("annoying_villagers_nclr:item/boss_skill/portal"))),0xffffff);d.unlit(false);d.pop();Ok(())}}

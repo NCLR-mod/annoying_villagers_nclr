@@ -1,0 +1,6 @@
+{
+  "parent": "minecraft:item/generated",
+  "textures": {
+    "layer0": "annoying_villagers_nclr:item/bedrock_enchanted_blue_knight_spawn_egg"
+  }
+}

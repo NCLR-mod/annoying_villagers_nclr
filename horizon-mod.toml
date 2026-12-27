@@ -1,7 +1,7 @@
 id = "annoying_villagers_nclr"
 name = "烦人的村民"
 version = "0.6.5"
-description = "NCLR 2.2.0 五阵营与纯钻药水，适配原版创造栏接口"
+description = "烦人的村民 Java 3.0.7 及公开基岩玩法的独立 NCLR 高完成度测试候选"
 authors = ["NCLR port project", "Based on gameplay concepts of Annoying Villagers by pla_is_me"]
 license = "GPL-3.0-only"
 api = "0.2"

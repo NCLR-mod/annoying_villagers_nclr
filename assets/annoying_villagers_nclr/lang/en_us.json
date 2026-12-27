@@ -331,5 +331,17 @@
   "entity.annoying_villagers_nclr.bedrock_axe_golem": "Axe Iron Golem",
   "item.annoying_villagers_nclr.bedrock_axe_golem_spawn_egg": "Axe Iron Golem Spawn Egg",
   "entity.annoying_villagers_nclr.infected_the_most_moist_burrit0": "Infected TheMostMoistBurrit0",
-  "effect.annoying_villagers_nclr.captive": "Captive"
+  "effect.annoying_villagers_nclr.captive": "Captive",
+  "entity.annoying_villagers_nclr.bedrock_enchanted_blue_knight": "Enchanted Blue Knight",
+  "item.annoying_villagers_nclr.bedrock_enchanted_blue_knight_spawn_egg": "Enchanted Blue Knight Spawn Egg",
+  "entity.annoying_villagers_nclr.bedrock_enchanted_golem": "Enchanted Iron Golem",
+  "item.annoying_villagers_nclr.bedrock_enchanted_golem_spawn_egg": "Enchanted Iron Golem Spawn Egg",
+  "entity.annoying_villagers_nclr.bedrock_illager_mage": "Illager Mage",
+  "item.annoying_villagers_nclr.bedrock_illager_mage_spawn_egg": "Illager Mage Spawn Egg",
+  "entity.annoying_villagers_nclr.bedrock_illager_igniter": "Illager Igniter",
+  "item.annoying_villagers_nclr.bedrock_illager_igniter_spawn_egg": "Illager Igniter Spawn Egg",
+  "entity.annoying_villagers_nclr.bedrock_illager_guard": "Illager Guard",
+  "item.annoying_villagers_nclr.bedrock_illager_guard_spawn_egg": "Illager Guard Spawn Egg",
+  "entity.annoying_villagers_nclr.bedrock_squall_golem": "Squall Golem",
+  "item.annoying_villagers_nclr.bedrock_squall_golem_spawn_egg": "Squall Golem Spawn Egg"
 }

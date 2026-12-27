@@ -196,6 +196,12 @@
     "annoying_villagers_nclr:bedrock_copper_scout_spawn_egg",
     "annoying_villagers_nclr:bedrock_iron_scout_spawn_egg",
     "annoying_villagers_nclr:bedrock_green_archer_spawn_egg",
-    "annoying_villagers_nclr:bedrock_axe_golem_spawn_egg"
+    "annoying_villagers_nclr:bedrock_axe_golem_spawn_egg",
+    "annoying_villagers_nclr:bedrock_enchanted_blue_knight_spawn_egg",
+    "annoying_villagers_nclr:bedrock_enchanted_golem_spawn_egg",
+    "annoying_villagers_nclr:bedrock_illager_mage_spawn_egg",
+    "annoying_villagers_nclr:bedrock_illager_igniter_spawn_egg",
+    "annoying_villagers_nclr:bedrock_illager_guard_spawn_egg",
+    "annoying_villagers_nclr:bedrock_squall_golem_spawn_egg"
   ]
 }

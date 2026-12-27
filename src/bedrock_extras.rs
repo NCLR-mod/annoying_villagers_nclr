@@ -5,9 +5,18 @@ pub const COPPER_SCOUT:&str="annoying_villagers_nclr:bedrock_copper_scout";
 pub const IRON_SCOUT:&str="annoying_villagers_nclr:bedrock_iron_scout";
 pub const ARCHER:&str="annoying_villagers_nclr:bedrock_green_archer";
 pub const AXE_GOLEM:&str="annoying_villagers_nclr:bedrock_axe_golem";
+pub const BLUE_KNIGHT:&str="annoying_villagers_nclr:bedrock_enchanted_blue_knight";
+pub const ENCHANT_GOLEM:&str="annoying_villagers_nclr:bedrock_enchanted_golem";
+pub const MAGE:&str="annoying_villagers_nclr:bedrock_illager_mage";
+pub const IGNITER:&str="annoying_villagers_nclr:bedrock_illager_igniter";
+pub const GUARD:&str="annoying_villagers_nclr:bedrock_illager_guard";
+pub const SQUALL:&str="annoying_villagers_nclr:bedrock_squall_golem";
+pub fn raider(k:&str)->bool{matches!(k,MAGE|IGNITER|GUARD|SQUALL)}
+pub fn golem(k:&str)->bool{matches!(k,AXE_GOLEM|ENCHANT_GOLEM|SQUALL)}
+pub fn extra_enemy(k:&str,t:&str)->bool{raider(k)&&matches!(t,"minecraft:villager"|"minecraft:iron_golem"|"minecraft:wandering_trader")}
 const CAPTIVE:&str="annoying_villagers_nclr:captive";
 const OWNER:&str="av_bedrock_archer_captive_v1_";
-pub fn guard(k:&str)->bool{matches!(k,COPPER_SCOUT|IRON_SCOUT|ARCHER|AXE_GOLEM)}
+pub fn guard(k:&str)->bool{matches!(k,COPPER_SCOUT|IRON_SCOUT|ARCHER|AXE_GOLEM|BLUE_KNIGHT|ENCHANT_GOLEM)}
 pub fn scout(k:&str)->bool{matches!(k,COPPER_SCOUT|IRON_SCOUT)}
 fn owner_tag(uuid:u128)->String{format!("{OWNER}{uuid:032x}")}
 fn parse_owner(tag:&str)->Option<u128>{let s=tag.strip_prefix(OWNER)?;if s.len()!=32{return None}u128::from_str_radix(s,16).ok().filter(|u|*u!=0)}
@@ -23,16 +32,21 @@ pub fn loadout(k:&str)->Option<(&'static str,Option<&'static str>)>{
         IRON_SCOUT=>("annoying_villagers_nclr:refined_gold_sword",Some("annoying_villagers_nclr:villager_scout_helmet_fix")),
         ARCHER=>("minecraft:stone_sword",Some("annoying_villagers_nclr:green_villager_knight_helmet_fix")),
         AXE_GOLEM=>("annoying_villagers_nclr:iron_greataxe",None),
+        BLUE_KNIGHT=>("annoying_villagers_nclr:diamond_spear",Some("annoying_villagers_nclr:blue_villager_knight_helmet_fix")),
+        ENCHANT_GOLEM|SQUALL=>("minecraft:air",None),
+        MAGE=>("minecraft:blaze_rod",None),IGNITER=>("minecraft:flint_and_steel",None),GUARD=>("minecraft:iron_axe",Some("minecraft:iron_helmet")),
         _=>return None,
     })
 }
 pub fn gear(k:&str)->Option<Vec<(EquipmentSlot,&'static str)>>{
-    use EquipmentSlot::{Chest,Legs,Feet};
+    use EquipmentSlot::{Chest,Legs,Feet,OffHand};
     Some(match k{
         COPPER_SCOUT=>vec![(Chest,"annoying_villagers_nclr:copper_alloy_chestplate"),(Legs,"annoying_villagers_nclr:copper_alloy_leggings"),(Feet,"annoying_villagers_nclr:copper_alloy_boots")],
         IRON_SCOUT=>vec![(Chest,"annoying_villagers_nclr:refined_iron_chestplate"),(Legs,"annoying_villagers_nclr:refined_iron_leggings"),(Feet,"annoying_villagers_nclr:refined_iron_boots")],
         ARCHER=>vec![(Chest,"annoying_villagers_nclr:green_villager_knight_chestplate"),(Legs,"annoying_villagers_nclr:villager_knight_leggings"),(Feet,"annoying_villagers_nclr:villager_knight_boots")],
-        AXE_GOLEM=>vec![],_=>return None,
+        BLUE_KNIGHT=>vec![(Chest,"annoying_villagers_nclr:blue_villager_knight_chestplate"),(Legs,"annoying_villagers_nclr:villager_knight_leggings"),(Feet,"annoying_villagers_nclr:villager_knight_boots")],
+        GUARD=>vec![(OffHand,"minecraft:shield"),(Chest,"minecraft:iron_chestplate")],
+        AXE_GOLEM|ENCHANT_GOLEM|SQUALL|MAGE|IGNITER=>vec![],_=>return None,
     })
 }
 pub fn announce(h:&mut dyn ServerHost,p:PlayerRef,s:&str){let _=p.action_bar(h,Text::literal(s));}
@@ -54,7 +68,7 @@ fn trade(h:&mut dyn ServerHost,p:PlayerRef,event:&EntityInteractEvent<'_>,sneak:
     }).is_ok()
 }
 pub fn interact(side:&mut HostSide,event:&EntityInteractEvent<'_>,ranged:&super::ranged_npc::RangedNpc)->Option<InteractionResult>{
-    if event.kind!=ARCHER{return guard(event.kind).then_some(InteractionResult::Consume)}
+    if event.kind!=ARCHER{return (guard(event.kind)||raider(event.kind)).then_some(InteractionResult::Consume)}
     let HostSide::Server(host)=side else{return Some(InteractionResult::Consume)};
     let h=&mut **host;
     let result=Some(InteractionResult::SuccessServer);

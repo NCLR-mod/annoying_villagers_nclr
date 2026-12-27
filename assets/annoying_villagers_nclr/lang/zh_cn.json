@@ -331,5 +331,17 @@
   "entity.annoying_villagers_nclr.bedrock_axe_golem": "战斧铁傀儡",
   "item.annoying_villagers_nclr.bedrock_axe_golem_spawn_egg": "战斧铁傀儡刷怪蛋",
   "entity.annoying_villagers_nclr.infected_the_most_moist_burrit0": "被附身的 TheMostMoistBurrit0",
-  "effect.annoying_villagers_nclr.captive": "俘虏"
+  "effect.annoying_villagers_nclr.captive": "俘虏",
+  "entity.annoying_villagers_nclr.bedrock_enchanted_blue_knight": "附魔蓝村骑",
+  "item.annoying_villagers_nclr.bedrock_enchanted_blue_knight_spawn_egg": "附魔蓝村骑刷怪蛋",
+  "entity.annoying_villagers_nclr.bedrock_enchanted_golem": "附魔铁傀儡",
+  "item.annoying_villagers_nclr.bedrock_enchanted_golem_spawn_egg": "附魔铁傀儡刷怪蛋",
+  "entity.annoying_villagers_nclr.bedrock_illager_mage": "灾厄魔术师",
+  "item.annoying_villagers_nclr.bedrock_illager_mage_spawn_egg": "灾厄魔术师刷怪蛋",
+  "entity.annoying_villagers_nclr.bedrock_illager_igniter": "灾厄纵火者",
+  "item.annoying_villagers_nclr.bedrock_illager_igniter_spawn_egg": "灾厄纵火者刷怪蛋",
+  "entity.annoying_villagers_nclr.bedrock_illager_guard": "灾厄护航者",
+  "item.annoying_villagers_nclr.bedrock_illager_guard_spawn_egg": "灾厄护航者刷怪蛋",
+  "entity.annoying_villagers_nclr.bedrock_squall_golem": "暴风傀儡",
+  "item.annoying_villagers_nclr.bedrock_squall_golem_spawn_egg": "暴风傀儡刷怪蛋"
 }

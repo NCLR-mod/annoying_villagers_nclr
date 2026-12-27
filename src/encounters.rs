@@ -39,7 +39,9 @@ fn plan(roll:u64, stage:Stage, difficulty:&str, local:usize) -> Vec<&'static str
         (Stage::Hard,4)=>vec![HIGH],
         (Stage::Hard,5)=>vec![CAPTAIN,SCOUT],
         (Stage::Hard,6) if roll%32==6=>vec![super::bedrock_extras::AXE_GOLEM],
+        (Stage::Hard,6) if roll%32==14=>vec![super::bedrock_extras::ENCHANT_GOLEM],
         (Stage::Hard,6)=>vec![MID],
+        (Stage::Hard,7) if roll%32==7=>vec![super::bedrock_extras::BLUE_KNIGHT],
         (Stage::Hard,_)=>vec!["annoying_villagers_nclr:blue_villager_knight"],
     };
     choices.into_iter().take(room.min(2)).collect()
@@ -89,7 +91,7 @@ pub fn tick(h:&mut dyn ServerHost,tick:u64,stage:Stage){
         sites.push(site);
         if sites.len()>=wanted.len(){break;}
     }
-    for (kind,site) in wanted.into_iter().zip(sites){if kind==super::bedrock_extras::AXE_GOLEM&&level.has_collisions(h,[site[0]-0.7,site[1],site[2]-0.7,site[0]+0.7,site[1]+2.7,site[2]+0.7])!=Some(false){continue}if kind==super::rare_spawn::BLUE{if let Some(now)=now{let _=super::rare_spawn::spawn(h,level,site,now);}}else{let _=level.spawn_mob(h,kind,site,SpawnReason::Patrol);}}
+    for (kind,site) in wanted.into_iter().zip(sites){if super::bedrock_extras::golem(kind)&&level.has_collisions(h,[site[0]-0.7,site[1],site[2]-0.7,site[0]+0.7,site[1]+2.7,site[2]+0.7])!=Some(false){continue}if kind==super::rare_spawn::BLUE{if let Some(now)=now{let _=super::rare_spawn::spawn(h,level,site,now);}}else{let _=level.spawn_mob(h,kind,site,SpawnReason::Patrol);}}
 }
 
 #[cfg(test)]

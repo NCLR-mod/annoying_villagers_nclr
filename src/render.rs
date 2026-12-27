@@ -11,6 +11,10 @@ use std::sync::{Arc, Mutex};
 
 const NS: &str = "annoying_villagers_nclr:";
 const TYPES: &[(&str, &str, Option<&str>, bool)] = &[
+    ("bedrock_enchanted_blue_knight","blue_villager_knight",Some("blue_villager_knight_dead"),false),
+    ("bedrock_illager_mage","bedrock_illager_mage",None,false),
+    ("bedrock_illager_igniter","bedrock_illager_igniter",None,false),
+    ("bedrock_illager_guard","bedrock_illager_guard",None,false),
     ("bedrock_copper_scout","villager_scout",Some("villager_scout_dead"),false),
     ("bedrock_iron_scout","villager_scout",Some("villager_scout_dead"),false),
     ("bedrock_green_archer","green_villager_knight",Some("green_villager_knight_dead"),false),
@@ -129,10 +133,10 @@ pub struct SkinRenderers {
 }
 impl SkinRenderers {
     pub fn register(&self, event: &mut RegisterEntityRenderersEvent<'_>) {
-        for (id, g, axe) in [("bbq", false, false), ("iron_golem_warrior", true, false),("bedrock_axe_golem",true,true)] {
+        for (id, g, axe,variant) in [("bbq",false,false,0),("iron_golem_warrior",true,false,0),("bedrock_axe_golem",true,true,1),("bedrock_enchanted_golem",true,false,2),("bedrock_squall_golem",true,false,3)] {
             event
                 .renderers
-                .register(format!("{NS}{id}"), Arc::new(Companion{g,axe,held:Arc::clone(&self.held)}));
+                .register(format!("{NS}{id}"), Arc::new(Companion{g,axe,variant,held:Arc::clone(&self.held)}));
         }
         event.renderers.register(super::reaper_dragons::DRAGON.to_string(),Arc::new(DragonRenderer(false)));
         event.renderers.register(super::reaper_dragons::CRYSTAL.to_string(),Arc::new(DragonRenderer(true)));
@@ -173,7 +177,7 @@ impl SkinRenderers {
         event
             .modifiers
             .register(format!("{NS}iron_golem_warrior"), capture.clone());
-        event.modifiers.register(super::bedrock_extras::AXE_GOLEM.to_string(),capture.clone());
+        for k in [super::bedrock_extras::AXE_GOLEM,super::bedrock_extras::ENCHANT_GOLEM,super::bedrock_extras::SQUALL]{event.modifiers.register(k.to_string(),capture.clone());}
         event.modifiers.register(super::null_skeletons::KIND.to_string(),capture.clone());
         event.modifiers.register(super::elite_knocked::WARDEN.to_string(),capture.clone());
         event.modifiers.register(super::golem_arms::KIND.to_string(),capture.clone());
@@ -863,7 +867,7 @@ impl EntityRenderer for FloatingNullTool{
         let _=d.item(&stack,ItemDisplayContext::Fixed,None,e.id as i32);d.pop();Ok(())
     }
 }
-struct Companion{g:bool,axe:bool,held:Held}
+struct Companion{g:bool,axe:bool,variant:u8,held:Held}
 impl EntityRenderer for Companion {
     fn submit(
         &self,
@@ -876,7 +880,7 @@ impl EntityRenderer for Companion {
             "{NS}item/{}",
             if g { "iron_golem_warrior" } else { "chicken" }
         );
-        let tint = if l.has_red_overlay {0xff8888}else if !g{match e.values.get("av_sauce_role"){Some(Tag::Int(1))=>0xffd67c,Some(Tag::Int(2))=>0xb69c87,Some(Tag::Int(3))=>0xe5ffe3,_=>0xffffff}}else if self.axe{0xc9d8ed}else{0xffffff};
+        let tint = if l.has_red_overlay {0xff8888}else if !g{match e.values.get("av_sauce_role"){Some(Tag::Int(1))=>0xffd67c,Some(Tag::Int(2))=>0xb69c87,Some(Tag::Int(3))=>0xe5ffe3,_=>0xffffff}}else{match self.variant{1=>0xc9d8ed,2=>0x9ddfff,3=>0xabb2eb,_=>0xffffff}};
         let step =
             (l.walk_animation_pos * 0.666).cos() * l.walk_animation_speed.clamp(0., 1.) * 38.;
         let hit = match e.values.get("av_strike") {

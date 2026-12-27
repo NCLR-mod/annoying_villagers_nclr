@@ -14,7 +14,7 @@ const REST:i64=20;
 const MELEE2:f64=36.;
 const RANGE2:f64=196.;
 pub fn supports(k:&str)->bool{
-    matches!(k,super::bedrock_extras::ARCHER|super::bedrock_extras::COPPER_SCOUT|super::bedrock_extras::IRON_SCOUT|"annoying_villagers_nclr:player_low"|"annoying_villagers_nclr:player_mid"|"annoying_villagers_nclr:player_high"|
+    matches!(k,super::bedrock_extras::BLUE_KNIGHT|super::bedrock_extras::ARCHER|super::bedrock_extras::COPPER_SCOUT|super::bedrock_extras::IRON_SCOUT|"annoying_villagers_nclr:player_low"|"annoying_villagers_nclr:player_mid"|"annoying_villagers_nclr:player_high"|
         "annoying_villagers_nclr:villager_scout"|"annoying_villagers_nclr:villager_scout_captain"|
         "annoying_villagers_nclr:villager_knight"|"annoying_villagers_nclr:red_villager_knight"|"annoying_villagers_nclr:blue_villager_knight"|
         "annoying_villagers_nclr:green_villager_knight"|"annoying_villagers_nclr:purple_villager_knight"|
@@ -95,6 +95,7 @@ fn ranged_weapon(h:&dyn Host,k:&str)->Option<ItemStack>{
         "annoying_villagers_nclr:red_villager_knight"=>&[("minecraft:flame",2)],
         "annoying_villagers_nclr:blue_villager_knight"=>&[("minecraft:power",2)],
         super::bedrock_extras::ARCHER=>&[("minecraft:power",2)],
+        super::bedrock_extras::BLUE_KNIGHT=>&[("minecraft:power",3),("minecraft:punch",1)],
         "annoying_villagers_nclr:green_villager_knight"=>&[("minecraft:power",1),("minecraft:flame",1)],
         "annoying_villagers_nclr:purple_villager_knight"=>&[("minecraft:punch",2)],
         "annoying_villagers_nclr:angry_steve"=>&[("minecraft:power",2),("minecraft:punch",2),("minecraft:flame",2)],

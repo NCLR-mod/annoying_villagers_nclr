@@ -70,3 +70,34 @@ for n,base,cn,en,pal,attrs in [
  write(D/'horizon/entity_type'/f'{n}.json',doc);lang(n,cn,en,True)
  egg=n+'_spawn_egg';item(egg,{'template':'minecraft:villager_spawn_egg','components':{'minecraft:entity_data':{'id':id(n)}}},cn+'刷怪蛋',en+' Spawn Egg')
  im=Image.new('RGBA',(32,32));d=ImageDraw.Draw(im);lo,hi=pal;d.ellipse((7,3,25,29),fill=lo);d.ellipse((9,5,23,27),fill=hi);d.ellipse((11,8,15,12),fill=lo);d.ellipse((18,15,22,20),fill=lo);d.ellipse((12,21,16,25),fill=lo);png(egg,im)
+# More public Bedrock author-described variants. All values and sprites are
+# independent NCLR adaptations, not extracted proprietary Bedrock resources.
+more=[
+ ('bedrock_enchanted_blue_knight','blue_villager_knight','附魔蓝村骑','Enchanted Blue Knight',((23,47,89),(109,207,255)),{'minecraft:max_health':68,'minecraft:movement_speed':0.35,'minecraft:follow_range':32}),
+ ('bedrock_enchanted_golem','iron_golem_warrior','附魔铁傀儡','Enchanted Iron Golem',((28,66,85),(156,231,255)),{'minecraft:max_health':132,'minecraft:movement_speed':0.28,'minecraft:armor':10,'minecraft:armor_toughness':4}),
+ ('bedrock_illager_mage','villager_scout','灾厄魔术师','Illager Mage',((54,30,78),(172,102,210)),{'minecraft:max_health':36,'minecraft:movement_speed':0.30,'minecraft:follow_range':32}),
+ ('bedrock_illager_igniter','villager_scout','灾厄纵火者','Illager Igniter',((83,37,24),(236,137,62)),{'minecraft:max_health':42,'minecraft:movement_speed':0.31,'minecraft:follow_range':32}),
+ ('bedrock_illager_guard','villager_scout','灾厄护航者','Illager Guard',((38,45,56),(157,174,182)),{'minecraft:max_health':55,'minecraft:movement_speed':0.29,'minecraft:armor':3,'minecraft:follow_range':32}),
+ ('bedrock_squall_golem','iron_golem_warrior','暴风傀儡','Squall Golem',((42,50,86),(171,193,245)),{'minecraft:max_health':145,'minecraft:movement_speed':0.32,'minecraft:armor':10,'minecraft:armor_toughness':3,'minecraft:knockback_resistance':0.6})
+]
+for n,base,cn,en,pal,attrs in more:
+ doc=load(D/'horizon/entity_type'/f'{base}.json');doc['attributes'].update(attrs)
+ write(D/'horizon/entity_type'/f'{n}.json',doc);lang(n,cn,en,True)
+ egg=n+'_spawn_egg';item(egg,{'template':'minecraft:villager_spawn_egg','components':{'minecraft:entity_data':{'id':id(n)}}},cn+'刷怪蛋',en+' Spawn Egg')
+ im=Image.new('RGBA',(32,32));d=ImageDraw.Draw(im);lo,hi=pal;d.ellipse((7,3,25,29),fill=lo);d.ellipse((9,5,23,27),fill=hi);d.ellipse((11,8,15,12),fill=lo);d.ellipse((18,15,22,20),fill=lo);d.ellipse((12,21,16,25),fill=lo);png(egg,im)
+ if 'illager_' not in n:continue
+ # 64x64 independently designed illager humanoid texture: head, body,
+ # sleeve and boots are drawn on standard Minecraft UV regions.
+ im=Image.new('RGBA',(64,64));d=ImageDraw.Draw(im)
+ skin=(139,140,151,255);shade=(106,108,119,255);lo=(*lo,255);hi=(*hi,255);dark=(36,34,44,255)
+ d.rectangle((0,0,31,15),fill=skin);d.rectangle((8,0,15,7),fill=shade)
+ d.rectangle((8,8,15,15),fill=skin);d.line((9,10,14,10),fill=dark,width=1)
+ d.point((10,11),fill=(193,231,219,255));d.point((13,11),fill=(193,231,219,255));d.rectangle((11,11,12,13),fill=shade);d.line((10,14,13,14),fill=dark)
+ d.rectangle((16,16,39,31),fill=lo);d.rectangle((20,20,27,31),fill=hi);d.line((23,20,23,31),fill=lo,width=2);d.rectangle((20,27,27,28),fill=dark);d.point((24,27),fill=(229,208,122,255))
+ for x0,y0,x1,y1 in [(40,16,55,31),(32,48,47,63)]:
+  d.rectangle((x0,y0,x1,y1),fill=lo);d.rectangle((x0,y0+5,x1,y0+9),fill=hi);d.rectangle((x0,y1-3,x1,y1),fill=skin)
+ for x0,y0,x1,y1 in [(0,16,15,31),(16,48,31,63)]:
+  d.rectangle((x0,y0,x1,y1),fill=dark);d.rectangle((x0,y0+3,x1,y0+8),fill=lo)
+ # Hood or headband distinct to each role, confined to overlay UV.
+ d.rectangle((40,0,47,7),fill=lo);d.rectangle((40,8,47,9),fill=hi);d.rectangle((40,10,40,14),fill=lo);d.rectangle((47,10,47,14),fill=lo)
+ im.save(A/'textures/item/npc_skin'/f'{n}.png')

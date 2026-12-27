@@ -78,3 +78,6 @@
 - 官方固定版本 `horizon-mod-package/src/content.rs` ENTITY_TEMPLATES 只有 snowball/cat/drowned/parrot/skeleton/villager/wandering_trader/wolf/zombie。按真实支持范围以 parrot 兼容小型飞行 BBQ，以 villager 兼容中立铁傀儡战士，保留原 ID、刷怪蛋、皮肤、自定义渲染、主要属性、BBQ 载人救援和铁傀儡已有手动攻击/击飞；通过官方 `width/height/passenger_attachments/sounds` 字段声明尺寸、骑乘点、原版鸡/铁傀儡声音。去掉村民模板不需要的原生 attack_damage（手动攻击仍 13 点），为两种实体屏蔽无关模板的右键交互并要求持久化。替代模板原生行为不是原版实体等同，尤其需实测载人、寻路、模型尺寸、原有存档。
 - 官方 content-only preflight 成功生成仅供检查的包；检测到基线 8 项英文物品名缺失，已补齐两种语言的物品及投射物名称。资源检查加入精确模板白名单。不交付没有 WASM 的预检包。修改后 50/50 单测和 WASM cargo check 均通过。
 - 重新打包应复用首次编译的官方目标缓存，不重复下载 SDK。首次失败日志另存，最新完整源码版本用 0.7.0-preview.2，独立 staging 目录名称仍保留 0.7.0-preview.1（历史缓存路径），以 manifest 版本和明确 commit 为准，不混用旧 WASM。
+
+## 0.7.0-preview.2 完整 HMOD（02:37）
+源码 commit `71e48ca4fad1ab18bb3fbea0aac9336574d30732`（staging 版本字段单独调整）。官方工具复用 WASM 缓存，33.17 秒完成优化编译；`build --wasm`、`check`、`fits --build c666da0ce8ba97d5542e9d321d40f9df10455e29` 均成功。包大小 13,710,684 字节、1035 ZIP 成员，CRC 全部通过，包含最新 `src/signal_firework.rs`，包内 WASM 17,332,704 字节且真实 SHA512 与 manifest 完全相符。HMOD SHA256 `8d3941dc792357e40109ed7e9d8d724f9165b5ac7bfdf2fb3ef7fd8a53cda790`。已保存不可覆盖的 verified-0.7.0-preview.2 文件夹及源码 commit；用户已收到 HMOD 与更新日志。包未签名、未公开发布，尚无 NCLR 设备运行验证。下次构建复用历史 staging 缓存时需保留此产物并提高版本。

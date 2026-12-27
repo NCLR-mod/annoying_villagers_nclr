@@ -28,7 +28,7 @@ fn theme(id: &str) -> Option<(&'static str, BossBarColor)> {
     })
 }
 #[derive(Default)]
-pub struct View(BTreeMap<String, (&'static str, BossBarColor, i32, i32, Vec<PlayerRef>)>);
+pub struct View(BTreeMap<String, (String, BossBarColor, i32, i32, Vec<PlayerRef>)>);
 impl View {
     pub fn collect(
         &mut self,
@@ -53,7 +53,9 @@ impl View {
             if hp <= 0. || max <= 0. {
                 continue;
             }
-            let fighting = hp < max
+            let phase=if super::boss_phase::supported(k){super::boss_phase::form(h,*e)}else{0};
+            let name=match phase{1=>format!("{name} · 献祭中"),2=>format!("{name} · 第二形态"),_=>name.to_owned()};
+            let fighting = phase==1||hp < max
                 || l.last_attacker(h).is_some()
                 || h.mob(*e).and_then(|m| m.target(h)).is_some();
             if !fighting && (d > 144. || matches!(super::team(k), Some(super::Team::Players))) {
@@ -92,13 +94,15 @@ impl View {
             let b = if let Some(b) = h.boss_bar(&id) {
                 b
             } else {
-                let Ok(Some(b)) = h.create_boss_bar(&id, Text::literal(name)) else {
+                let Ok(Some(b)) = h.create_boss_bar(&id, Text::literal(name.clone())) else {
                     continue;
                 };
                 b.set_color(h, color);
                 b.set_overlay(h, BossBarOverlay::Progress);
                 b
             };
+            let title=Text::literal(name);
+            if b.name(h).ok().flatten().as_ref()!=Some(&title){let _=b.set_name(h,title);}
             if b.max(h) != Some(max) {
                 b.set_max(h, max);
             }

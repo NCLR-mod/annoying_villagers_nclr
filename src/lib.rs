@@ -13,6 +13,7 @@ mod encounters;
 mod rare_spawn;
 mod progression;
 mod invasion;
+mod boss_phase;
 mod elite;
 mod commanded;
 mod blades;
@@ -154,12 +155,12 @@ fn kind_of(host: &dyn mod_api::Host, ent: EntityRef) -> Option<String> { ent.kin
 fn make_stack(host: &dyn mod_api::Host, id: &str) -> Option<ItemStack> { host.item_key(&Identifier::parse(id).ok()?).map(ItemStack::of) }
 
 #[derive(Default)]
-struct VillageCombat { progression:progression::Progression, reinforcements:reinforcements::Reinforcements, signals:signal_firework::SignalFirework, melee:combat_schedule::MeleeCadence, extras:additions::Extras, fx:fx::Fx, eggs:poison::Eggs, elite:elite::Elite, blades:blades::Blades, shields:tactics::Shields, pending: Mutex<VecDeque<(u32, String)>>, skins: render::SkinRenderers, skills: skills::Skills, story: story::Story, equipment: equipment::Equipment }
+struct VillageCombat { progression:progression::Progression, reinforcements:reinforcements::Reinforcements, signals:signal_firework::SignalFirework, phases:boss_phase::BossPhases, melee:combat_schedule::MeleeCadence, extras:additions::Extras, fx:fx::Fx, eggs:poison::Eggs, elite:elite::Elite, blades:blades::Blades, shields:tactics::Shields, pending: Mutex<VecDeque<(u32, String)>>, skins: render::SkinRenderers, skills: skills::Skills, story: story::Story, equipment: equipment::Equipment }
 
 #[mod_api::horizon_mod]
 impl Hooks for VillageCombat {
-    fn server_about_to_start(&self,_:&mut dyn ServerHost,_:&mut mod_api::ServerAboutToStartEvent){self.progression.reset();self.signals.reset();}
-    fn server_stopped(&self,_:&mut dyn ServerHost,_:&mut mod_api::ServerStoppedEvent){self.progression.reset();self.signals.reset();}
+    fn server_about_to_start(&self,_:&mut dyn ServerHost,_:&mut mod_api::ServerAboutToStartEvent){self.progression.reset();self.signals.reset();self.phases.reset();}
+    fn server_stopped(&self,_:&mut dyn ServerHost,_:&mut mod_api::ServerStoppedEvent){self.progression.reset();self.signals.reset();self.phases.reset();}
     fn player_changed_dimension(&self,h:&mut dyn ServerHost,e:&mut mod_api::PlayerChangedDimensionEvent<'_>){self.progression.dimension(h,e);}
  fn play_level_sound_at_entity(&self,h:mod_api::HostSide,e:&mut mod_api::PlayLevelSoundAtEntityEvent<'_>)->Flow{
  if !elite::ambient(&e.sound.to_string()){return Flow::Continue}
@@ -171,13 +172,14 @@ impl Hooks for VillageCombat {
  let skip=match h{mod_api::HostSide::Server(s)=>elite::at(s,e.level,e.position),mod_api::HostSide::Client(c)=>elite::at(c,e.level,e.position)};
  if skip{Flow::Cancel}else{Flow::Continue}
  }
- fn living_incoming_damage(&self,_:&mut dyn mod_api::LevelRandomHost,e:&mut mod_api::LivingIncomingDamageEvent<'_>)->Flow{self.elite.defend(e)}
+ fn living_incoming_damage(&self,_:&mut dyn mod_api::LevelRandomHost,e:&mut mod_api::LivingIncomingDamageEvent<'_>)->Flow{if matches!(self.phases.defend(e),Flow::Cancel){Flow::Cancel}else{self.elite.defend(e)}}
 
-    fn register(&self,registrar:&mut dyn mod_api::Registrar,_:&mod_api::RegistrationContext){self.reinforcements.register(registrar);self.fx.register(registrar);self.eggs.register(registrar);self.blades.register(registrar);self.skins.poses.register(registrar);self.skills.register(registrar);self.story.register(registrar);}
-    fn living_damage_post(&self,_:&mut dyn mod_api::LevelRandomHost,event:&mut mod_api::LivingDamagePostEvent<'_>){self.extras.hit(event);self.fx.hit(event);self.blades.hit(event);self.skills.damage_post(event);}
+    fn register(&self,registrar:&mut dyn mod_api::Registrar,_:&mod_api::RegistrationContext){self.reinforcements.register(registrar);self.phases.register(registrar);self.fx.register(registrar);self.eggs.register(registrar);self.blades.register(registrar);self.skins.poses.register(registrar);self.skills.register(registrar);self.story.register(registrar);}
+    fn living_damage_post(&self,_:&mut dyn mod_api::LevelRandomHost,event:&mut mod_api::LivingDamagePostEvent<'_>){self.extras.hit(event);self.fx.hit(event);self.blades.hit(event);self.skills.damage_post(event);self.phases.hit(event);}
     fn living_death(&self,host:&mut dyn ServerHost,event:&mut mod_api::LivingDeathEvent<'_>)->Flow{
         if let Some(f)=additions::save(host,event){return f}
         if matches!(self.story.death(host,event),Flow::Cancel){return Flow::Cancel}
+        if matches!(self.phases.death(host,event),Flow::Cancel){return Flow::Cancel}
         let result=self.skills.death(host,event,self.progression.current());
         if !matches!(result,Flow::Cancel){self.equipment.capture(host,event);rare_spawn::death(host,event);}
         result
@@ -199,7 +201,7 @@ impl Hooks for VillageCombat {
 
     fn entity_join_level(&self, _: &mut dyn ServerHost, event: &mut EntityJoinLevelEvent<'_>) -> Flow {
         if event.loaded_from_disk && tiers::tier(event.kind)==Some(tiers::Tier::High){self.shields.schedule(event.entity,None,0);}
-        self.story.observe_load(event.kind,event.entity,event.loaded_from_disk);
+        self.story.observe_load(event.kind,event.entity,event.loaded_from_disk);self.phases.join(event);
         if !event.loaded_from_disk && (npc(event.kind)||event.kind==BBQ) {
             if let Ok(mut pending)=self.pending.lock() { if pending.len() < MAX_PENDING { pending.push_back((event.entity,event.kind.to_owned())); } }
         }
@@ -208,7 +210,7 @@ impl Hooks for VillageCombat {
     fn server_tick(&self, host: &mut dyn ServerHost, event: &mut ServerTickEvent<'_>) {
         if !matches!(event.phase, ServerTickPhase::ServerTickEnd{world_running:true}) { return; }
         let tick=event.context.tick.get();
-        self.progression.tick(host,tick);self.signals.tick(host);
+        self.progression.tick(host,tick);self.signals.tick(host);self.phases.tick(host,tick);
         encounters::tick(host,tick,self.progression.current());
         invasion::tick(host,tick,self.progression.current());
         self.extras.tick(host,tick);self.fx.tick(host,tick);self.eggs.tick(host,tick);self.elite.tick(host,tick);
@@ -279,6 +281,7 @@ impl Hooks for VillageCombat {
                 // Scripted transition is advanced separately; no ordinary AI while
                 // an entity has been immobilised or is riding another entity.
                 if tick%10==0 && ((kind=="annoying_villagers_nclr:blue_demon"&&self.story.phase_tracked(host,*entity))||self.story.observe(host,*entity,kind,&nearby)){continue;}
+                if self.phases.observe(host,*entity,kind){continue;}
                 if mob.no_ai(host)==Some(true)||entity.is_passenger(host)==Some(true)||self.skills.barrage_active(host,*entity){continue;}
                 if (kind!=IRON&&self.elite.intercept(host,*entity,kind,&shots,tick,&self.shields))||tick%10!=0{continue}
                 if kind=="annoying_villagers_nclr:blue_demon"{if entity.vehicle(host).is_some(){continue}if entity.is_in_water(host)==Some(true){story::effect(host,*entity,"minecraft:dolphins_grace",30,0);story::effect(host,*entity,"minecraft:water_breathing",30,0);}}

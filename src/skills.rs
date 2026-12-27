@@ -349,7 +349,7 @@ impl Skills{
         if !cancelled.is_empty(){if let Ok(mut s)=self.state.lock(){s.barrages.retain(|b|!cancelled.contains(&b.owner_uuid));}}
         for w in waves{
             let Some(owner)=host.entity(w.owner).filter(|e|e.known_uuid(host)==Some(w.owner_uuid))else{continue};
-            if owner.level(host)!=Some(w.level)||owner.is_alive(host)!=Some(true){continue}
+            if owner.level(host)!=Some(w.level)||owner.is_alive(host)!=Some(true)||host.mob(owner).is_some_and(|m|m.no_ai(host)==Some(true)){continue}
             let r=4.0*(f64::from(w.step)+1.0);
             let p=w.pos;
             let key=self.particle_keys.lock().ok().and_then(|k|k.as_ref().map(|(_,_,c)|*c));
@@ -379,7 +379,7 @@ impl Skills{
         }
         for task in summons{
             let Some(owner)=host.entity(task.owner).filter(|e|e.known_uuid(host)==Some(task.owner_uuid))else{continue};
-            if owner.is_alive(host)!=Some(true)||kind(host,owner).as_deref()!=Some("annoying_villagers_nclr:null"){continue}
+            if owner.is_alive(host)!=Some(true)||kind(host,owner).as_deref()!=Some("annoying_villagers_nclr:null")||host.mob(owner).is_some_and(|m|m.no_ai(host)==Some(true)){continue}
             let Some(target)=host.entity(task.target).filter(|e|e.known_uuid(host)==Some(task.target_uuid))else{continue};
             if !safe_target(host,target)||super::friends(host,owner,target)||target.level(host)!=owner.level(host){continue}
             let (Some(level),Some(p))=(owner.level(host),owner.position(host))else{continue};
@@ -424,7 +424,7 @@ impl Skills{
         }
         for z in zones{
             let Some(owner)=host.entity(z.owner).filter(|o|o.known_uuid(host)==Some(z.uuid))else{continue};
-            if owner.level(host)!=Some(z.level)||owner.is_alive(host)!=Some(true){continue}
+            if owner.level(host)!=Some(z.level)||owner.is_alive(host)!=Some(true)||host.mob(owner).is_some_and(|m|m.no_ai(host)==Some(true)){continue}
             let Some(p)=owner.position(host) else{continue};let r=2.5;
             let Some(entities)=z.level.entities_in(host,[p[0]-r,p[1]-r,p[2]-r],[p[0]+r,p[1]+r,p[2]+r])else{continue};
             for e in entities.into_iter().take(16){

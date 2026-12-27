@@ -81,3 +81,9 @@
 
 ## 0.7.0-preview.2 完整 HMOD（02:37）
 源码 commit `71e48ca4fad1ab18bb3fbea0aac9336574d30732`（staging 版本字段单独调整）。官方工具复用 WASM 缓存，33.17 秒完成优化编译；`build --wasm`、`check`、`fits --build c666da0ce8ba97d5542e9d321d40f9df10455e29` 均成功。包大小 13,710,684 字节、1035 ZIP 成员，CRC 全部通过，包含最新 `src/signal_firework.rs`，包内 WASM 17,332,704 字节且真实 SHA512 与 manifest 完全相符。HMOD SHA256 `8d3941dc792357e40109ed7e9d8d724f9165b5ac7bfdf2fb3ef7fd8a53cda790`。已保存不可覆盖的 verified-0.7.0-preview.2 文件夹及源码 commit；用户已收到 HMOD 与更新日志。包未签名、未公开发布，尚无 NCLR 设备运行验证。下次构建复用历史 staging 缓存时需保留此产物并提高版本。
+
+## 完整 HIM 七个高级分身的献祭与第二形态（候选）
+- 对照原版 3.0.7 [HerobrineMob.java](https://github.com/PlaIsMe/AnnoyingLib/blob/annoyingvillagers-26.1.2/src/main/java/com/pla/annoyingvillagers/clazz/HerobrineMob.java) 的 lethal/小于等于 1 HP 阈值、80 tick 演出、20 tick 四方低级暗影分身、70 tick 开始献祭，以及 [LowShadowHerobrineCloneEntity.java](https://github.com/PlaIsMe/AnnoyingLib/blob/annoyingvillagers-26.1.2/src/main/java/com/pla/annoyingvillagers/entity/LowShadowHerobrineCloneEntity.java) 的每秒损失 2 HP、每个分身恢复 Boss 最大生命的 2%，实现 `boss_phase.rs`。适用于 Null、暗影、长柄刃、死神、剑士、影锤、宙斯盾七个完整分身，非普通 clone/Greg/钻甲。
+- 初次 lethal 阻止死亡，1 HP，持久化一次性状态，暂停普通 AI 和自身旧延时攻击；若非致死后剩 <=1 HP，由 SDK post damage 队列尽快进入阶段。安全四方位置生成最多 4 个可被击败的低级暗影分身，献祭时可阻止回满、粒子连接到 Boss。全部耗尽或 Boss 满血、或 30 秒安全上限后恢复 AI、记录第二形态，不重复复活；管理员 generic_kill/out_of_world 不被永久拦截。高级六类主要武器按原版 3/3/3 附魔（暗影 5/5/3），Null 的武器实体后续单独实现。Boss 血条显示献祭中和第二形态。
+- 采用现有许可内置实体及资源，不新增游戏破坏性方块。每次世界最多追踪 16 个同时仪式、64 个献祭分身；安全落点/服务器上限可减少数量。UUID+存档时间标签防止重复生成，加载后恢复处理，过期或失去宿主的仪式成员清理。重载掉帧/区块卸载的实机边界尚待测试。与原版的完整召唤演员、Rig 动画、Null 悬浮兵器升级、死神三龙、抗击退/眩晕细节仍有差距。
+- 53/53 Rust 单元测试通过、WASM cargo check 通过，670 JSON 资源检查通过。尚未打包进已交付的 preview.2，后续版本纳入。

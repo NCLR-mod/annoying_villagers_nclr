@@ -28,16 +28,16 @@ fn update(h:&mut dyn ServerHost,e:EntityRef,tags:&[String],p:Plan)->bool{
     for old in tags.iter().filter(|s|Plan::parse(s).is_some()&&**s!=tag){let _=e.remove_tag(h,old);}
     true
 }
-fn night(t:i64)->bool{(13000..23000).contains(&t.rem_euclid(24000))}
+fn night(t:i64)->bool{(13000..24000).contains(&t.rem_euclid(24000))}
 fn troops(roll:u64,night:bool,capacity:usize)->Vec<&'static str>{
     let result=if night{
         match roll%5{0=>vec!["annoying_villagers_nclr:herobrine_clone"],1=>vec!["annoying_villagers_nclr:shadow_herobrine_clone"],
-            2=>vec!["annoying_villagers_nclr:herobrine_7"],3=>vec!["annoying_villagers_nclr:armored_herobrine"],_=>vec![SHADOW_LOW;4]}
+            2=>vec!["annoying_villagers_nclr:herobrine_7"],3=>vec!["annoying_villagers_nclr:armored_herobrine"],_=>vec![SHADOW_LOW;10+((roll>>13)%10)as usize]}
     }else{
         let kind=|i|if (roll>>(8+i))&1u64==0u64{LOW}else{SHADOW_LOW};
         let mut v=vec![kind(0),kind(1)];if roll%10>=7{v.push(kind(2));}v
     };
-    result.into_iter().take(capacity.min(4)).collect()
+    result.into_iter().take(capacity.min(12)).collect()
 }
 fn admin(source:&str)->bool{matches!(source,"minecraft:generic_kill"|"minecraft:out_of_world")}
 fn pose(h:&mut dyn ServerHost,e:EntityRef){
@@ -58,7 +58,7 @@ pub fn reward(h:&dyn Host,e:EntityRef)->bool{e.tags(h).is_some_and(|t|t.iter().a
 #[derive(Clone)]
 struct Active{uuid:u128,seen:Vec<u32>}
 #[derive(Default)]
-struct Runtime{active:HashMap<u32,Active>,loaded:VecDeque<u32>,damaged:VecDeque<u32>,escorts:HashMap<u32,(u128,i64)>}
+struct Runtime{active:HashMap<u32,Active>,combat:HashMap<u32,u128>,loaded:VecDeque<u32>,damaged:VecDeque<u32>,escorts:HashMap<u32,(u128,i64)>}
 #[derive(Default)]
 pub struct GregEscape{state:Mutex<Runtime>,particle:Mutex<Option<ParticleKey>>}
 impl GregEscape{
@@ -71,7 +71,7 @@ impl GregEscape{
         if s.active.len()>=LIMIT&&!s.active.contains_key(&id){return false;}
         s.active.entry(id).or_insert(Active{uuid,seen:vec![]});true
     })}
-    fn forget(&self,id:u32){if let Ok(mut s)=self.state.lock(){s.active.remove(&id);}}
+    fn forget(&self,id:u32){if let Ok(mut s)=self.state.lock(){s.active.remove(&id);s.combat.remove(&id);}}
     fn begin(&self,h:&mut dyn ServerHost,e:EntityRef,lethal:bool)->bool{
         let (Some(uuid),Some(tags),Some(level),Some(l))=(e.uuid(h),e.tags(h),e.level(h),h.living(e))else{return false;};
         if tags.iter().any(|s|s==CANCELLED||s==super::invasion::USED)&&plan(&tags).is_none(){return false;}
@@ -95,8 +95,13 @@ impl GregEscape{
     pub fn hit(&self,e:&LivingDamagePostEvent<'_>){if e.kind==GREG&&e.entity>0&&!admin(e.source.damage_type)&&e.container.health_damage()>0.{
         if let Ok(mut s)=self.state.lock(){if s.damaged.len()<32&&!s.damaged.contains(&(e.entity as u32)){s.damaged.push_back(e.entity as u32);}}
     }}
-    pub fn defend(&self,e:&LivingIncomingDamageEvent<'_>)->Flow{
-        if e.kind==GREG&&e.entity>0&&!admin(e.source.damage_type)&&self.state.lock().is_ok_and(|s|s.active.contains_key(&(e.entity as u32))){Flow::Cancel}else{Flow::Continue}
+    pub fn defend(&self,e:&mut LivingIncomingDamageEvent<'_>)->Flow{
+        if e.kind!=GREG||e.entity<=0||admin(e.source.damage_type){return Flow::Continue;}
+        if self.state.lock().is_ok_and(|s|s.active.contains_key(&(e.entity as u32))||s.combat.contains_key(&(e.entity as u32))){return Flow::Cancel;}
+        // Original Greg always takes one point outside the invulnerable
+        // portal/combat window; a hooked Greg also takes one per valid hit.
+        if e.container.new_damage()>0.{e.container.set_new_damage(1.);}
+        Flow::Continue
     }
     fn unlock(&self,h:&mut dyn ServerHost,e:EntityRef,tags:&[String])->bool{
         if !tags.iter().any(|t|t==CANCELLED)&&!e.add_tag(h,CANCELLED){return false;}
@@ -112,7 +117,7 @@ impl GregEscape{
         let Some(uuid)=e.uuid(h)else{return false;};
         if !self.track(e.id(),uuid){return false;}
         // The combat recall starts a 61-tick escape, not another reinforcement wave.
-        let p=Plan{start:now.saturating_sub(END-61),night:true,spawned:true};
+        let duration=if tags.iter().any(|t|t==super::invasion::EARLY){80}else{61};let p=Plan{start:now.saturating_sub(END-duration),night:true,spawned:true};
         if !e.add_tag(h,&p.tag()){self.forget(e.id());return false;}
         pose(h,e);announce(h,e,"Greg 正在结束入侵，开始撤离传送门！");
         true
@@ -131,9 +136,26 @@ impl GregEscape{
         if k!=GREG{return false;}
         if self.state.lock().is_ok_and(|s|s.active.contains_key(&e.id())){return true;}
         let (Some(tags),Some(uuid))=(e.tags(h),e.known_uuid(h))else{return false;};
-        if plan(&tags).is_none(){return e.level(h).and_then(|l|l.game_time(h)).is_some_and(|n|self.recall_if_due(h,e,n));}
+        if plan(&tags).is_none(){if tags.iter().any(|t|t.starts_with(super::invasion::RECALL))&&!tags.iter().any(|t|t==CANCELLED){if let Ok(mut s)=self.state.lock(){if s.combat.len()<LIMIT||s.combat.contains_key(&e.id()){s.combat.insert(e.id(),uuid);}}}return e.level(h).and_then(|l|l.game_time(h)).is_some_and(|n|self.recall_if_due(h,e,n));}
         if !self.track(e.id(),uuid){let _=self.unlock(h,e,&tags);}
         true
+    }
+    /// Source Greg follows a Herobrine supporter, staying within 10 blocks
+    /// when safe or 18 with a threat; avoids enemies within twelve blocks.
+    /// Use only actors already in the bounded combat neighbourhood.
+    pub fn support(&self,h:&mut dyn ServerHost,e:EntityRef,enemy:Option<(EntityRef,[f64;3])>,near:&[(EntityRef,[f64;3],String)]){
+        let (Some(m),Some(at),Some(level))=(h.mob(e),e.position(h),e.level(h))else{return;};
+        let _=m.set_target(h,None);
+        let ally=near.iter().filter(|(a,_,k)|a.id()!=e.id()&&super::skills::is_boss(k)&&k!=GREG&&a.is_alive(h)==Some(true)&&a.vehicle(h).is_none())
+            .min_by(|a,b|super::dist2(at,a.1).total_cmp(&super::dist2(at,b.1)));
+        let threat=enemy.map(|(_,p)|p);let danger=threat.is_some_and(|p|super::dist2(at,p)<144.);
+        if danger{
+            let p=threat.unwrap();let dx=at[0]-p[0];let dz=at[2]-p[2];let n=dx.hypot(dz).max(0.01);
+            let q=if let Some((_,a,_))=ally{let d=[a[0]-p[0],a[2]-p[2]];let len=d[0].hypot(d[1]).max(0.01);[a[0]+d[0]/len*7.,a[1],a[2]+d[1]/len*7.]}else{[at[0]+dx/n*10.,at[1],at[2]+dz/n*10.]};
+            if let Some(site)=super::reinforcements::safe_column(h,level,q.map(|v|v.floor())){let _=m.move_to(h,site,1.3);}else{let _=m.move_to(h,q,1.25);}return;
+        }
+        if let Some((_,p,_))=ally{let max=if threat.is_some(){18.}else{10.};if super::dist2(at,*p)>max*max{let _=m.move_to(h,*p,1.15);}else{let _=m.stop(h);}if let Some(t)=threat{let _=m.look_at(h,t);}else{let _=m.look_at(h,*p);}}
+        else if let Some(p)=threat{let _=m.stop(h);let _=m.look_at(h,p);}
     }
     fn particles(&self,h:&mut dyn ServerHost,e:EntityRef,count:i32){
         if let (Some(level),Some(at),Some(key))=(e.level(h),e.position(h),self.particle.lock().ok().and_then(|k|*k)){
@@ -145,16 +167,25 @@ impl GregEscape{
         let Some(near)=level.entities_in(h,[at[0]-20.,at[1]-12.,at[2]-20.],[at[0]+20.,at[1]+12.,at[2]+20.])else{return;};
         if near.len()>256{return;}
         let count=near.iter().filter(|&&e|e.is_alive(h)==Some(true)&&super::kind_of(h,e).is_some_and(|k|super::npc(&k))).count();
-        let list=troops(owner as u64^p.start as u64,p.night,8usize.saturating_sub(count));
+        let roll=owner as u64^p.start as u64;let list=troops(roll,p.night,12usize.saturating_sub(count));
         let players:Vec<_>=h.players().server_players().into_iter().filter(|p|p.level(h)==Some(level)).filter_map(|p|p.entity().position(h)).collect();
-        let mut spots=Vec::new();
-        for (x,z) in [(3.,0.),(-3.,0.),(0.,3.),(0.,-3.),(4.,4.),(-4.,4.),(4.,-4.),(-4.,-4.)]{
+        let mut spots=Vec::new();let horde=list.len()>3;let yaw=e.rotation(h).map(|r|r[0]).unwrap_or(0.);let (sin,cos)=(yaw as f64).to_radians().sin_cos();
+        let offsets=if horde{
+            // Source random placement inside radius20. Spread the mobile cap
+            // over two rings and use deterministic phase per escape.
+            (0..24).map(|i|{let angle=std::f64::consts::TAU*(i%12)as f64/12.+(roll%628)as f64*0.01;let radius=if i<12{8.}else{16.};(angle.cos()*radius,angle.sin()*radius)}).collect::<Vec<_>>()
+        }else{
+            let local=if p.night{vec![(1.,0.),(3.,0.),(3.,1.),(3.,-1.)]}else{vec![(0.,1.),(0.,-1.),(1.,0.),(3.,0.),(3.,1.),(3.,-1.),(0.,3.),(0.,-3.)]};
+            local.into_iter().map(|(f,s)|(-sin*f+cos*s,cos*f+sin*s)).collect()
+        };
+        for (x,z) in offsets{
             let column=[(at[0]+x).floor()+0.5,at[1].floor(),(at[2]+z).floor()+0.5];
             let Some(site)=super::reinforcements::safe_column(h,level,column)else{continue;};
-            if players.iter().any(|q|super::dist2(*q,site)<4.){continue;}spots.push(site);
+            if players.iter().any(|q|super::dist2(*q,site)<4.)||spots.iter().any(|p|super::dist2(*p,site)<0.75){continue;}spots.push(site);if spots.len()>=list.len(){break;}
         }
         for (kind,site) in list.into_iter().zip(spots){
             let Some(clone)=level.spawn_mob(h,kind,site,SpawnReason::Reinforcement)else{continue;};
+            let _=clone.set_rotation(h,yaw,0.);
             if kind==SHADOW_LOW{
                 let Some(id)=clone.uuid(h)else{let _=clone.discard(h);continue;};let end=p.start.saturating_add(END+10);
                 if !clone.add_tag(h,&escort_tag(owner,end))||!self.state.lock().is_ok_and(|mut s|{if s.escorts.len()>=48{false}else{s.escorts.insert(clone.id(),(id,end));true}}){let _=clone.discard(h);}
@@ -190,7 +221,7 @@ impl GregEscape{
         for id in loaded{
             let Some(e)=h.entity(id)else{continue;};
             let (Some(k),Some(tags),Some(uuid))=(super::kind_of(h,e),e.tags(h),e.known_uuid(h))else{continue;};
-            if k==GREG{if plan(&tags).is_some(){if !self.track(id,uuid){let _=self.unlock(h,e,&tags);}}else if let Some(now)=e.level(h).and_then(|l|l.game_time(h)){let _=self.recall_if_due(h,e,now);}}
+            if k==GREG{let _=self.observe(h,e,&k);}
             else if k==SHADOW_LOW{if let Some((_,end))=tags.iter().find_map(|t|parse_escort(t)){if let Ok(mut s)=self.state.lock(){if s.escorts.len()<48{s.escorts.insert(id,(uuid,end));}}}}
         }
         let active=self.state.lock().map(|s|s.active.clone()).unwrap_or_default();
@@ -212,6 +243,7 @@ impl GregEscape{
             if tick%10==0{self.particles(h,e,12);}
         }
         if tick%20==0{
+            let combat=self.state.lock().map(|s|s.combat.clone()).unwrap_or_default();let mut stale=Vec::new();for (id,u) in combat{if !h.entity(id).is_some_and(|e|e.known_uuid(h)==Some(u)&&e.is_alive(h)==Some(true)&&e.tags(h).is_some_and(|t|t.iter().any(|s|s.starts_with(super::invasion::RECALL))&&!t.iter().any(|s|s==CANCELLED))){stale.push(id);}}if let Ok(mut s)=self.state.lock(){for id in stale{s.combat.remove(&id);}}
             let escorts=self.state.lock().map(|s|s.escorts.clone()).unwrap_or_default();
             for (id,(uuid,end)) in escorts{
                 let ent=h.entity(id).filter(|e|e.known_uuid(h)==Some(uuid)&&e.is_alive(h)==Some(true));
@@ -225,8 +257,8 @@ impl GregEscape{
 mod tests{
     use super::*;
     #[test]fn day_and_night_escape_troops_respect_caps(){
-        for roll in 0..100{assert!((2..=3).contains(&troops(roll,false,8).len()));assert!((1..=4).contains(&troops(roll,true,8).len()));assert!(troops(roll,true,0).is_empty());assert!(troops(roll,false,1).len()<=1);}
-        assert!(!night(12999));assert!(night(13000));assert!(!night(23000));
+        for roll in 0..100{assert!((2..=3).contains(&troops(roll,false,8).len()));assert!((1..=8).contains(&troops(roll,true,8).len()));assert!(troops(roll,true,0).is_empty());assert!(troops(roll,false,1).len()<=1);}
+        assert!(!night(12999));assert!(night(13000));assert!(night(23000));assert!(!night(24000));assert_eq!(troops(4,true,12).len(),10);assert_eq!(troops(1|(9<<13),true,12).len(),12);
     }
     #[test]fn escape_state_and_escort_ownership(){
         let p=Plan{start:20,night:true,spawned:false};assert_eq!(Plan::parse(&p.tag()),Some(p));assert!(Plan::parse("av_greg_escape_v1_10_2_0").is_none());

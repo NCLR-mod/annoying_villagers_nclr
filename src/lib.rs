@@ -101,7 +101,7 @@ fn loadout(kind:&str)->(&'static str,Option<&'static str>){
             "annoying_villagers_nclr:herobrine_clone"=>("annoying_villagers_nclr:obsidian_weapon",None),
             "annoying_villagers_nclr:shadow_herobrine_clone"=>("annoying_villagers_nclr:shadow_obsidian_pillar",None),
             "annoying_villagers_nclr:transporter_herobrine_clone"=>("annoying_villagers_nclr:transporter_fragment",None),
-            "annoying_villagers_nclr:herobrine_greg"=>("minecraft:diamond_sword",Some("annoying_villagers_nclr:broken_diamond_helmet")),
+            "annoying_villagers_nclr:herobrine_greg"=>("minecraft:air",Some("annoying_villagers_nclr:broken_diamond_helmet")),
             "annoying_villagers_nclr:herobrine_7"=>("annoying_villagers_nclr:shadow_obsidian_weapon",None),
             "annoying_villagers_nclr:reaper_herobrine"=>("annoying_villagers_nclr:ender_slayer_scythe",None),
             "annoying_villagers_nclr:swordsman_herobrine"=>("annoying_villagers_nclr:demoniac_voltage_reaver",None),
@@ -190,7 +190,7 @@ impl Hooks for VillageCombat {
         if matches!(self.phases.death(host,event),Flow::Cancel){return Flow::Cancel}
         if matches!(self.greg.death(host,event),Flow::Cancel){return Flow::Cancel}
         let result=self.skills.death(host,event,self.progression.current());
-        if !matches!(result,Flow::Cancel){self.equipment.capture(host,event);rare_spawn::death(host,event);self.heart.death(host,event);self.null_arms.death(host,event);self.null_skeletons.death(host,event);self.reaper_dragons.death(host,event);}
+        if !matches!(result,Flow::Cancel){self.equipment.capture(host,event);rare_spawn::death(host,event);self.heart.death(host,event);self.null_arms.death(host,event);self.null_skeletons.death(host,event);self.reaper_dragons.death(host,event);invasion::death(host,event);}
         result
     }
     fn get_equipment_drop_chance(&self,host:&mut dyn ServerHost,event:&mut mod_api::GetEquipmentDropChanceEvent<'_>){if null_weapons::is_weapon(event.kind)||(event.kind==null_skeletons::KIND||matches!(event.kind,reaper_dragons::DRAGON|reaper_dragons::CRYSTAL)){event.chance=0.0;}else{self.equipment.drop_chance(host,event)}}
@@ -238,7 +238,7 @@ impl Hooks for VillageCombat {
             let Some(living)=host.living(entity) else{continue};
             if matches!(expected.as_str(),IRON|BBQ){if let Some(mob)=host.mob(entity){let _=mob.set_persistence_required(host);}continue}
             let (weapon,hat)=loadout(&expected);
-            if let Some(stack)=make_stack(host,weapon){let _=living.set_equipment(host,EquipmentSlot::MainHand,Some(stack));}
+            if weapon!="minecraft:air"{if let Some(stack)=make_stack(host,weapon){let _=living.set_equipment(host,EquipmentSlot::MainHand,Some(stack));}}else{let _=living.set_equipment(host,EquipmentSlot::MainHand,None);}
             if let Some(stack)=hat.and_then(|id|make_stack(host,id)){let _=living.set_equipment(host,EquipmentSlot::Head,Some(stack));}
             for (slot,id) in other_equipment(&expected){ if let Some(stack)=make_stack(host,id){let _=living.set_equipment(host,slot,Some(stack));} }
             ranged_npc::seed(host,entity,&expected);
@@ -340,6 +340,7 @@ impl Hooks for VillageCombat {
                         }
                     }
                 }
+                if kind=="annoying_villagers_nclr:herobrine_greg"{self.greg.support(host,*entity,target,&nearby);continue;}
                 if let Some((other,op))=target {
                     // Villagers' brain does not provide a hostile melee goal; bounded path navigation
                     // and attributed manual hits supply that gameplay on this older SDK.

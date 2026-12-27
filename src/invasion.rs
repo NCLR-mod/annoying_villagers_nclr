@@ -7,7 +7,8 @@ use std::collections::HashSet;
 use super::progression::Stage;
 const GREG:&str="annoying_villagers_nclr:herobrine_greg";
 const PLAN:&str="av_greg_invasion_plan_v1_";
-const USED:&str="av_greg_invasion_used_v1";
+pub(crate) const USED:&str="av_greg_invasion_used_v1";
+pub(crate) const RECALL:&str="av_greg_invasion_recall_v1_";
 const MEMBER:&str="av_invasion_member_v1_";
 const NIGHT_START:i64=13000;
 const LAST_ARRIVAL:i64=22200;
@@ -54,7 +55,7 @@ fn replace_plan(h:&mut dyn ServerHost,e:EntityRef,old:Option<&str>,new:Plan)->bo
 fn try_greg(h:&mut dyn ServerHost,greg:EntityRef,level:LevelRef,local:usize,now:i64,day:i64,night:i64)->bool{
     if !super::encounters::enabled(h,level)||matches!(level.difficulty(h),None|Some("peaceful"|"minecraft:peaceful")){return false;}
     let (Some(uuid),Some(at),Some(tags))=(greg.known_uuid(h),greg.position(h),greg.tags(h))else{return false};
-    if tags.iter().any(|s|s==USED){return false;}
+    if tags.iter().any(|s|s==USED||s==super::greg_escape::CANCELLED||s.starts_with(super::greg_escape::STATE)){return false;}
     let old=tags.iter().filter_map(|s|parse_plan(s).filter(|p|p.day==day).map(|p|(s,p))).max_by_key(|(_,p)|(p.warned,p.due)).map(|(s,_)|s);
     let roll=roll_for(uuid,day);
     let mut plan=if let Some(old)=old{parse_plan(old).unwrap()}else{
@@ -87,11 +88,12 @@ fn try_greg(h:&mut dyn ServerHost,greg:EntityRef,level:LevelRef,local:usize,now:
         if e.add_tag(h,&member){spawned+=1;}else{let _=e.discard(h);}
     }}
     if spawned==0{let _=greg.remove_tag(h,USED);return false;}
+    let _=greg.add_tag(h,&format!("{RECALL}{expiry}"));
     if let Some(old)=old{let _=greg.remove_tag(h,old);}
     notice(h,level,at,format!("Herobrine 入侵！{spawned} 名分身现身，约 {} 分钟后撤离。",(expiry-now)/1200));true
 }
 
-pub fn tick(h:&mut dyn ServerHost,tick:u64,stage:Stage){
+pub fn tick(h:&mut dyn ServerHost,tick:u64,stage:Stage,escape:&super::greg_escape::GregEscape){
     if tick%40!=0{return;}
     let mut players=h.players().server_players();players.sort_by_key(|p|p.uuid());let len=players.len();if len==0{return;}
     players.rotate_left((tick/40) as usize%len);let mut visited=HashSet::new();let mut started=false;
@@ -111,7 +113,7 @@ pub fn tick(h:&mut dyn ServerHost,tick:u64,stage:Stage){
                 // are not forced open, and unrelated existing mobs are never discarded.
                 if e.tags(h).is_some_and(|tags|tags.iter().any(|s|s.strip_prefix(MEMBER).and_then(|v|v.parse::<i64>().ok()).is_some_and(|expiry|expiry<=now))){let _=e.discard(h);local-=1;continue;}
             }
-            if kind==GREG&&visited.insert(e.id()){gregs.push(e);}
+            if kind==GREG&&visited.insert(e.id()){if !escape.recall_if_due(h,e,now){gregs.push(e);}}
         }
         if !overworld||stage!=Stage::Hard||started||!matches!(p.game_mode(h),Some(GameMode::Survival|GameMode::Adventure)){continue;}
         let day=daytime.div_euclid(24000);let night=daytime.rem_euclid(24000);

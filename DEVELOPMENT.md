@@ -122,3 +122,6 @@
 
 ## 基岩公开玩法启发：灾厄令牌（后续源码）
 - [作者公开 1.2.97 更新介绍](https://www.bilibili.com/video/BV1xm421G7yZ/) 提到在村庄内使用灾厄令牌触发袭击。新增本地独立令牌（不祥之瓶+绿宝石+铁锭的适配配方），空闲真实村庄、非和平、袭击 gamerule 启用才接受，已有袭击/不祥或袭击之兆时不消耗；生存消耗一个并施加真实 minecraft:bad_omen，进而由固定版原版引擎转为 600 tick Raid Omen，原版生成真正袭击。没有虚构 create_raid API，也不声称绕过未知引擎 bug；需实机验证。中英文、创造栏、资源引用、失败返还及 30 秒道具冷却均纳入。61 单测与 WASM 检查/680 个 JSON 检查通过；尚未打包进 preview.6。
+
+## 0.7.0-preview.6 完整 HMOD（03:19）
+源码 commit `3ce25e23aa04ce4d19c15ff926c3d92fc1cef64d`（Greg 临危援军及钓钩阻断、夜间入侵回收）。官方 WASM 优化 1m07s，完整 build/check/fits 通过；13,802,264 字节、1047 ZIP 成员、CRC 通过。WASM 17,504,883 字节，SHA512 `8d894370285f6ac5dbd595efe3bd7b5eb4d8467f3687f51d1c8012ece9c3c5c4c81c3b5be08ed971d2e048d0e6807bffbffb4e61073759720b2320338cf6fd56` 与 manifest 一致，HMOD SHA256 `d1124e8911d29f81222624bc1c72f00338dadf7fea9c3967d878a5b94b2eed55`。保存为独立 verified-0.7.0-preview.6。61 单测、677 JSON 检查；未签名未发布未实机。

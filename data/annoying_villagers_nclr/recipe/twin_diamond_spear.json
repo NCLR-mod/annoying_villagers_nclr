@@ -1,0 +1,16 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    " PD",
+    " P ",
+    "P  "
+  ],
+  "key": {
+    "P": "minecraft:stick",
+    "D": "minecraft:diamond"
+  },
+  "result": {
+    "id": "annoying_villagers_nclr:twin_diamond_spear",
+    "count": 1
+  }
+}

@@ -1,0 +1,17 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    "DDD",
+    "DLD",
+    "DSD"
+  ],
+  "key": {
+    "D": "minecraft:diamond",
+    "L": "minecraft:lodestone",
+    "S": "minecraft:diamond_sword"
+  },
+  "result": {
+    "id": "annoying_villagers_nclr:diamond_blaster_sword",
+    "count": 1
+  }
+}

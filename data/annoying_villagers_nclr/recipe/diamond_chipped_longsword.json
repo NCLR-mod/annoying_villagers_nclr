@@ -1,0 +1,16 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    "BB ",
+    "B  ",
+    "L  "
+  ],
+  "key": {
+    "B": "minecraft:diamond_block",
+    "L": "annoying_villagers_nclr:diamond_longsword"
+  },
+  "result": {
+    "id": "annoying_villagers_nclr:diamond_chipped_longsword",
+    "count": 1
+  }
+}

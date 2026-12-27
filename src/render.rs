@@ -216,7 +216,7 @@ impl EntityRenderStateModifier for EquipmentCapture {
         if let Some((a,_))=action{if (super::poses::SAUCE_BBQ..=super::poses::SAUCE_ONION).contains(&a){values.set("av_sauce_role".to_owned(),Tag::Int(i32::from(a-super::poses::SAUCE_BBQ)));}}
         if let Some((super::poses::NULL_SPIN,t))=action{values.set("av_null_spin".to_owned(),Tag::Int(t));}
         if let Some((super::poses::NULL_STRIKE,t))=action{values.set("av_null_strike".to_owned(),Tag::Int(t));}
-        if let Some((a,t))=action.filter(|(a,_)|(super::poses::BLUE_THROW_MAIN..=super::poses::ARMS_FINISH).contains(a)){
+        if let Some((a,t))=action.filter(|(a,_)|(super::poses::BLUE_THROW_MAIN..=super::poses::STUN_DOWN).contains(a)){
             values.set("av_blue_pose".to_owned(),Tag::Int(i32::from(a)));
             values.set("av_blue_pose_tick".to_owned(),Tag::Int(t));
             // Original weapon remains in inventory; only hide the released
@@ -441,6 +441,9 @@ impl EntityRenderer for SkinRenderer {
         let blue=match e.values.get("av_blue_pose"){Some(Tag::Int(v))=>*v as u8,_=>0};
         let bt=match e.values.get("av_blue_pose_tick"){Some(Tag::Int(v))=>*v as f32,_=>0.};
         draw.rotate_about([0., 1., 0.], -l.body_rot, [0.; 3]);
+        if blue==super::poses::STUN_BACK{draw.rotate_about([1.,0.,0.],-16.*(1.-bt/21.).max(0.),[0.,0.8,0.]);}
+        if blue==super::poses::STUN_LEFT||blue==super::poses::STUN_RIGHT{draw.rotate_about([0.,0.,1.],if blue==super::poses::STUN_LEFT{-18.}else{18.},[0.,0.9,0.]);}
+        if blue==super::poses::STUN_DOWN{draw.rotate_about([1.,0.,0.],(bt/5.).clamp(0.,1.)*77.,[0.,0.2,0.]);}
         if blue==super::poses::KNOCKED{draw.rotate_about([1.,0.,0.],57.,[0.,0.35,0.]);}
         if blue==super::poses::BLUE_DEATH{draw.rotate_about([1.,0.,0.],35.,[0.,0.6,0.]);}
         if blue==super::poses::BLUE_TRANSFORM{draw.rotate_about([1.,0.,0.],8.+(bt*0.17).sin()*4.,[0.,0.7,0.]);}

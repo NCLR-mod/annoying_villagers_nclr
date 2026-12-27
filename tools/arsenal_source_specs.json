@@ -1,0 +1,1253 @@
+{
+  "source": "PlaIsMe/AnnoyingLib:annoyingvillagers-26.1.2",
+  "specs": {
+    "diamond_armblade": {
+      "source_class": "DiamondArmbladeItem",
+      "durability": 1561,
+      "mining_speed": 6,
+      "damage": 6.4,
+      "attack_speed": 0.9,
+      "enchantability": 21,
+      "repair": [
+        "minecraft:diamond"
+      ],
+      "style": "DAGGER",
+      "zh": "钻石臂刃",
+      "en": "Diamond Armblade",
+      "recipe": null
+    },
+    "diamond_attractor_sword": {
+      "source_class": "DiamondAttractorSwordItem",
+      "durability": 1561,
+      "mining_speed": 6,
+      "damage": 5.4,
+      "attack_speed": -2.8,
+      "enchantability": 21,
+      "repair": [
+        "minecraft:diamond"
+      ],
+      "style": "DIAMOND_ATTRACTOR",
+      "zh": "钻石引力剑",
+      "en": "Diamond Attractor Sword",
+      "recipe": {
+        "type": "minecraft:crafting_shaped",
+        "pattern": [
+          "D D",
+          "DSD",
+          " P "
+        ],
+        "key": {
+          "D": {
+            "item": "minecraft:diamond"
+          },
+          "S": {
+            "item": "minecraft:diamond_sword"
+          },
+          "P": {
+            "item": "minecraft:stick"
+          }
+        },
+        "result": {
+          "item": "annoyingvillagers:diamond_attractor_sword",
+          "count": 1
+        }
+      }
+    },
+    "diamond_battleaxe": {
+      "source_class": "DiamondBattleaxeItem",
+      "durability": 1561,
+      "mining_speed": 6,
+      "damage": 7.4,
+      "attack_speed": -2.9,
+      "enchantability": 21,
+      "repair": [
+        "minecraft:diamond"
+      ],
+      "style": "GREATAXE",
+      "zh": "钻石战斧",
+      "en": "Diamond Battleaxe",
+      "recipe": {
+        "type": "minecraft:crafting_shaped",
+        "pattern": [
+          "BGB",
+          "BNB",
+          " P "
+        ],
+        "key": {
+          "B": {
+            "item": "minecraft:diamond_block"
+          },
+          "N": {
+            "item": "minecraft:netherite_block"
+          },
+          "G": {
+            "item": "annoyingvillagers:diamond_greataxe"
+          },
+          "P": {
+            "item": "minecraft:stick"
+          }
+        },
+        "result": {
+          "item": "annoyingvillagers:diamond_battleaxe",
+          "count": 1
+        }
+      }
+    },
+    "diamond_blaster_sword": {
+      "source_class": "DiamondBlasterSwordItem",
+      "durability": 1561,
+      "mining_speed": 6,
+      "damage": 7.4,
+      "attack_speed": -2.8,
+      "enchantability": 21,
+      "repair": [
+        "minecraft:diamond"
+      ],
+      "style": "DIAMOND_BLASTER",
+      "zh": "钻石冲击剑",
+      "en": "Diamond Blaster Sword",
+      "recipe": {
+        "type": "minecraft:crafting_shaped",
+        "pattern": [
+          "DDD",
+          "DLD",
+          "DSD"
+        ],
+        "key": {
+          "D": {
+            "item": "minecraft:diamond"
+          },
+          "L": {
+            "item": "minecraft:lodestone"
+          },
+          "S": {
+            "item": "minecraft:diamond_sword"
+          }
+        },
+        "result": {
+          "item": "annoyingvillagers:diamond_blaster_sword",
+          "count": 1
+        }
+      }
+    },
+    "diamond_chipped_longsword": {
+      "source_class": "DiamondChippedLongswordItem",
+      "durability": 1561,
+      "mining_speed": 6,
+      "damage": 5.8,
+      "attack_speed": -2.2,
+      "enchantability": 21,
+      "repair": [
+        "minecraft:diamond"
+      ],
+      "style": "LONGSWORD",
+      "zh": "缺口钻石长剑",
+      "en": "Diamond Chipped Longsword",
+      "recipe": {
+        "type": "minecraft:crafting_shaped",
+        "pattern": [
+          "BB ",
+          "B  ",
+          "L  "
+        ],
+        "key": {
+          "B": {
+            "item": "minecraft:diamond_block"
+          },
+          "L": {
+            "item": "annoyingvillagers:diamond_longsword"
+          }
+        },
+        "result": {
+          "item": "annoyingvillagers:diamond_chipped_longsword",
+          "count": 1
+        }
+      }
+    },
+    "diamond_claw": {
+      "source_class": "DiamondClawItem",
+      "durability": 1561,
+      "mining_speed": 6,
+      "damage": 6,
+      "attack_speed": 0.8,
+      "enchantability": 21,
+      "repair": [
+        "minecraft:diamond"
+      ],
+      "style": "UNARMED",
+      "zh": "钻石爪",
+      "en": "Diamond Claw",
+      "recipe": {
+        "type": "minecraft:crafting_shaped",
+        "pattern": [
+          "B B",
+          "BMB",
+          "DHD"
+        ],
+        "key": {
+          "H": {
+            "item": "minecraft:heart_of_the_sea"
+          },
+          "D": {
+            "item": "minecraft:diamond"
+          },
+          "B": {
+            "item": "minecraft:diamond_block"
+          },
+          "M": {
+            "item": "minecraft:milk_bucket"
+          }
+        },
+        "result": {
+          "item": "annoyingvillagers:diamond_claw",
+          "count": 1
+        }
+      }
+    },
+    "diamond_falchion": {
+      "source_class": "DiamondFalchionItem",
+      "durability": 1561,
+      "mining_speed": 6,
+      "damage": 6.4,
+      "attack_speed": -2.5,
+      "enchantability": 21,
+      "repair": [
+        "minecraft:diamond"
+      ],
+      "style": "TACHI",
+      "zh": "钻石弯刀",
+      "en": "Diamond Falchion",
+      "recipe": {
+        "type": "minecraft:crafting_shaped",
+        "pattern": [
+          " D ",
+          " D ",
+          "FPF"
+        ],
+        "key": {
+          "D": {
+            "item": "minecraft:diamond"
+          },
+          "F": {
+            "item": "minecraft:flint"
+          },
+          "P": {
+            "item": "minecraft:stick"
+          }
+        },
+        "result": {
+          "item": "annoyingvillagers:diamond_falchion",
+          "count": 1
+        }
+      }
+    },
+    "diamond_great_falchion": {
+      "source_class": "DiamondGreatFalchionItem",
+      "durability": 1561,
+      "mining_speed": 6,
+      "damage": 7.6,
+      "attack_speed": -2.4,
+      "enchantability": 21,
+      "repair": [
+        "minecraft:diamond"
+      ],
+      "style": "TACHI",
+      "zh": "钻石大弯刀",
+      "en": "Diamond Great Falchion",
+      "recipe": {
+        "type": "minecraft:crafting_shaped",
+        "pattern": [
+          " D ",
+          " D ",
+          "DPD"
+        ],
+        "key": {
+          "D": {
+            "item": "minecraft:diamond"
+          },
+          "P": {
+            "item": "minecraft:stick"
+          }
+        },
+        "result": {
+          "item": "annoyingvillagers:diamond_great_falchion",
+          "count": 1
+        }
+      }
+    },
+    "diamond_greataxe": {
+      "source_class": "DiamondGreataxeItem",
+      "durability": 1561,
+      "mining_speed": 8,
+      "damage": 6,
+      "attack_speed": -2.9,
+      "enchantability": 21,
+      "repair": [
+        "minecraft:diamond"
+      ],
+      "style": "GREATAXE",
+      "zh": "钻石巨斧",
+      "en": "Diamond Greataxe",
+      "recipe": {
+        "type": "minecraft:crafting_shaped",
+        "pattern": [
+          "BHB",
+          "B B",
+          " P "
+        ],
+        "key": {
+          "B": {
+            "item": "minecraft:diamond_block"
+          },
+          "H": {
+            "item": "annoyingvillagers:diamond_halberd"
+          },
+          "P": {
+            "item": "minecraft:stick"
+          }
+        },
+        "result": {
+          "item": "annoyingvillagers:diamond_greataxe",
+          "count": 1
+        }
+      }
+    },
+    "diamond_greatsword": {
+      "source_class": "DiamondGreatswordItem",
+      "durability": 1561,
+      "mining_speed": 6,
+      "damage": 6,
+      "attack_speed": -2.5,
+      "enchantability": 20,
+      "repair": [
+        "annoying_villagers_nclr:compressed_diamond"
+      ],
+      "style": "GREATSWORD",
+      "zh": "钻石巨剑",
+      "en": "Diamond Greatsword",
+      "recipe": {
+        "type": "minecraft:crafting_shaped",
+        "pattern": [
+          " D ",
+          " D ",
+          " L "
+        ],
+        "key": {
+          "D": {
+            "item": "minecraft:diamond"
+          },
+          "L": {
+            "item": "annoyingvillagers:diamond_longsword"
+          }
+        },
+        "result": {
+          "item": "annoyingvillagers:diamond_greatsword",
+          "count": 1
+        }
+      }
+    },
+    "diamond_halberd": {
+      "source_class": "DiamondHalberdItem",
+      "durability": 1561,
+      "mining_speed": 6,
+      "damage": 6.4,
+      "attack_speed": -2.2,
+      "enchantability": 21,
+      "repair": [
+        "minecraft:diamond"
+      ],
+      "style": "AXE",
+      "zh": "钻石战戟",
+      "en": "Diamond Halberd",
+      "recipe": {
+        "type": "minecraft:crafting_shaped",
+        "pattern": [
+          "DA ",
+          "DS ",
+          " P "
+        ],
+        "key": {
+          "D": {
+            "item": "minecraft:diamond"
+          },
+          "A": {
+            "item": "minecraft:diamond_axe"
+          },
+          "P": {
+            "item": "minecraft:stick"
+          },
+          "S": {
+            "item": "minecraft:stick"
+          }
+        },
+        "result": {
+          "item": "annoyingvillagers:diamond_halberd",
+          "count": 1
+        }
+      }
+    },
+    "diamond_knife": {
+      "source_class": "DiamondKnifeItem",
+      "durability": 1561,
+      "mining_speed": 6,
+      "damage": 5.4,
+      "attack_speed": -1.5,
+      "enchantability": 21,
+      "repair": [
+        "minecraft:diamond"
+      ],
+      "style": "DAGGER",
+      "zh": "钻石匕首",
+      "en": "Diamond Knife",
+      "recipe": {
+        "type": "minecraft:crafting_shaped",
+        "pattern": [
+          "   ",
+          " D ",
+          " P "
+        ],
+        "key": {
+          "D": {
+            "item": "minecraft:diamond"
+          },
+          "P": {
+            "item": "minecraft:stick"
+          }
+        },
+        "result": {
+          "item": "annoyingvillagers:diamond_knife",
+          "count": 1
+        }
+      }
+    },
+    "diamond_knight_sword": {
+      "source_class": "DiamondKnightSwordItem",
+      "durability": 1561,
+      "mining_speed": 6,
+      "damage": 6.4,
+      "attack_speed": -2.5,
+      "enchantability": 21,
+      "repair": [
+        "minecraft:diamond"
+      ],
+      "style": "SWORD",
+      "zh": "钻石骑士剑",
+      "en": "Diamond Knight Sword",
+      "recipe": null
+    },
+    "diamond_laevateinn": {
+      "source_class": "DiamondLaevateinnItem",
+      "durability": 1561,
+      "mining_speed": 6,
+      "damage": 6.4,
+      "attack_speed": -2.5,
+      "enchantability": 21,
+      "repair": [
+        "minecraft:diamond"
+      ],
+      "style": "TACHI",
+      "zh": "钻石莱瓦汀",
+      "en": "Diamond Laevateinn",
+      "recipe": {
+        "type": "minecraft:crafting_shaped",
+        "pattern": [
+          " D ",
+          "DDD",
+          "FSF"
+        ],
+        "key": {
+          "D": {
+            "item": "minecraft:diamond"
+          },
+          "F": {
+            "item": "minecraft:flint"
+          },
+          "S": {
+            "item": "minecraft:diamond_sword"
+          }
+        },
+        "result": {
+          "item": "annoyingvillagers:diamond_laevateinn",
+          "count": 1
+        }
+      }
+    },
+    "diamond_longsword": {
+      "source_class": "DiamondLongSwordItem",
+      "durability": 1561,
+      "mining_speed": 6,
+      "damage": 5.4,
+      "attack_speed": -2.2,
+      "enchantability": 21,
+      "repair": [
+        "minecraft:diamond"
+      ],
+      "style": "LONGSWORD",
+      "zh": "钻石长剑",
+      "en": "Diamond Longsword",
+      "recipe": {
+        "type": "minecraft:crafting_shaped",
+        "pattern": [
+          " D ",
+          " D ",
+          " S "
+        ],
+        "key": {
+          "D": {
+            "item": "minecraft:diamond"
+          },
+          "S": {
+            "item": "minecraft:diamond_sword"
+          }
+        },
+        "result": {
+          "item": "annoyingvillagers:diamond_longsword",
+          "count": 1
+        }
+      }
+    },
+    "diamond_mace": {
+      "source_class": "DiamondMaceItem",
+      "durability": 1561,
+      "mining_speed": 6,
+      "damage": 5.4,
+      "attack_speed": -3.2,
+      "enchantability": 21,
+      "repair": [
+        "minecraft:diamond"
+      ],
+      "style": "SWORD",
+      "zh": "钻石重锤",
+      "en": "Diamond Mace",
+      "recipe": {
+        "type": "minecraft:crafting_shaped",
+        "pattern": [
+          "DDD",
+          "DPD",
+          " P "
+        ],
+        "key": {
+          "P": {
+            "item": "minecraft:stick"
+          },
+          "D": {
+            "item": "minecraft:diamond"
+          }
+        },
+        "result": {
+          "item": "annoyingvillagers:diamond_mace",
+          "count": 1
+        }
+      }
+    },
+    "diamond_moon_blade": {
+      "source_class": "DiamondMoonBladeItem",
+      "durability": 1561,
+      "mining_speed": 6,
+      "damage": 6.2,
+      "attack_speed": 1,
+      "enchantability": 21,
+      "repair": [
+        "minecraft:diamond"
+      ],
+      "style": "DAGGER",
+      "zh": "钻石月刃",
+      "en": "Diamond Moon Blade",
+      "recipe": null
+    },
+    "diamond_sabre": {
+      "source_class": "DiamondSabreItem",
+      "durability": 1561,
+      "mining_speed": 6,
+      "damage": 6.4,
+      "attack_speed": -2.5,
+      "enchantability": 21,
+      "repair": [
+        "minecraft:diamond"
+      ],
+      "style": "TACHI",
+      "zh": "钻石军刀",
+      "en": "Diamond Sabre",
+      "recipe": {
+        "type": "minecraft:crafting_shaped",
+        "pattern": [
+          "   ",
+          " D ",
+          " P "
+        ],
+        "key": {
+          "D": {
+            "item": "minecraft:diamond"
+          },
+          "P": {
+            "item": "minecraft:stick"
+          }
+        },
+        "result": {
+          "item": "annoyingvillagers:diamond_sabre",
+          "count": 1
+        }
+      }
+    },
+    "diamond_sickle": {
+      "source_class": "DiamondSickleItem",
+      "durability": 1561,
+      "mining_speed": 6,
+      "damage": 6.4,
+      "attack_speed": -2.5,
+      "enchantability": 21,
+      "repair": [
+        "minecraft:diamond"
+      ],
+      "style": "SICKLE",
+      "zh": "钻石镰刀",
+      "en": "Diamond Sickle",
+      "recipe": {
+        "type": "minecraft:crafting_shaped",
+        "pattern": [
+          "DH ",
+          " P ",
+          " P "
+        ],
+        "key": {
+          "P": {
+            "item": "minecraft:stick"
+          },
+          "H": {
+            "item": "minecraft:diamond_hoe"
+          },
+          "D": {
+            "item": "minecraft:diamond"
+          }
+        },
+        "result": {
+          "item": "annoyingvillagers:diamond_sickle",
+          "count": 1
+        }
+      }
+    },
+    "diamond_warblade": {
+      "source_class": "DiamondWarbladeItem",
+      "durability": 1561,
+      "mining_speed": 6,
+      "damage": 6,
+      "attack_speed": -2.2,
+      "enchantability": 21,
+      "repair": [
+        "minecraft:diamond"
+      ],
+      "style": "TACHI",
+      "zh": "钻石战刃",
+      "en": "Diamond Warblade",
+      "recipe": {
+        "type": "minecraft:crafting_shaped",
+        "pattern": [
+          "D D",
+          "DD ",
+          " P "
+        ],
+        "key": {
+          "D": {
+            "item": "minecraft:diamond"
+          },
+          "P": {
+            "item": "minecraft:stick"
+          }
+        },
+        "result": {
+          "item": "annoyingvillagers:diamond_warblade",
+          "count": 1
+        }
+      }
+    },
+    "double_diamond_glaive": {
+      "source_class": "DoubleDiamondGlaiveItem",
+      "durability": 1561,
+      "mining_speed": 6,
+      "damage": 6.6,
+      "attack_speed": -2.3,
+      "enchantability": 21,
+      "repair": [
+        "minecraft:diamond"
+      ],
+      "style": "STAFF",
+      "zh": "双头钻石长柄刀",
+      "en": "Double Diamond Glaive",
+      "recipe": {
+        "type": "minecraft:crafting_shaped",
+        "pattern": [
+          "  S",
+          " P ",
+          "S  "
+        ],
+        "key": {
+          "S": {
+            "item": "minecraft:diamond_sword"
+          },
+          "P": {
+            "item": "minecraft:stick"
+          }
+        },
+        "result": {
+          "item": "annoyingvillagers:double_diamond_glaive",
+          "count": 1
+        }
+      }
+    },
+    "golden_longsword": {
+      "source_class": "GoldenLongSwordItem",
+      "durability": 32,
+      "mining_speed": 6,
+      "damage": 5,
+      "attack_speed": -2.5,
+      "enchantability": 21,
+      "repair": [
+        "minecraft:gold_ingot"
+      ],
+      "style": "SWORD",
+      "zh": "黄金长剑",
+      "en": "Golden Longsword",
+      "recipe": {
+        "type": "minecraft:crafting_shaped",
+        "pattern": [
+          " D ",
+          " D ",
+          " S "
+        ],
+        "key": {
+          "D": {
+            "item": "minecraft:gold_ingot"
+          },
+          "S": {
+            "item": "minecraft:golden_sword"
+          }
+        },
+        "result": {
+          "item": "annoyingvillagers:golden_longsword",
+          "count": 1
+        }
+      }
+    },
+    "golden_mace": {
+      "source_class": "GoldenMaceItem",
+      "durability": 132,
+      "mining_speed": 6,
+      "damage": 5,
+      "attack_speed": -2.8,
+      "enchantability": 21,
+      "repair": [
+        "minecraft:gold_ingot"
+      ],
+      "style": "SWORD",
+      "zh": "黄金重锤",
+      "en": "Golden Mace",
+      "recipe": {
+        "type": "minecraft:crafting_shaped",
+        "pattern": [
+          "GGG",
+          "IPI",
+          " P "
+        ],
+        "key": {
+          "P": {
+            "item": "minecraft:stick"
+          },
+          "G": {
+            "item": "minecraft:gold_ingot"
+          },
+          "I": {
+            "item": "minecraft:iron_ingot"
+          }
+        },
+        "result": {
+          "item": "annoyingvillagers:golden_mace",
+          "count": 1
+        }
+      }
+    },
+    "golden_moon_blade": {
+      "source_class": "GoldenMoonBladeItem",
+      "durability": 32,
+      "mining_speed": 6,
+      "damage": 5.4,
+      "attack_speed": 0.8,
+      "enchantability": 21,
+      "repair": [
+        "minecraft:gold_ingot"
+      ],
+      "style": "DAGGER",
+      "zh": "黄金月刃",
+      "en": "Golden Moon Blade",
+      "recipe": null
+    },
+    "hooked_diamond_sword": {
+      "source_class": "HookedDiamondSwordItem",
+      "durability": 1561,
+      "mining_speed": 6,
+      "damage": 6,
+      "attack_speed": -2.2,
+      "enchantability": 21,
+      "repair": [
+        "minecraft:diamond"
+      ],
+      "style": "HOOKED_SWORD",
+      "zh": "钻石勾剑",
+      "en": "Hooked Diamond Sword",
+      "recipe": {
+        "type": "minecraft:crafting_shaped",
+        "pattern": [
+          "DD ",
+          "D  ",
+          "P  "
+        ],
+        "key": {
+          "D": {
+            "item": "minecraft:diamond"
+          },
+          "P": {
+            "item": "minecraft:stick"
+          }
+        },
+        "result": {
+          "item": "annoyingvillagers:hooked_diamond_sword",
+          "count": 1
+        }
+      }
+    },
+    "hooked_golden_sword": {
+      "source_class": "HookedGoldenSwordItem",
+      "durability": 32,
+      "mining_speed": 6,
+      "damage": 5.4,
+      "attack_speed": -2.4,
+      "enchantability": 21,
+      "repair": [
+        "minecraft:gold_ingot"
+      ],
+      "style": "HOOKED_SWORD",
+      "zh": "黄金勾剑",
+      "en": "Hooked Golden Sword",
+      "recipe": {
+        "type": "minecraft:crafting_shaped",
+        "pattern": [
+          "GG ",
+          "G  ",
+          "P  "
+        ],
+        "key": {
+          "G": {
+            "item": "minecraft:gold_ingot"
+          },
+          "P": {
+            "item": "minecraft:stick"
+          }
+        },
+        "result": {
+          "item": "annoyingvillagers:hooked_golden_sword",
+          "count": 1
+        }
+      }
+    },
+    "hooked_iron_sword": {
+      "source_class": "HookedIronSwordItem",
+      "durability": 250,
+      "mining_speed": 6,
+      "damage": 5,
+      "attack_speed": -2.5,
+      "enchantability": 21,
+      "repair": [
+        "minecraft:iron_ingot"
+      ],
+      "style": "HOOKED_SWORD",
+      "zh": "铁制勾剑",
+      "en": "Hooked Iron Sword",
+      "recipe": {
+        "type": "minecraft:crafting_shaped",
+        "pattern": [
+          "II ",
+          "I  ",
+          "P  "
+        ],
+        "key": {
+          "I": {
+            "item": "minecraft:iron_ingot"
+          },
+          "P": {
+            "item": "minecraft:stick"
+          }
+        },
+        "result": {
+          "item": "annoyingvillagers:hooked_iron_sword",
+          "count": 1
+        }
+      }
+    },
+    "iron_cleaver": {
+      "source_class": "IronCleaverItem",
+      "durability": 250,
+      "mining_speed": 6,
+      "damage": 5.4,
+      "attack_speed": -3.2,
+      "enchantability": 20,
+      "repair": [
+        "minecraft:iron_ingot"
+      ],
+      "style": "GREATSWORD",
+      "zh": "铁制劈刀",
+      "en": "Iron Cleaver",
+      "recipe": {
+        "type": "minecraft:crafting_shaped",
+        "pattern": [
+          "BB ",
+          "B  ",
+          "S  "
+        ],
+        "key": {
+          "B": {
+            "item": "minecraft:iron_block"
+          },
+          "S": {
+            "item": "minecraft:iron_sword"
+          }
+        },
+        "result": {
+          "item": "annoyingvillagers:iron_cleaver",
+          "count": 1
+        }
+      }
+    },
+    "iron_longsword": {
+      "source_class": "IronLongSwordItem",
+      "durability": 250,
+      "mining_speed": 6,
+      "damage": 4.4,
+      "attack_speed": -2.6,
+      "enchantability": 21,
+      "repair": [
+        "minecraft:iron_ingot"
+      ],
+      "style": "LONGSWORD",
+      "zh": "铁制长剑",
+      "en": "Iron Longsword",
+      "recipe": {
+        "type": "minecraft:crafting_shaped",
+        "pattern": [
+          " I ",
+          " I ",
+          " S "
+        ],
+        "key": {
+          "I": {
+            "item": "minecraft:iron_ingot"
+          },
+          "S": {
+            "item": "minecraft:iron_sword"
+          }
+        },
+        "result": {
+          "item": "annoyingvillagers:iron_longsword",
+          "count": 1
+        }
+      }
+    },
+    "iron_sickle": {
+      "source_class": "IronSickleItem",
+      "durability": 250,
+      "mining_speed": 6,
+      "damage": 5.4,
+      "attack_speed": -2.6,
+      "enchantability": 21,
+      "repair": [
+        "minecraft:iron_ingot"
+      ],
+      "style": "SICKLE",
+      "zh": "铁制镰刀",
+      "en": "Iron Sickle",
+      "recipe": {
+        "type": "minecraft:crafting_shaped",
+        "pattern": [
+          "IH ",
+          " P ",
+          " P "
+        ],
+        "key": {
+          "P": {
+            "item": "minecraft:stick"
+          },
+          "H": {
+            "item": "minecraft:iron_hoe"
+          },
+          "I": {
+            "item": "minecraft:iron_ingot"
+          }
+        },
+        "result": {
+          "item": "annoyingvillagers:iron_sickle",
+          "count": 1
+        }
+      }
+    },
+    "jade_sword": {
+      "source_class": "JadeSwordItem",
+      "durability": 685,
+      "mining_speed": 4,
+      "damage": 5.5,
+      "attack_speed": -2.5,
+      "enchantability": 18,
+      "repair": [
+        "minecraft:emerald"
+      ],
+      "style": "SWORD",
+      "zh": "翡翠剑",
+      "en": "Jade Sword",
+      "recipe": {
+        "type": "minecraft:crafting_shaped",
+        "pattern": [
+          " E ",
+          " E ",
+          " P "
+        ],
+        "key": {
+          "E": {
+            "item": "minecraft:emerald"
+          },
+          "P": {
+            "item": "minecraft:stick"
+          }
+        },
+        "result": {
+          "item": "annoyingvillagers:jade_sword",
+          "count": 1
+        }
+      }
+    },
+    "knife": {
+      "source_class": "KnifeItem",
+      "durability": 250,
+      "mining_speed": 6,
+      "damage": 3.4,
+      "attack_speed": -1.5,
+      "enchantability": 21,
+      "repair": [
+        "minecraft:iron_ingot"
+      ],
+      "style": "DAGGER",
+      "zh": "铁匕首",
+      "en": "Knife",
+      "recipe": {
+        "type": "minecraft:crafting_shaped",
+        "pattern": [
+          "   ",
+          " I ",
+          " P "
+        ],
+        "key": {
+          "I": {
+            "item": "minecraft:iron_ingot"
+          },
+          "P": {
+            "item": "minecraft:stick"
+          }
+        },
+        "result": {
+          "item": "annoyingvillagers:knife",
+          "count": 1
+        }
+      }
+    },
+    "red_diamond_sword": {
+      "source_class": "RedDiamondSwordItem",
+      "durability": 1890,
+      "mining_speed": 4,
+      "damage": 5.5,
+      "attack_speed": -2.2,
+      "enchantability": 14,
+      "repair": [
+        "minecraft:diamond",
+        "minecraft:redstone"
+      ],
+      "style": "SWORD",
+      "zh": "红钻剑",
+      "en": "Red Diamond Sword",
+      "recipe": null
+    },
+    "ruby_greatsword": {
+      "source_class": "RubyGreatswordItem",
+      "durability": 2561,
+      "mining_speed": 6,
+      "damage": 7.5,
+      "attack_speed": -2.5,
+      "enchantability": 21,
+      "repair": [
+        "annoying_villagers_nclr:ruby"
+      ],
+      "style": "GREATSWORD",
+      "zh": "红宝石巨剑",
+      "en": "Ruby Greatsword",
+      "recipe": {
+        "type": "minecraft:crafting_shaped",
+        "pattern": [
+          " R ",
+          " R ",
+          " L "
+        ],
+        "key": {
+          "R": {
+            "item": "annoyingvillagers:ruby"
+          },
+          "L": {
+            "item": "annoyingvillagers:ruby_longsword"
+          }
+        },
+        "result": {
+          "item": "annoyingvillagers:ruby_greatsword",
+          "count": 1
+        }
+      }
+    },
+    "ruby_longsword": {
+      "source_class": "PurpleGemLongSwordItem",
+      "durability": 2561,
+      "mining_speed": 6,
+      "damage": 6,
+      "attack_speed": -2,
+      "enchantability": 21,
+      "repair": [
+        "annoying_villagers_nclr:ruby"
+      ],
+      "style": "LONGSWORD",
+      "zh": "红宝石长剑",
+      "en": "Ruby Longsword",
+      "recipe": {
+        "type": "minecraft:crafting_shaped",
+        "pattern": [
+          " R ",
+          " R ",
+          " S "
+        ],
+        "key": {
+          "R": {
+            "item": "annoyingvillagers:ruby"
+          },
+          "S": {
+            "item": "annoyingvillagers:ruby_sword"
+          }
+        },
+        "result": {
+          "item": "annoyingvillagers:ruby_longsword",
+          "count": 1
+        }
+      }
+    },
+    "twin_diamond_spear": {
+      "source_class": "TwinDiamondSpearItem",
+      "durability": 1561,
+      "mining_speed": 6,
+      "damage": 6.8,
+      "attack_speed": -2.8,
+      "enchantability": 21,
+      "repair": [
+        "minecraft:diamond"
+      ],
+      "style": "STAFF",
+      "zh": "双头钻石矛",
+      "en": "Twin Diamond Spear",
+      "recipe": {
+        "type": "minecraft:crafting_shaped",
+        "pattern": [
+          " PD",
+          " P ",
+          "P  "
+        ],
+        "key": {
+          "P": {
+            "item": "minecraft:stick"
+          },
+          "D": {
+            "item": "minecraft:diamond"
+          }
+        },
+        "result": {
+          "item": "annoyingvillagers:twin_diamond_spear",
+          "count": 1
+        }
+      }
+    },
+    "warden_axe": {
+      "source_class": "WardenAxeItem",
+      "durability": 1680,
+      "mining_speed": 6,
+      "damage": 6.4,
+      "attack_speed": -2.5,
+      "enchantability": 21,
+      "repair": [],
+      "style": "SWORD",
+      "zh": "监守者之斧",
+      "en": "Warden Axe",
+      "recipe": null
+    },
+    "elite_obsidian": {
+      "source_class": "EliteObsidianItem",
+      "max_stack": 64,
+      "rarity": "common",
+      "fire_resistant": false,
+      "zh": "精英黑曜石",
+      "en": "Elite Obsidian"
+    },
+    "elite_obsidian_big": {
+      "source_class": "EliteObsidianBigItem",
+      "max_stack": 64,
+      "rarity": "common",
+      "fire_resistant": false,
+      "zh": "大型精英黑曜石",
+      "en": "Elite Obsidian Big"
+    },
+    "elite_obsidian_body": {
+      "source_class": "EliteObsidianBodyItem",
+      "max_stack": 64,
+      "rarity": "common",
+      "fire_resistant": false,
+      "zh": "精英黑曜石躯体",
+      "en": "Elite Obsidian Body"
+    },
+    "elite_obsidian_long": {
+      "source_class": "EliteObsidianLongItem",
+      "max_stack": 64,
+      "rarity": "common",
+      "fire_resistant": false,
+      "zh": "长型精英黑曜石",
+      "en": "Elite Obsidian Long"
+    },
+    "diamond_blaster_sword_ability": {
+      "source_class": "DiamondBlasterSwordAbilityItem",
+      "max_stack": 1,
+      "rarity": "uncommon",
+      "fire_resistant": false,
+      "zh": "钻石冲击剑能力核心",
+      "en": "Diamond Blaster Sword Ability"
+    },
+    "shadow_obsidian_burst": {
+      "source_class": "ShadowObsidianBurstItem",
+      "max_stack": 1,
+      "rarity": "epic",
+      "fire_resistant": true,
+      "zh": "爆裂暗影黑曜石",
+      "en": "Shadow Obsidian Burst"
+    },
+    "shadow_obsidian_straight": {
+      "source_class": "ShadowObsidianStraightItem",
+      "max_stack": 1,
+      "rarity": "epic",
+      "fire_resistant": true,
+      "zh": "直射暗影黑曜石",
+      "en": "Shadow Obsidian Straight"
+    },
+    "jessica_the_dark_shield": {
+      "source_class": "JessicaTheDarkShieldItem",
+      "durability": 1561,
+      "shield": true,
+      "zh": "杰西卡暗盾",
+      "en": "Jessica the Dark Shield"
+    }
+  }
+}

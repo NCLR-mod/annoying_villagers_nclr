@@ -1,0 +1,17 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    "IH ",
+    " P ",
+    " P "
+  ],
+  "key": {
+    "P": "minecraft:stick",
+    "H": "minecraft:iron_hoe",
+    "I": "minecraft:iron_ingot"
+  },
+  "result": {
+    "id": "annoying_villagers_nclr:iron_sickle",
+    "count": 1
+  }
+}

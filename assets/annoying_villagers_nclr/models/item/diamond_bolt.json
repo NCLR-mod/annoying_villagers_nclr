@@ -1,0 +1,7 @@
+{
+  "parent": "annoying_villagers_nclr:custom/diamond_bolt",
+  "textures": {
+    "0": "annoying_villagers_nclr:item/diamond_bolt",
+    "particle": "annoying_villagers_nclr:item/diamond_bolt"
+  }
+}

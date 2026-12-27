@@ -1,0 +1,7 @@
+{
+  "parent": "annoying_villagers_nclr:custom/book",
+  "textures": {
+    "2": "annoying_villagers_nclr:item/book",
+    "particle": "annoying_villagers_nclr:item/book"
+  }
+}

@@ -1,0 +1,96 @@
+use mod_api::{
+    ClientHost, EntityRef, IPayloadContext, IPayloadHandler, PayloadBytes, PayloadHandleError,
+    PayloadId, Registrar, ServerHost,
+};
+use std::{
+    collections::HashMap,
+    sync::{Arc, Mutex},
+};
+const ID: &str = "annoying_villagers_nclr:combat_pose";
+pub const EAT: u8 = 3;
+pub const PARRY: u8 = 4;
+pub const PEARL: u8 = 5;
+pub const BLOCK: u8 = 1;
+pub const STRIKE: u8 = 2;
+#[derive(Default)]
+pub struct Poses(Mutex<HashMap<u32, (i64, u8)>>);
+fn decode(bytes: &[u8]) -> Option<(u32, u8)> {
+    if bytes.len() != 5 || !matches!(bytes[4], BLOCK | STRIKE | EAT | PARRY | PEARL) {
+        return None;
+    }
+    Some((u32::from_le_bytes(bytes[..4].try_into().ok()?), bytes[4]))
+}
+fn active(start: i64, now: i64, action: u8) -> Option<(u8, i32)> {
+    let elapsed = now.checked_sub(start)?;
+    (0..match action {
+        EAT => 32,
+        BLOCK | PARRY => 10,
+        _ => 7,
+    })
+        .contains(&elapsed)
+        .then_some((action, elapsed as i32))
+}
+impl IPayloadHandler for Poses {
+    fn handle(
+        &self,
+        bytes: PayloadBytes,
+        ctx: &mut dyn IPayloadContext,
+    ) -> Result<(), PayloadHandleError> {
+        let Some((id, action)) = decode(&bytes.0) else {
+            return Ok(());
+        };
+        let Ok(p) = ctx.player() else { return Ok(()) };
+        let Ok(host) = ctx.client_host() else {
+            return Ok(());
+        };
+        let Some(now) = p.level(host).and_then(|l| l.game_time(host)) else {
+            return Ok(());
+        };
+        if let Ok(mut map) = self.0.lock() {
+            map.retain(|_, (t, a)| active(*t, now, *a).is_some());
+            if map.len() < 64 || map.contains_key(&id) {
+                map.insert(id, (now, action));
+            }
+        }
+        Ok(())
+    }
+}
+impl Poses {
+    pub fn register(self: &Arc<Self>, r: &mut dyn Registrar) {
+        r.payload_handlers()
+            .registrar("1")
+            .optional()
+            .play_to_client(PayloadId(ID.into()), Some(self.clone()));
+    }
+    pub fn read(&self, host: &dyn ClientHost, e: EntityRef) -> Option<(u8, i32)> {
+        let (start, action) = *self.0.lock().ok()?.get(&e.id())?;
+        active(start, e.level(host)?.game_time(host)?, action)
+    }
+}
+pub fn send(host: &mut dyn ServerHost, e: EntityRef, action: u8) {
+    let (Some(level), Some(at)) = (e.level(host), e.position(host)) else {
+        return;
+    };
+    let mut bytes = e.id().to_le_bytes().to_vec();
+    bytes.push(action);
+    let id = PayloadId(ID.into());
+    for p in host.players().server_players().into_iter().take(32) {
+        if p.level(host) == Some(level)
+            && p.entity()
+                .position(host)
+                .is_some_and(|q| super::dist2(q, at) <= 48. * 48.)
+        {
+            let _ = p.send_payload(host, &id, PayloadBytes(bytes.clone()));
+        }
+    }
+}
+#[test]
+fn bounded_animation_messages() {
+    assert_eq!(decode(&[1, 1, 0, 0, BLOCK]), Some((257, BLOCK)));
+    assert!(decode(&[0; 4]).is_none());
+    assert!(decode(&[0; 5]).is_none());
+    assert!(active(10, 9, BLOCK).is_none());
+    assert!(active(10, 20, BLOCK).is_none());
+    assert!(active(10, 19, BLOCK).is_some());
+    assert!(active(10, 17, STRIKE).is_none());
+}

@@ -1,0 +1,714 @@
+{
+  "kick": {
+    "sounds": [
+      {
+        "name": "annoying_villagers_nclr:entity/weapon/kick",
+        "stream": false
+      }
+    ]
+  },
+  "electrify": {
+    "sounds": [
+      {
+        "name": "annoying_villagers_nclr:electrify_1",
+        "stream": false
+      },
+      {
+        "name": "annoying_villagers_nclr:electrify_2",
+        "stream": false
+      },
+      {
+        "name": "annoying_villagers_nclr:electrify_3",
+        "stream": false
+      },
+      {
+        "name": "annoying_villagers_nclr:electrify_4",
+        "stream": false
+      },
+      {
+        "name": "annoying_villagers_nclr:electrify_5",
+        "stream": false
+      }
+    ]
+  },
+  "woopie_wind": {
+    "sounds": [
+      {
+        "name": "annoying_villagers_nclr:woopie_wind",
+        "stream": false
+      }
+    ]
+  },
+  "alex_say": {
+    "sounds": [
+      {
+        "name": "annoying_villagers_nclr:entity/alex/dammit_damit",
+        "stream": false
+      },
+      {
+        "name": "annoying_villagers_nclr:entity/alex/guess_what_youre_dead",
+        "stream": false
+      },
+      {
+        "name": "annoying_villagers_nclr:entity/alex/im_perfect_picture_perfect",
+        "stream": false
+      },
+      {
+        "name": "annoying_villagers_nclr:entity/alex/laughing",
+        "stream": false
+      },
+      {
+        "name": "annoying_villagers_nclr:entity/alex/no_youre_kidding_me",
+        "stream": false
+      },
+      {
+        "name": "annoying_villagers_nclr:entity/alex/you_will_now_be_punished",
+        "stream": false
+      }
+    ]
+  },
+  "bbq_say": {
+    "sounds": [
+      {
+        "name": "annoying_villagers_nclr:entity/bbq/cococococ",
+        "stream": false
+      },
+      {
+        "name": "annoying_villagers_nclr:entity/bbq/cocococooccoc",
+        "stream": false
+      },
+      {
+        "name": "annoying_villagers_nclr:entity/bbq/cococoococococococoocococ",
+        "stream": false
+      }
+    ]
+  },
+  "blue_demon_say": {
+    "sounds": [
+      {
+        "name": "annoying_villagers_nclr:entity/blue_demon/anyone_who_dare_toy_with_the_innocent",
+        "stream": false
+      },
+      {
+        "name": "annoying_villagers_nclr:entity/blue_demon/clever_monkey_but_not_clever_enough",
+        "stream": false
+      },
+      {
+        "name": "annoying_villagers_nclr:entity/blue_demon/conserve_your_energy",
+        "stream": false
+      },
+      {
+        "name": "annoying_villagers_nclr:entity/blue_demon/do_you_know",
+        "stream": false
+      },
+      {
+        "name": "annoying_villagers_nclr:entity/blue_demon/dont_get_cocky",
+        "stream": false
+      },
+      {
+        "name": "annoying_villagers_nclr:entity/blue_demon/electrify",
+        "stream": false
+      },
+      {
+        "name": "annoying_villagers_nclr:entity/blue_demon/fight_with_me",
+        "stream": false
+      },
+      {
+        "name": "annoying_villagers_nclr:entity/blue_demon/how_amusing_show_me_what_else_you_can_do",
+        "stream": false
+      },
+      {
+        "name": "annoying_villagers_nclr:entity/blue_demon/how_we_just_safe",
+        "stream": false
+      },
+      {
+        "name": "annoying_villagers_nclr:entity/blue_demon/i_pray_you_find_light_in_your_next_life",
+        "stream": false
+      },
+      {
+        "name": "annoying_villagers_nclr:entity/blue_demon/it_is_foolish_to_think_we_are_all_the_same",
+        "stream": false
+      },
+      {
+        "name": "annoying_villagers_nclr:entity/blue_demon/time_to_respawn_player",
+        "stream": false
+      },
+      {
+        "name": "annoying_villagers_nclr:entity/blue_demon/try_to_stop_me",
+        "stream": false
+      },
+      {
+        "name": "annoying_villagers_nclr:entity/blue_demon/you_are_indeed_prey_worthy_of_me",
+        "stream": false
+      },
+      {
+        "name": "annoying_villagers_nclr:entity/blue_demon/you_leave_your_back_side_defenseless_you_desire_to_fail",
+        "stream": false
+      },
+      {
+        "name": "annoying_villagers_nclr:entity/blue_demon/you_shall_protect_your_home",
+        "stream": false
+      },
+      {
+        "name": "annoying_villagers_nclr:entity/blue_demon/you_will_learn_first_hand_why_they_fear_me",
+        "stream": false
+      },
+      {
+        "name": "annoying_villagers_nclr:entity/blue_demon/your_strategy_is_impressive",
+        "stream": false
+      }
+    ]
+  },
+  "blue_demon_say_trident_festival": {
+    "sounds": [
+      {
+        "name": "annoying_villagers_nclr:entity/blue_demon/trident_festival",
+        "stream": false
+      }
+    ]
+  },
+  "blue_demon_say_phase_2_release": {
+    "sounds": [
+      {
+        "name": "annoying_villagers_nclr:entity/blue_demon/phase_2_release",
+        "stream": false
+      }
+    ]
+  },
+  "blue_demon_say_retreat": {
+    "sounds": [
+      {
+        "name": "annoying_villagers_nclr:entity/blue_demon/the_world_will_be_able_to_recover_once_i_am_finished",
+        "stream": false
+      }
+    ]
+  },
+  "chris_say_on_spawn": {
+    "sounds": [
+      {
+        "name": "annoying_villagers_nclr:entity/chris/chris_spawn",
+        "stream": false
+      }
+    ]
+  },
+  "jev_say_on_spawn": {
+    "sounds": [
+      {
+        "name": "annoying_villagers_nclr:entity/jev/her_name_is_alex_and_she_is_my_master",
+        "stream": false
+      }
+    ]
+  },
+  "jev_say_when_support_alex": {
+    "sounds": [
+      {
+        "name": "annoying_villagers_nclr:entity/jev/absolutely_whatever_you_say_master",
+        "stream": false
+      }
+    ]
+  },
+  "jev_say_when_alex_second_phase": {
+    "sounds": [
+      {
+        "name": "annoying_villagers_nclr:entity/jev/master_what_should_we_do",
+        "stream": false
+      }
+    ]
+  },
+  "steve_say_on_spawn": {
+    "sounds": [
+      {
+        "name": "annoying_villagers_nclr:entity/steve/steve_on_spawn",
+        "stream": false
+      }
+    ]
+  },
+  "angry_steve_say_on_spawn": {
+    "sounds": [
+      {
+        "name": "annoying_villagers_nclr:entity/steve/angry_steve_on_spawn",
+        "stream": false
+      }
+    ]
+  },
+  "steve_say_on_death": {
+    "sounds": [
+      {
+        "name": "annoying_villagers_nclr:entity/steve/steve_on_death",
+        "stream": false
+      }
+    ]
+  },
+  "steve_say_what": {
+    "sounds": [
+      {
+        "name": "annoying_villagers_nclr:entity/steve/what",
+        "stream": false
+      }
+    ]
+  },
+  "steve_say_i_not_believe": {
+    "sounds": [
+      {
+        "name": "annoying_villagers_nclr:entity/steve/i_can_not_believe",
+        "stream": false
+      }
+    ]
+  },
+  "steve_say_on_attack": {
+    "sounds": [
+      {
+        "name": "annoying_villagers_nclr:entity/steve/steve_attack",
+        "stream": false
+      }
+    ]
+  },
+  "steve_say": {
+    "sounds": [
+      {
+        "name": "annoying_villagers_nclr:entity/steve/i_am_not_your_enemy",
+        "stream": false
+      },
+      {
+        "name": "annoying_villagers_nclr:entity/steve/leave_now",
+        "stream": false
+      },
+      {
+        "name": "annoying_villagers_nclr:entity/steve/please_i_will_again",
+        "stream": false
+      },
+      {
+        "name": "annoying_villagers_nclr:entity/steve/screaming",
+        "stream": false
+      },
+      {
+        "name": "annoying_villagers_nclr:entity/steve/steve_breath",
+        "stream": false
+      },
+      {
+        "name": "annoying_villagers_nclr:entity/steve/this_end_now",
+        "stream": false
+      },
+      {
+        "name": "annoying_villagers_nclr:entity/steve/we_can_reason",
+        "stream": false
+      },
+      {
+        "name": "annoying_villagers_nclr:entity/steve/why_are_the_players_fighting",
+        "stream": false
+      },
+      {
+        "name": "annoying_villagers_nclr:entity/steve/why_why_do_we_have_to_keep",
+        "stream": false
+      },
+      {
+        "name": "annoying_villagers_nclr:entity/steve/you_can_settle_this",
+        "stream": false
+      },
+      {
+        "name": "annoying_villagers_nclr:entity/steve/you_re_right_there",
+        "stream": false
+      }
+    ]
+  },
+  "angry_steve_say": {
+    "sounds": [
+      {
+        "name": "annoying_villagers_nclr:entity/steve/angry_screaming",
+        "stream": false
+      },
+      {
+        "name": "annoying_villagers_nclr:entity/steve/crazy_laughter",
+        "stream": false
+      },
+      {
+        "name": "annoying_villagers_nclr:entity/steve/angry_steve_say_kill_you",
+        "stream": false
+      },
+      {
+        "name": "annoying_villagers_nclr:entity/steve/angry_steve_say_what_your_learn",
+        "stream": false
+      }
+    ]
+  },
+  "villager_knights_say_on_fire": {
+    "sounds": [
+      {
+        "name": "annoying_villagers_nclr:entity/villager_knights/fire",
+        "stream": false
+      },
+      {
+        "name": "annoying_villagers_nclr:entity/villager_knights/destroy_them_fire",
+        "stream": false
+      }
+    ]
+  },
+  "villager_knights_say": {
+    "sounds": [
+      {
+        "name": "annoying_villagers_nclr:entity/villager_knights/breath_and_say_long",
+        "stream": false
+      },
+      {
+        "name": "annoying_villagers_nclr:entity/villager_knights/breath_it_player",
+        "stream": false
+      },
+      {
+        "name": "annoying_villagers_nclr:entity/villager_knights/breath_and_say_long",
+        "stream": false
+      },
+      {
+        "name": "annoying_villagers_nclr:entity/villager_knights/destroy_that_player_make_him_suffer",
+        "stream": false
+      },
+      {
+        "name": "annoying_villagers_nclr:entity/villager_knights/i_i_want_to_know",
+        "stream": false
+      },
+      {
+        "name": "annoying_villagers_nclr:entity/villager_knights/i_want_to_fight_you",
+        "stream": false
+      },
+      {
+        "name": "annoying_villagers_nclr:entity/villager_knights/i_want_to_know_how_strong_a_player",
+        "stream": false
+      },
+      {
+        "name": "annoying_villagers_nclr:entity/villager_knights/it_simple_if_youre_player",
+        "stream": false
+      },
+      {
+        "name": "annoying_villagers_nclr:entity/villager_knights/you_you_player",
+        "stream": false
+      }
+    ]
+  },
+  "villager_scouts_say_on_fire": {
+    "sounds": [
+      {
+        "name": "annoying_villagers_nclr:entity/villager_scouts/fire",
+        "stream": false
+      },
+      {
+        "name": "annoying_villagers_nclr:entity/villager_scouts/fire_2",
+        "stream": false
+      },
+      {
+        "name": "annoying_villagers_nclr:entity/villager_scouts/open_fire",
+        "stream": false
+      }
+    ]
+  },
+  "villager_scouts_say": {
+    "sounds": [
+      {
+        "name": "annoying_villagers_nclr:entity/villager_scouts/finish_him_quickly",
+        "stream": false
+      },
+      {
+        "name": "annoying_villagers_nclr:entity/villager_scouts/take_him_down",
+        "stream": false
+      },
+      {
+        "name": "annoying_villagers_nclr:entity/villager_scouts/scout_say_and_hurt",
+        "stream": false
+      },
+      {
+        "name": "annoying_villagers_nclr:entity/villager_scouts/scout_say_long",
+        "stream": false
+      },
+      {
+        "name": "annoying_villagers_nclr:entity/villager_scouts/scout_say_stop_it",
+        "stream": false
+      }
+    ]
+  },
+  "black_fire": {
+    "sounds": [
+      {
+        "name": "annoying_villagers_nclr:black_fire",
+        "stream": false
+      }
+    ]
+  },
+  "obsidian_place": {
+    "sounds": [
+      {
+        "name": "annoying_villagers_nclr:obsidian_place",
+        "stream": false
+      }
+    ]
+  },
+  "obsidian_hit": {
+    "sounds": [
+      {
+        "name": "annoying_villagers_nclr:obsidian_hit",
+        "stream": false
+      }
+    ]
+  },
+  "herobrine_understood": {
+    "sounds": [
+      {
+        "name": "annoying_villagers_nclr:understood",
+        "stream": false
+      }
+    ]
+  },
+  "armored_herobrine_say_on_death": {
+    "sounds": [
+      {
+        "name": "annoying_villagers_nclr:entity/armored_herobrine/armored_herobrine_defeated",
+        "stream": false
+      },
+      {
+        "name": "annoying_villagers_nclr:entity/armored_herobrine/this_vessel_this_vessel_is_too_weak",
+        "stream": false
+      }
+    ]
+  },
+  "armored_herobrine_say": {
+    "sounds": [
+      {
+        "name": "annoying_villagers_nclr:entity/armored_herobrine/armored_herobrine_when_fighting",
+        "stream": false
+      },
+      {
+        "name": "annoying_villagers_nclr:entity/armored_herobrine/armor_herobrine_say_lets_serve",
+        "stream": false
+      }
+    ]
+  },
+  "elite_herobrine_say": {
+    "sounds": [
+      {
+        "name": "annoying_villagers_nclr:entity/elite_herobrine/many_worthy_vessels",
+        "stream": false
+      },
+      {
+        "name": "annoying_villagers_nclr:entity/elite_herobrine/you_can_not_stop_me",
+        "stream": false
+      },
+      {
+        "name": "annoying_villagers_nclr:entity/elite_herobrine/you_know_i_am_a_creator",
+        "stream": false
+      },
+      {
+        "name": "annoying_villagers_nclr:entity/elite_herobrine/for_how_can",
+        "stream": false
+      },
+      {
+        "name": "annoying_villagers_nclr:entity/elite_herobrine/so_you_know_i_can_nt_be_destroy",
+        "stream": false
+      }
+    ]
+  },
+  "elite_herobrine_weapon_screaming": {
+    "sounds": [
+      {
+        "name": "annoying_villagers_nclr:entity/elite_herobrine/weapon_screaming",
+        "stream": false
+      }
+    ]
+  },
+  "elite_herobrine_say_second_form_release": {
+    "sounds": [
+      {
+        "name": "annoying_villagers_nclr:entity/elite_herobrine/second_form_release",
+        "stream": false
+      }
+    ]
+  },
+  "knocked_elite_herobrine_say_on_spawn": {
+    "sounds": [
+      {
+        "name": "annoying_villagers_nclr:entity/knocked_elite_herobrine/requesting_immediate_assistance",
+        "stream": false
+      }
+    ]
+  },
+  "knocked_elite_herobrine_say_on_being_eaten": {
+    "sounds": [
+      {
+        "name": "annoying_villagers_nclr:entity/knocked_elite_herobrine/warden_eating",
+        "stream": false
+      }
+    ]
+  },
+  "herobrine_clone_say_on_spawn": {
+    "sounds": [
+      {
+        "name": "annoying_villagers_nclr:entity/herobrine_clone/are_you_talking_about_me",
+        "stream": false
+      },
+      {
+        "name": "annoying_villagers_nclr:entity/herobrine_clone/whoever_gets_in_my_way_shall_be_eliminated",
+        "stream": false
+      },
+      {
+        "name": "annoying_villagers_nclr:entity/herobrine_clone/resistance_is_futile",
+        "stream": false
+      }
+    ]
+  },
+  "herobrine_clone_say_on_hurt": {
+    "sounds": [
+      {
+        "name": "annoying_villagers_nclr:entity/herobrine_clone/herobrine_hurt_1",
+        "stream": false
+      },
+      {
+        "name": "annoying_villagers_nclr:entity/herobrine_clone/herobrine_hurt_2",
+        "stream": false
+      }
+    ]
+  },
+  "herobrine_clone_say_on_death": {
+    "sounds": [
+      {
+        "name": "annoying_villagers_nclr:entity/herobrine_clone/herobrine_death_1",
+        "stream": false
+      },
+      {
+        "name": "annoying_villagers_nclr:entity/herobrine_clone/herobrine_death_2",
+        "stream": false
+      }
+    ]
+  },
+  "herobrine_clone_say": {
+    "sounds": [
+      {
+        "name": "annoying_villagers_nclr:entity/herobrine_clone/enough",
+        "stream": false
+      },
+      {
+        "name": "annoying_villagers_nclr:entity/herobrine_clone/herobrine_attack_1",
+        "stream": false
+      },
+      {
+        "name": "annoying_villagers_nclr:entity/herobrine_clone/herobrine_attack_2",
+        "stream": false
+      },
+      {
+        "name": "annoying_villagers_nclr:entity/herobrine_clone/herobrine_attack_3",
+        "stream": false
+      },
+      {
+        "name": "annoying_villagers_nclr:entity/herobrine_clone/herobrine_breath",
+        "stream": false
+      },
+      {
+        "name": "annoying_villagers_nclr:entity/herobrine_clone/how_foolish",
+        "stream": false
+      },
+      {
+        "name": "annoying_villagers_nclr:entity/herobrine_clone/im_a_god",
+        "stream": false
+      },
+      {
+        "name": "annoying_villagers_nclr:entity/herobrine_clone/herobrine_lets_begin",
+        "stream": false
+      }
+    ]
+  },
+  "null_say": {
+    "sounds": [
+      {
+        "name": "annoying_villagers_nclr:entity/null/to_think_he_will_go_this_far_why",
+        "stream": false
+      },
+      {
+        "name": "annoying_villagers_nclr:entity/null/we_player_we_declare_war",
+        "stream": false
+      },
+      {
+        "name": "annoying_villagers_nclr:entity/null/we_players_we_seek_your_complete_annhilation",
+        "stream": false
+      },
+      {
+        "name": "annoying_villagers_nclr:entity/null/where_are_you_running_off_to",
+        "stream": false
+      }
+    ]
+  },
+  "shadow_herobrine_say_obsidian_machine_gun": {
+    "sounds": [
+      {
+        "name": "annoying_villagers_nclr:entity/shadow_herobrine/obsidian_machine_gun",
+        "stream": false
+      }
+    ]
+  },
+  "shadow_herobrine_say_on_phase_2": {
+    "sounds": [
+      {
+        "name": "annoying_villagers_nclr:entity/shadow_herobrine/requesting_assistance",
+        "stream": false
+      }
+    ]
+  },
+  "shadow_herobrine_say_on_spawn": {
+    "sounds": [
+      {
+        "name": "annoying_villagers_nclr:entity/shadow_herobrine/silence_i_shall_not_waste_my_breath_in_scam_like_you",
+        "stream": false
+      }
+    ]
+  },
+  "blade_hit": {
+    "sounds": [
+      {
+        "name": "annoying_villagers_nclr:entity/hit/blade_hit5",
+        "stream": false
+      },
+      {
+        "name": "annoying_villagers_nclr:entity/hit/blade_hit6",
+        "stream": false
+      },
+      {
+        "name": "annoying_villagers_nclr:entity/hit/blade_hit7",
+        "stream": false
+      },
+      {
+        "name": "annoying_villagers_nclr:entity/hit/blade_hit8",
+        "stream": false
+      },
+      {
+        "name": "annoying_villagers_nclr:entity/hit/blade_hit9",
+        "stream": false
+      },
+      {
+        "name": "annoying_villagers_nclr:entity/hit/blade_hit10",
+        "stream": false
+      },
+      {
+        "name": "annoying_villagers_nclr:entity/hit/blade_hit11",
+        "stream": false
+      },
+      {
+        "name": "annoying_villagers_nclr:entity/hit/blade_hit12",
+        "stream": false
+      }
+    ]
+  },
+  "blade_clash": {
+    "sounds": [
+      {
+        "name": "annoying_villagers_nclr:entity/hit/clash",
+        "stream": false
+      }
+    ]
+  },
+  "heavy_attack_legendary_sword": {
+    "sounds": [
+      {
+        "name": "annoying_villagers_nclr:heavy_attack_legendary_sword",
+        "stream": false
+      },
+      {
+        "name": "annoying_villagers_nclr:heavy_attack_legendary_sword_2",
+        "stream": false
+      }
+    ]
+  }
+}

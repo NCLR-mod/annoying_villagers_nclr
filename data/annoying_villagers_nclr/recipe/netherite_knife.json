@@ -1,0 +1,16 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    "   ",
+    " N ",
+    " S "
+  ],
+  "key": {
+    "S": "annoying_villagers_nclr:paladin_sword",
+    "N": "annoying_villagers_nclr:dark_netherite"
+  },
+  "result": {
+    "count": 1,
+    "id": "annoying_villagers_nclr:netherite_knife"
+  }
+}

@@ -1,0 +1,7 @@
+{
+  "parent": "annoying_villagers_nclr:custom/null_pickaxe",
+  "textures": {
+    "0": "annoying_villagers_nclr:item/null_pickaxe",
+    "particle": "annoying_villagers_nclr:item/null_pickaxe"
+  }
+}

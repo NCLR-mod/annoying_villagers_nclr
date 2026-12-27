@@ -1,0 +1,7 @@
+{
+  "parent": "annoying_villagers_nclr:custom/villager_knight_helmet_fix",
+  "textures": {
+    "0": "annoying_villagers_nclr:item/green_villager_knight_helmet_fix",
+    "particle": "annoying_villagers_nclr:item/green_villager_knight_helmet_fix"
+  }
+}

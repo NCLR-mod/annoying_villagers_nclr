@@ -1,0 +1,9 @@
+{
+  "template": "minecraft:diamond_boots",
+  "components": {
+    "minecraft:equippable": {
+      "slot": "feet",
+      "asset_id": "annoying_villagers_nclr:broken_diamond_armor"
+    }
+  }
+}

@@ -1,0 +1,6 @@
+{
+  "parent": "minecraft:item/handheld",
+  "textures": {
+    "layer0": "annoying_villagers_nclr:item/dnax_hooked_sword_ability"
+  }
+}

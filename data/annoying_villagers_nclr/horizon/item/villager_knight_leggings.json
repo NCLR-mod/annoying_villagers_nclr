@@ -1,0 +1,9 @@
+{
+  "template": "minecraft:iron_leggings",
+  "components": {
+    "minecraft:equippable": {
+      "slot": "legs",
+      "asset_id": "annoying_villagers_nclr:red_villager_knight"
+    }
+  }
+}

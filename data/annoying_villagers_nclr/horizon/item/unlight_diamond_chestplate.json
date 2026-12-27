@@ -1,0 +1,9 @@
+{
+  "template": "minecraft:diamond_chestplate",
+  "components": {
+    "minecraft:equippable": {
+      "slot": "chest",
+      "asset_id": "annoying_villagers_nclr:unlight_diamond"
+    }
+  }
+}

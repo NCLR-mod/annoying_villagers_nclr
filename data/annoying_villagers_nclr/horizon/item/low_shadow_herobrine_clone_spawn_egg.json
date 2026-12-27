@@ -1,0 +1,8 @@
+{
+  "template": "minecraft:zombie_spawn_egg",
+  "components": {
+    "minecraft:entity_data": {
+      "id": "annoying_villagers_nclr:low_shadow_herobrine_clone"
+    }
+  }
+}

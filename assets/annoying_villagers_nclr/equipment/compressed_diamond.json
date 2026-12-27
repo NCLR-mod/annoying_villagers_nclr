@@ -1,0 +1,14 @@
+{
+  "layers": {
+    "humanoid": [
+      {
+        "texture": "annoying_villagers_nclr:compressed_diamond"
+      }
+    ],
+    "humanoid_leggings": [
+      {
+        "texture": "annoying_villagers_nclr:compressed_diamond"
+      }
+    ]
+  }
+}

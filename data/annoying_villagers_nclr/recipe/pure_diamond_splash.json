@@ -1,0 +1,12 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "ingredients": [
+    "minecraft:diamond",
+    "minecraft:gunpowder",
+    "minecraft:glass_bottle"
+  ],
+  "result": {
+    "id": "annoying_villagers_nclr:pure_diamond_splash",
+    "count": 1
+  }
+}

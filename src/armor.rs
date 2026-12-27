@@ -1,0 +1,82 @@
+pub(crate) fn armor_asset(id:&str,slot:usize)->Option<(&'static str,u8)> {
+    match (id,slot) {
+        ("annoying_villagers_nclr:blue_demon_chestplate",1)=>Some(("annoying_villagers_nclr:entity/equipment/humanoid/blue_demon",32)),
+        ("annoying_villagers_nclr:blue_villager_knight_chestplate",1)=>Some(("annoying_villagers_nclr:entity/equipment/humanoid/blue_villager_knight",32)),
+        ("annoying_villagers_nclr:blue_villager_knight_helmet",0)=>Some(("annoying_villagers_nclr:entity/equipment/humanoid/blue_villager_knight",32)),
+        ("annoying_villagers_nclr:blue_villager_knight_helmet_fix",0)=>Some(("annoying_villagers_nclr:entity/equipment/humanoid/blue_villager_knight",32)),
+        ("annoying_villagers_nclr:broken_diamond_boots",3)=>Some(("annoying_villagers_nclr:entity/equipment/humanoid/broken_diamond_armor",32)),
+        ("annoying_villagers_nclr:broken_diamond_chestplate",1)=>Some(("annoying_villagers_nclr:entity/equipment/humanoid/broken_diamond_armor",32)),
+        ("annoying_villagers_nclr:broken_diamond_helmet",0)=>Some(("annoying_villagers_nclr:entity/equipment/humanoid/broken_diamond_armor",32)),
+        ("annoying_villagers_nclr:broken_diamond_leggings",2)=>Some(("annoying_villagers_nclr:entity/equipment/humanoid_leggings/broken_diamond_armor",32)),
+        ("annoying_villagers_nclr:classic_golden_boots",3)=>Some(("annoying_villagers_nclr:entity/equipment/humanoid/classic_golden",32)),
+        ("annoying_villagers_nclr:classic_golden_chestplate",1)=>Some(("annoying_villagers_nclr:entity/equipment/humanoid/classic_golden",32)),
+        ("annoying_villagers_nclr:classic_golden_helmet",0)=>Some(("annoying_villagers_nclr:entity/equipment/humanoid/classic_golden",32)),
+        ("annoying_villagers_nclr:classic_golden_leggings",2)=>Some(("annoying_villagers_nclr:entity/equipment/humanoid_leggings/classic_golden",32)),
+        ("annoying_villagers_nclr:compressed_diamond_boots",3)=>Some(("annoying_villagers_nclr:entity/equipment/humanoid/compressed_diamond",32)),
+        ("annoying_villagers_nclr:compressed_diamond_chestplate",1)=>Some(("annoying_villagers_nclr:entity/equipment/humanoid/compressed_diamond",32)),
+        ("annoying_villagers_nclr:compressed_diamond_helmet",0)=>Some(("annoying_villagers_nclr:entity/equipment/humanoid/compressed_diamond",32)),
+        ("annoying_villagers_nclr:compressed_diamond_leggings",2)=>Some(("annoying_villagers_nclr:entity/equipment/humanoid_leggings/compressed_diamond",32)),
+        ("annoying_villagers_nclr:emerald_boots",3)=>Some(("annoying_villagers_nclr:entity/equipment/humanoid/emerald",32)),
+        ("annoying_villagers_nclr:emerald_chestplate",1)=>Some(("annoying_villagers_nclr:entity/equipment/humanoid/emerald",32)),
+        ("annoying_villagers_nclr:emerald_helmet",0)=>Some(("annoying_villagers_nclr:entity/equipment/humanoid/emerald",32)),
+        ("annoying_villagers_nclr:emerald_leggings",2)=>Some(("annoying_villagers_nclr:entity/equipment/humanoid_leggings/emerald",32)),
+        ("annoying_villagers_nclr:green_villager_knight_chestplate",1)=>Some(("annoying_villagers_nclr:entity/equipment/humanoid/green_villager_knight",64)),
+        ("annoying_villagers_nclr:green_villager_knight_helmet",0)=>Some(("annoying_villagers_nclr:entity/equipment/humanoid/green_villager_knight",64)),
+        ("annoying_villagers_nclr:green_villager_knight_helmet_fix",0)=>Some(("annoying_villagers_nclr:entity/equipment/humanoid/green_villager_knight",64)),
+        ("annoying_villagers_nclr:herobrine_obsidian_diamond_chestplate",1)=>Some(("annoying_villagers_nclr:entity/equipment/humanoid/herobrine_obsidian",32)),
+        ("annoying_villagers_nclr:herobrine_obsidian_diamond_helmet",0)=>Some(("annoying_villagers_nclr:entity/equipment/humanoid/herobrine_obsidian",32)),
+        ("annoying_villagers_nclr:purple_villager_knight_chestplate",1)=>Some(("annoying_villagers_nclr:entity/equipment/humanoid/purple_villager_knight",32)),
+        ("annoying_villagers_nclr:purple_villager_knight_helmet",0)=>Some(("annoying_villagers_nclr:entity/equipment/humanoid/purple_villager_knight",32)),
+        ("annoying_villagers_nclr:purple_villager_knight_helmet_fix",0)=>Some(("annoying_villagers_nclr:entity/equipment/humanoid/purple_villager_knight",32)),
+        ("annoying_villagers_nclr:red_villager_knight_chestplate",1)=>Some(("annoying_villagers_nclr:entity/equipment/humanoid/red_villager_knight",32)),
+        ("annoying_villagers_nclr:red_villager_knight_helmet",0)=>Some(("annoying_villagers_nclr:entity/equipment/humanoid/red_villager_knight",32)),
+        ("annoying_villagers_nclr:red_villager_knight_helmet_fix",0)=>Some(("annoying_villagers_nclr:entity/equipment/humanoid/red_villager_knight",32)),
+        ("annoying_villagers_nclr:ruby_boots",3)=>Some(("annoying_villagers_nclr:entity/equipment/humanoid/ruby",32)),
+        ("annoying_villagers_nclr:ruby_chestplate",1)=>Some(("annoying_villagers_nclr:entity/equipment/humanoid/ruby",32)),
+        ("annoying_villagers_nclr:ruby_helmet",0)=>Some(("annoying_villagers_nclr:entity/equipment/humanoid/ruby",32)),
+        ("annoying_villagers_nclr:ruby_leggings",2)=>Some(("annoying_villagers_nclr:entity/equipment/humanoid_leggings/ruby",32)),
+        ("annoying_villagers_nclr:unlight_diamond_boots",3)=>Some(("annoying_villagers_nclr:entity/equipment/humanoid/unlight_diamond",32)),
+        ("annoying_villagers_nclr:unlight_diamond_chestplate",1)=>Some(("annoying_villagers_nclr:entity/equipment/humanoid/unlight_diamond",32)),
+        ("annoying_villagers_nclr:unlight_diamond_helmet",0)=>Some(("annoying_villagers_nclr:entity/equipment/humanoid/unlight_diamond",32)),
+        ("annoying_villagers_nclr:unlight_diamond_leggings",2)=>Some(("annoying_villagers_nclr:entity/equipment/humanoid_leggings/unlight_diamond",32)),
+        ("annoying_villagers_nclr:villager_knight_boots",3)=>Some(("annoying_villagers_nclr:entity/equipment/humanoid/red_villager_knight",32)),
+        ("annoying_villagers_nclr:villager_knight_leggings",2)=>Some(("annoying_villagers_nclr:entity/equipment/humanoid_leggings/red_villager_knight",32)),
+        ("annoying_villagers_nclr:villager_scout_helmet",0)=>Some(("annoying_villagers_nclr:entity/equipment/humanoid/villager_scout",64)),
+        ("annoying_villagers_nclr:villager_scout_helmet_fix",0)=>Some(("annoying_villagers_nclr:entity/equipment/humanoid/villager_scout",64)),
+        ("minecraft:diamond_helmet",0)=>Some(("entity/equipment/humanoid/diamond",32)),
+        ("minecraft:diamond_chestplate",1)=>Some(("entity/equipment/humanoid/diamond",32)),
+        ("minecraft:diamond_leggings",2)=>Some(("entity/equipment/humanoid_leggings/diamond",32)),
+        ("minecraft:diamond_boots",3)=>Some(("entity/equipment/humanoid/diamond",32)),
+        ("minecraft:iron_helmet",0)=>Some(("entity/equipment/humanoid/iron",32)),
+        ("minecraft:iron_chestplate",1)=>Some(("entity/equipment/humanoid/iron",32)),
+        ("minecraft:iron_leggings",2)=>Some(("entity/equipment/humanoid_leggings/iron",32)),
+        ("minecraft:iron_boots",3)=>Some(("entity/equipment/humanoid/iron",32)),
+        ("minecraft:golden_helmet",0)=>Some(("entity/equipment/humanoid/gold",32)),
+        ("minecraft:golden_chestplate",1)=>Some(("entity/equipment/humanoid/gold",32)),
+        ("minecraft:golden_leggings",2)=>Some(("entity/equipment/humanoid_leggings/gold",32)),
+        ("minecraft:golden_boots",3)=>Some(("entity/equipment/humanoid/gold",32)),
+        ("minecraft:netherite_helmet",0)=>Some(("entity/equipment/humanoid/netherite",32)),
+        ("minecraft:netherite_chestplate",1)=>Some(("entity/equipment/humanoid/netherite",32)),
+        ("minecraft:netherite_leggings",2)=>Some(("entity/equipment/humanoid_leggings/netherite",32)),
+        ("minecraft:netherite_boots",3)=>Some(("entity/equipment/humanoid/netherite",32)),
+        ("minecraft:chainmail_helmet",0)=>Some(("entity/equipment/humanoid/chainmail",32)),
+        ("minecraft:chainmail_chestplate",1)=>Some(("entity/equipment/humanoid/chainmail",32)),
+        ("minecraft:chainmail_leggings",2)=>Some(("entity/equipment/humanoid_leggings/chainmail",32)),
+        ("minecraft:chainmail_boots",3)=>Some(("entity/equipment/humanoid/chainmail",32)),
+        _=>None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::armor_asset;
+    #[test]
+    fn armor_lookup_requires_correct_slot(){
+        assert!(armor_asset("annoying_villagers_nclr:blue_demon_chestplate",1).is_some());
+        assert!(armor_asset("annoying_villagers_nclr:blue_demon_chestplate",0).is_none());
+        assert!(armor_asset("annoying_villagers_nclr:ruby_leggings",2).is_some());
+        assert_eq!(armor_asset("minecraft:diamond_chestplate",1),Some(("entity/equipment/humanoid/diamond",32)));
+        assert!(armor_asset("minecraft:diamond_chestplate",0).is_none());
+        assert!(armor_asset("annoying_villagers_nclr:legendary_sword",1).is_none());
+    }
+}

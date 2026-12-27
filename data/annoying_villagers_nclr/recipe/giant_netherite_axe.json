@@ -1,0 +1,17 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    "NN ",
+    "NHI",
+    " I "
+  ],
+  "key": {
+    "N": "annoying_villagers_nclr:dark_netherite",
+    "H": "annoyinglib:diamond_halberd",
+    "I": "minecraft:netherite_ingot"
+  },
+  "result": {
+    "count": 1,
+    "id": "annoying_villagers_nclr:giant_netherite_axe"
+  }
+}

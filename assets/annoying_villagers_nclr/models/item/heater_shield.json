@@ -1,0 +1,7 @@
+{
+  "parent": "annoyinglib:custom/jessica_the_dark_shield",
+  "textures": {
+    "0": "annoying_villagers_nclr:item/heater_shield",
+    "particle": "annoying_villagers_nclr:item/heater_shield"
+  }
+}

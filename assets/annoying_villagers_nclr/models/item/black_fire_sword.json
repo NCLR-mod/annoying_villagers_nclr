@@ -1,0 +1,7 @@
+{
+  "parent": "annoying_villagers_nclr:custom/jade_sword",
+  "textures": {
+    "0": "annoying_villagers_nclr:item/black_fire_sword",
+    "particle": "annoying_villagers_nclr:item/black_fire_sword"
+  }
+}

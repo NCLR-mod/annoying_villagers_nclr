@@ -1,0 +1,7 @@
+{
+  "parent": "annoying_villagers_nclr:custom/exterminator_battleaxe",
+  "textures": {
+    "layer0": "annoying_villagers_nclr:item/exterminator_battleaxe_green",
+    "particle": "annoying_villagers_nclr:item/exterminator_battleaxe_green"
+  }
+}

@@ -1,0 +1,7 @@
+{
+  "parent": "annoying_villagers_nclr:custom/gem_shield",
+  "textures": {
+    "0": "annoying_villagers_nclr:item/gem_shield",
+    "particle": "annoying_villagers_nclr:item/gem_shield"
+  }
+}

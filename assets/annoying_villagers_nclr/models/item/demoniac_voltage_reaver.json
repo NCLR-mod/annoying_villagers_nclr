@@ -1,0 +1,7 @@
+{
+  "parent": "annoying_villagers_nclr:custom/demoniac_voltage_reaver",
+  "textures": {
+    "0": "annoying_villagers_nclr:item/demoniac_voltage_reaver",
+    "particle": "annoying_villagers_nclr:item/demoniac_voltage_reaver"
+  }
+}

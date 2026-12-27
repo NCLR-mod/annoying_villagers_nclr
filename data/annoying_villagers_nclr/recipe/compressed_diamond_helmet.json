@@ -1,0 +1,18 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    "012",
+    "3 5"
+  ],
+  "key": {
+    "0": "annoying_villagers_nclr:compressed_diamond",
+    "1": "annoying_villagers_nclr:compressed_diamond",
+    "2": "annoying_villagers_nclr:compressed_diamond",
+    "3": "annoying_villagers_nclr:compressed_diamond",
+    "5": "annoying_villagers_nclr:compressed_diamond"
+  },
+  "result": {
+    "count": 1,
+    "id": "annoying_villagers_nclr:compressed_diamond_helmet"
+  }
+}

@@ -1,0 +1,7 @@
+{
+  "template": "minecraft:chicken",
+  "attributes": {
+    "minecraft:max_health": 26,
+    "minecraft:movement_speed": 0.34
+  }
+}

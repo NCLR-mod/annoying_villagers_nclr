@@ -1,0 +1,288 @@
+mod diamond_rules;
+mod diamond;
+mod additions;use additions::IRON;
+mod choreo;
+mod fx;
+mod bars;
+mod poison;
+mod combat_rules;
+mod elite;
+mod commanded;
+mod blades;
+mod poses;
+mod tactics;
+mod render;
+mod armor;
+mod skills;
+mod story;
+mod tiers;
+mod equipment;
+// First compatible gameplay slice. Bounded server-only combat; no Java classes or mixins.
+use std::collections::{HashSet, VecDeque};
+use std::sync::Mutex;
+use mod_api::{ClipBlock, ClipFluid, EntityJoinLevelEvent, EntityRef, EquipmentSlot, Flow, GameMode, Hand, Hooks,
+    Identifier, ItemStack, ServerHost, ServerTickEvent, ServerTickPhase};
+
+const SCOUT: &str = "annoying_villagers_nclr:villager_scout";
+const CAPTAIN: &str = "annoying_villagers_nclr:villager_scout_captain";
+const KNIGHT: &str = "annoying_villagers_nclr:villager_knight";
+const RAIDER: &str = "annoying_villagers_nclr:shadow_raider";
+const ELITE: &str = "annoying_villagers_nclr:elite_raider";
+const MAX_PENDING: usize = 128;
+const MAX_PLAYERS: usize = 8;
+const MAX_SCAN: usize = 96;
+const MAX_FIGHTERS: usize = 16;
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Team { Guard, Players, Raider, Herobrine, Special }
+const BBQ:&str="annoying_villagers_nclr:bbq";
+fn hostile(a:Team,b:Team)->bool{a!=b}
+const HUMAN:&str="minecraft:player";
+fn npc(k:&str)->bool{k!=HUMAN && k!=BBQ && team(k).is_some()}
+fn team(kind: &str) -> Option<Team> {
+    if skills::is_boss(kind){return Some(Team::Herobrine);}
+    match kind { IRON | SCOUT | CAPTAIN | KNIGHT |
+        "annoying_villagers_nclr:red_villager_knight" |
+        "annoying_villagers_nclr:blue_villager_knight" |
+        "annoying_villagers_nclr:green_villager_knight" |
+        "annoying_villagers_nclr:purple_villager_knight" => Some(Team::Guard),
+        "annoying_villagers_nclr:player_low" | "annoying_villagers_nclr:player_mid" |
+        "annoying_villagers_nclr:player_high" => Some(Team::Players),
+        RAIDER | ELITE => Some(Team::Raider),
+        BBQ | "annoying_villagers_nclr:blue_demon" | "annoying_villagers_nclr:angry_steve" => Some(Team::Special),
+        HUMAN | "annoying_villagers_nclr:steve" | "annoying_villagers_nclr:alex" | "annoying_villagers_nclr:chris" | "annoying_villagers_nclr:jev" => Some(Team::Players), _=>None }
+}
+fn friends(h:&dyn ServerHost,a:EntityRef,b:EntityRef)->bool{tactics::allied(kind_of(h,a),kind_of(h,b))}
+fn loadout(kind:&str)->(&'static str,Option<&'static str>){
+    if skills::is_boss(kind){
+        return match kind{
+            "annoying_villagers_nclr:null"=>("annoying_villagers_nclr:null_weapon",None),
+            "annoying_villagers_nclr:herobrine_clone"=>("annoying_villagers_nclr:obsidian_weapon",None),
+            "annoying_villagers_nclr:shadow_herobrine_clone"=>("annoying_villagers_nclr:shadow_obsidian_pillar",None),
+            "annoying_villagers_nclr:transporter_herobrine_clone"=>("annoying_villagers_nclr:transporter_fragment",None),
+            "annoying_villagers_nclr:herobrine_greg"=>("minecraft:diamond_sword",Some("annoying_villagers_nclr:broken_diamond_helmet")),
+            "annoying_villagers_nclr:herobrine_7"=>("annoying_villagers_nclr:shadow_obsidian_weapon",None),
+            "annoying_villagers_nclr:reaper_herobrine"=>("annoying_villagers_nclr:ender_slayer_scythe",None),
+            "annoying_villagers_nclr:swordsman_herobrine"=>("annoying_villagers_nclr:demoniac_voltage_reaver",None),
+            "annoying_villagers_nclr:glaive_herobrine"=>("annoying_villagers_nclr:ender_glaive",None),
+            "annoying_villagers_nclr:sledgehammer_herobrine"=>("annoying_villagers_nclr:obsidian_sledgehammer",None),
+            "annoying_villagers_nclr:aegis_herobrine"=>("annoying_villagers_nclr:ender_aegis",None),
+            "annoying_villagers_nclr:armored_herobrine"=>("annoying_villagers_nclr:shadow_obsidian_sword",Some("annoying_villagers_nclr:herobrine_obsidian_diamond_helmet")),
+            _=>("annoying_villagers_nclr:shadow_obsidian_sword",None)
+        }
+    }
+    match kind {
+        SCOUT=>("annoying_villagers_nclr:netherite_sabre",Some("annoying_villagers_nclr:villager_scout_helmet_fix")),
+        CAPTAIN=>("minecraft:diamond_sword",Some("annoying_villagers_nclr:villager_scout_helmet_fix")),
+        KNIGHT|"annoying_villagers_nclr:red_villager_knight"=>("annoying_villagers_nclr:red_steel_axe",Some("annoying_villagers_nclr:red_villager_knight_helmet_fix")),
+        "annoying_villagers_nclr:blue_villager_knight"=>("annoying_villagers_nclr:diamond_spear",Some("annoying_villagers_nclr:blue_villager_knight_helmet_fix")),
+        "annoying_villagers_nclr:green_villager_knight"=>("annoying_villagers_nclr:exterminator_battleaxe_green",Some("annoying_villagers_nclr:green_villager_knight_helmet_fix")),
+        "annoying_villagers_nclr:purple_villager_knight"=>("annoying_villagers_nclr:netherite_spear",Some("annoying_villagers_nclr:purple_villager_knight_helmet_fix")),
+        "annoying_villagers_nclr:player_low"=>("minecraft:stone_sword",None),
+        "annoying_villagers_nclr:player_mid"=>("minecraft:iron_sword",Some("minecraft:iron_helmet")),
+        "annoying_villagers_nclr:player_high"=>("minecraft:diamond_sword",Some("minecraft:diamond_helmet")),
+        "annoying_villagers_nclr:blue_demon"=>("annoying_villagers_nclr:blue_demon_trident",None),
+        "annoying_villagers_nclr:angry_steve"=>("annoying_villagers_nclr:legendary_sword",None),
+        "annoying_villagers_nclr:steve"=>("minecraft:diamond_sword",None),
+        "annoying_villagers_nclr:alex"=>("minecraft:diamond_axe",None),
+        "annoying_villagers_nclr:chris"=>("annoying_villagers_nclr:netherite_sabre",None),
+        "annoying_villagers_nclr:jev"=>("annoying_villagers_nclr:jev_pencil",Some("annoying_villagers_nclr:jev_glasses")),
+        ELITE=>("annoying_villagers_nclr:netherite_greataxe",Some("minecraft:netherite_helmet")),
+        _=>("annoying_villagers_nclr:iron_greataxe",None)
+    }
+}
+fn other_equipment(kind:&str)->Vec<(EquipmentSlot,&'static str)>{
+    use EquipmentSlot::{OffHand,Chest,Legs,Feet};
+    match kind{
+        "annoying_villagers_nclr:armored_herobrine"=>vec![(Chest,"annoying_villagers_nclr:herobrine_obsidian_diamond_chestplate")],
+        "annoying_villagers_nclr:herobrine_greg"=>vec![(Chest,"annoying_villagers_nclr:broken_diamond_chestplate"),(Legs,"annoying_villagers_nclr:broken_diamond_leggings"),(Feet,"annoying_villagers_nclr:broken_diamond_boots")],
+        SCOUT=>vec![(Chest,"annoying_villagers_nclr:classic_golden_chestplate"),(Legs,"annoying_villagers_nclr:classic_golden_leggings"),(Feet,"annoying_villagers_nclr:classic_golden_boots")],
+        CAPTAIN=>vec![(OffHand,"minecraft:ender_pearl"),(Chest,"minecraft:diamond_chestplate"),(Legs,"minecraft:diamond_leggings"),(Feet,"minecraft:diamond_boots")],
+        "annoying_villagers_nclr:player_low"=>vec![(Chest,"minecraft:iron_chestplate")],
+        "annoying_villagers_nclr:player_mid"=>vec![(Chest,"minecraft:iron_chestplate"),(Legs,"minecraft:iron_leggings"),(Feet,"minecraft:iron_boots")],
+        "annoying_villagers_nclr:player_high"=>vec![(OffHand,"minecraft:shield"),(Chest,"minecraft:diamond_chestplate"),(Legs,"minecraft:diamond_leggings"),(Feet,"minecraft:diamond_boots")],
+        "annoying_villagers_nclr:blue_demon"=>vec![(OffHand,"annoying_villagers_nclr:blue_demon_trident")],
+        "annoying_villagers_nclr:jev"=>vec![(OffHand,"annoying_villagers_nclr:jev_book")],
+        "annoying_villagers_nclr:alex"|"annoying_villagers_nclr:chris"=>vec![(OffHand,"minecraft:ender_pearl")],
+        _=>{
+            let chest=match kind{
+               KNIGHT|"annoying_villagers_nclr:red_villager_knight"=>"annoying_villagers_nclr:red_villager_knight_chestplate",
+               "annoying_villagers_nclr:blue_villager_knight"=>"annoying_villagers_nclr:blue_villager_knight_chestplate",
+               "annoying_villagers_nclr:green_villager_knight"=>"annoying_villagers_nclr:green_villager_knight_chestplate",
+               "annoying_villagers_nclr:purple_villager_knight"=>"annoying_villagers_nclr:purple_villager_knight_chestplate",
+               _=>return Vec::new()
+            };
+            vec![(OffHand,"minecraft:ender_pearl"),(Chest,chest),(Legs,"annoying_villagers_nclr:villager_knight_leggings"),(Feet,"annoying_villagers_nclr:villager_knight_boots")]
+        }
+    }
+}
+fn strike_damage(kind: &str) -> f32 { if let Some(t)=tiers::tier(kind){return tiers::damage(t)} match kind { IRON=>13., "annoying_villagers_nclr:steve"=>9.,k if k.ends_with("_villager_knight")=>7., SCOUT=>4.0, CAPTAIN=>7.0, KNIGHT=>9.0, ELITE=>10.0, _=>6.0 } }
+fn dist2(a: [f64;3], b: [f64;3]) -> f64 { let d=[a[0]-b[0],a[1]-b[1],a[2]-b[2]]; d.iter().map(|x|x*x).sum() }
+fn kind_of(host: &dyn mod_api::Host, ent: EntityRef) -> Option<String> { ent.kind(host).map(|k|k.id(host)) }
+fn make_stack(host: &dyn mod_api::Host, id: &str) -> Option<ItemStack> { host.item_key(&Identifier::parse(id).ok()?).map(ItemStack::of) }
+
+#[derive(Default)]
+struct VillageCombat { extras:additions::Extras, fx:fx::Fx, eggs:poison::Eggs, elite:elite::Elite, blades:blades::Blades, shields:tactics::Shields, pending: Mutex<VecDeque<(u32, String)>>, skins: render::SkinRenderers, skills: skills::Skills, story: story::Story, equipment: equipment::Equipment }
+
+#[mod_api::horizon_mod]
+impl Hooks for VillageCombat {
+ fn play_level_sound_at_entity(&self,h:mod_api::HostSide,e:&mut mod_api::PlayLevelSoundAtEntityEvent<'_>)->Flow{
+ if !elite::ambient(&e.sound.to_string()){return Flow::Continue}
+ let skip=match h{mod_api::HostSide::Server(s)=>elite::muted(s,e.entity),mod_api::HostSide::Client(c)=>elite::muted(c,e.entity)};
+ if skip{Flow::Cancel}else{Flow::Continue}
+ }
+ fn play_level_sound_at_position(&self,h:mod_api::HostSide,e:&mut mod_api::PlayLevelSoundAtPositionEvent<'_>)->Flow{
+ if !elite::ambient(&e.sound.to_string()){return Flow::Continue}
+ let skip=match h{mod_api::HostSide::Server(s)=>elite::at(s,e.level,e.position),mod_api::HostSide::Client(c)=>elite::at(c,e.level,e.position)};
+ if skip{Flow::Cancel}else{Flow::Continue}
+ }
+ fn living_incoming_damage(&self,_:&mut dyn mod_api::LevelRandomHost,e:&mut mod_api::LivingIncomingDamageEvent<'_>)->Flow{self.elite.defend(e)}
+
+    fn register(&self,registrar:&mut dyn mod_api::Registrar,_:&mod_api::RegistrationContext){self.fx.register(registrar);self.eggs.register(registrar);self.blades.register(registrar);self.skins.poses.register(registrar);self.skills.register(registrar);self.story.register(registrar);}
+    fn living_damage_post(&self,_:&mut dyn mod_api::LevelRandomHost,event:&mut mod_api::LivingDamagePostEvent<'_>){self.extras.hit(event);self.fx.hit(event);self.blades.hit(event);self.skills.damage_post(event);}
+    fn living_death(&self,host:&mut dyn ServerHost,event:&mut mod_api::LivingDeathEvent<'_>)->Flow{
+        if let Some(f)=additions::save(host,event){return f}
+        if matches!(self.story.death(host,event),Flow::Cancel){return Flow::Cancel}
+        let result=self.skills.death(host,event);
+        if !matches!(result,Flow::Cancel){self.equipment.capture(host,event);}
+        result
+    }
+    fn get_equipment_drop_chance(&self,host:&mut dyn ServerHost,event:&mut mod_api::GetEquipmentDropChanceEvent<'_>){self.equipment.drop_chance(host,event)}
+    fn living_drops(&self,host:&mut dyn ServerHost,event:&mut mod_api::LivingDropsEvent<'_>)->Flow{self.equipment.drops(host,event)}
+    fn right_click_item(&self,mut side:mod_api::HostSide,event:&mut mod_api::RightClickItemEvent<'_>)->Flow{if let Some(flow)=additions::use_weapon(&mut side,event).or_else(||self.eggs.click(&mut side,event)).or_else(||self.blades.click(&mut side,event)).or_else(||self.story.click(&mut side,event)){flow}else{self.skills.click(side,event)}}
+    fn hears_projectile_impacts(&self,_:&dyn mod_api::Host,event:&mut mod_api::HearsProjectileImpactsEvent){if self.eggs.watching()||self.story.hears(){event.hears=true;}}
+    fn projectile_impact(&self,host:&mut dyn ServerHost,event:&mut mod_api::ProjectileImpactEvent<'_>)->Flow{self.eggs.impact(event);self.story.impact(host,event);Flow::Continue}
+
+    fn register_entity_renderers(&self,_:&mod_api::RegistrationContext,event:&mut mod_api::RegisterEntityRenderersEvent<'_>){self.skins.register(event);}
+    fn register_entity_render_state_modifiers(&self,_:&mod_api::RegistrationContext,event:&mut mod_api::RegisterEntityRenderStateModifiersEvent<'_>){self.skins.modifiers(event);}
+
+    fn entity_join_level(&self, _: &mut dyn ServerHost, event: &mut EntityJoinLevelEvent<'_>) -> Flow {
+        if event.loaded_from_disk && tiers::tier(event.kind)==Some(tiers::Tier::High){self.shields.schedule(event.entity,None,0);}
+        self.story.observe_load(event.kind,event.entity,event.loaded_from_disk);
+        if !event.loaded_from_disk && npc(event.kind) {
+            if let Ok(mut pending)=self.pending.lock() { if pending.len() < MAX_PENDING { pending.push_back((event.entity,event.kind.to_owned())); } }
+        }
+        Flow::Continue
+    }
+    fn server_tick(&self, host: &mut dyn ServerHost, event: &mut ServerTickEvent<'_>) {
+        if !matches!(event.phase, ServerTickPhase::ServerTickEnd{world_running:true}) { return; }
+        let tick=event.context.tick.get();
+        self.extras.tick(host,tick);self.fx.tick(host,tick);self.eggs.tick(host,tick);self.elite.tick(host,tick);
+        let commanded=self.blades.orders.tick(host,tick);
+        self.blades.tick(host,tick);self.shields.tick(host,tick);
+        self.skills.tick(host,tick);self.story.tick(host,tick);self.equipment.tick(host,tick);
+        // Release the mutex before any host call. Host callbacks may reenter this package.
+        let pending:Vec<_>=self.pending.lock().map(|mut q|{ let n=q.len().min(8);q.drain(..n).collect() }).unwrap_or_default();
+        for (id,expected) in pending {
+            let Some(entity)=host.entity(id) else {continue};
+            if kind_of(host,entity).as_deref()!=Some(&expected) { continue; }
+            let Some(living)=host.living(entity) else{continue};
+            if expected==IRON{continue}
+            let (weapon,hat)=loadout(&expected);
+            if let Some(stack)=make_stack(host,weapon){let _=living.set_equipment(host,EquipmentSlot::MainHand,Some(stack));}
+            if let Some(stack)=hat.and_then(|id|make_stack(host,id)){let _=living.set_equipment(host,EquipmentSlot::Head,Some(stack));}
+            for (slot,id) in other_equipment(&expected){ if let Some(stack)=make_stack(host,id){let _=living.set_equipment(host,slot,Some(stack));} }
+            if let Some(mob)=host.mob(entity){ let _=mob.set_can_pick_up_loot(host,true); }
+            self.skills.voice(host,entity,&expected,skills::Voice::Spawn);
+        }
+        if tick % 5 != 0 { return; }
+        // Inspect a bounded neighbourhood around each non-spectating online player.
+        let players=host.players().server_players();
+        let attackable_players:HashSet<_>=players.iter().filter(|p|matches!(p.game_mode(host),Some(GameMode::Survival|GameMode::Adventure))).map(|p|p.entity().id()).collect();
+        let mut bars=bars::View::default();
+        let mut updated=HashSet::new();
+        for player in players.into_iter().take(MAX_PLAYERS) {
+            if matches!(player.game_mode(host), Some(GameMode::Spectator)|None) {continue;}
+            let Some(level)=player.level(host) else {continue};
+            let Some(pos)=player.entity().position(host) else {continue};
+            let radius=28.0;
+            let Some(entities)=level.entities_in(host,[pos[0]-radius,pos[1]-14.0,pos[2]-radius],[pos[0]+radius,pos[1]+14.0,pos[2]+radius]) else{continue};
+            let nearby: Vec<_>=entities.into_iter().take(MAX_SCAN).filter_map(|e|{
+                if e.is_alive(host)!=Some(true) {return None;}
+                let p=e.position(host)?; let k=kind_of(host,e)?; Some((e,p,k))
+            }).collect();
+            if tick%10==0{bars.collect(host,player,pos,&nearby);}
+            let shots:Vec<_>=nearby.iter().filter(|(_,_,k)|matches!(k.as_str(),"minecraft:arrow"|"minecraft:spectral_arrow"|"minecraft:trident")).take(16).filter_map(|(e,p,_)|Some((e.id(),*p,e.velocity(host)?))).collect();
+            if tick%10!=0 && shots.is_empty(){continue}
+            let mut alarms=Vec::new();
+            for (ally,pos,faction) in nearby.iter().filter_map(|(e,p,k)|Some((e,p,team(k)?))).take(MAX_FIGHTERS){
+                if faction==Team::Players && kind_of(host,*ally).as_deref()==Some(HUMAN) && !attackable_players.contains(&ally.id()){continue}
+                if let Some(a)=host.living(*ally).and_then(|l|l.last_attacker(host)){
+                    alarms.push((a.id(),*pos,faction));
+                }
+            }
+            for (entity,at,kind) in &nearby {
+                if kind=="annoying_villagers_nclr:bbq"{if tick%10==0&&updated.insert(entity.id()){additions::rescue(host,*entity,*at,&nearby)}continue}
+                if kind==HUMAN{continue}
+                if commanded.contains(&entity.id()){continue}
+                let Some(side)=team(kind) else{continue};
+                if updated.len()>=MAX_FIGHTERS {break;}
+                if !updated.insert(entity.id()) {continue;}
+                let Some(mob)=host.mob(*entity) else{continue};
+                if (kind!=IRON&&self.elite.intercept(host,*entity,kind,&shots,tick,&self.shields))||tick%10!=0{continue}
+                if (kind=="annoying_villagers_nclr:blue_demon"&&self.story.phase_tracked(host,*entity))||self.story.observe(host,*entity,kind,&nearby){continue;}
+                if kind=="annoying_villagers_nclr:blue_demon"{if entity.vehicle(host).is_some(){continue}if entity.is_in_water(host)==Some(true){story::effect(host,*entity,"minecraft:dolphins_grace",30,0);story::effect(host,*entity,"minecraft:water_breathing",30,0);}}
+                let mut target=None;
+                let retaliate=host.living(*entity).and_then(|l|l.last_attacker(host)).or_else(||story::Story::partner(host,*entity,&nearby).and_then(|p|host.living(p)).and_then(|l|l.last_attacker(host))).map(|e|e.id());
+                let tier=tiers::tier(kind);
+                let mut rank=0;
+                let mut best=f64::INFINITY;
+                for (other,op,okind) in &nearby {
+                    if other.id()==entity.id() {continue;}
+                    let d=dist2(*at,*op);
+                    if d>400.0{continue}
+                    let enemy=if let Some(t)=tier{
+                        let faction=team(okind);
+                        let hostile=t!=tiers::Tier::Low&&faction.is_none()&&okind!="minecraft:player"&&host.entity_type_is_enemy(okind);
+                        tiers::willing(t,faction,hostile,retaliate==Some(other.id()),okind=="minecraft:player",attackable_players.contains(&other.id()),d)
+                    }else{match side {
+                        Team::Guard | Team::Players => team(okind).is_some_and(|b|hostile(side,b)) || (team(okind).is_none() && host.entity_type_is_enemy(okind)),
+                        Team::Raider | Team::Special | Team::Herobrine => team(okind).is_some_and(|b|hostile(side,b)) || (okind=="minecraft:player" && attackable_players.contains(&other.id())),
+                        
+
+                    }};
+                    if !enemy || (okind=="minecraft:player"&&!attackable_players.contains(&other.id())){continue}
+                    let assist=tactics::support(side,tier)&&alarms.iter().any(|(a,pos,f)|*f==side&&*a==other.id()&&dist2(*pos,*at)<=144.0);
+                    let score=2*tactics::rank(side,tier,retaliate==Some(other.id()),assist)+tactics::vessel_priority(side,okind);
+                    if (score>rank || (score==rank && d<best)) && host.living(*other).is_some(){
+                        rank=score;best=d;target=Some((*other,*op));
+                    }
+                }
+                if matches!(side,Team::Raider|Team::Herobrine|Team::Special)&&mob.target(host).and_then(|l|kind_of(host,l.entity())).is_some_and(|k|team(&k).is_some_and(|t|!hostile(side,t))){
+                    let _=mob.set_target(host,None);
+                }
+                if target.is_none()&&elite::veteran(kind){
+                    if let Some(other)=mob.target(host).map(|l|l.entity()).or_else(||retaliate.and_then(|id|host.entity(id))){
+                        if let (Some(op),Some(ok))=(other.position(host),kind_of(host,other)){
+                            let d=dist2(*at,op);
+                            if d>400.&&combat_rules::pearl(d)&&other.level(host)==Some(level)&&other.is_alive(host)==Some(true)&&team(&ok).is_none_or(|b|hostile(side,b))&&(ok!="minecraft:player"||attackable_players.contains(&other.id())){
+                                self.elite.act(host,*entity,kind,other,d,tick);
+                            }
+                        }
+                    }
+                }
+                if let Some((other,op))=target {
+                    // Villagers' brain does not provide a hostile melee goal; bounded path navigation
+                    // and attributed manual hits supply that gameplay on this older SDK.
+                    let _=mob.look_at(host,op);
+                    if kind==IRON{let _=mob.set_target(host,None);}else if self.elite.act(host,*entity,kind,other,best,tick){continue}
+                    self.skills.combat(host,*entity,kind,other,best);
+                    self.story.combat(host,*entity,kind,other,best);
+                    if matches!(side,Team::Raider|Team::Special|Team::Herobrine) {
+                        if let Some(living)=host.living(other){let _=mob.set_target(host,Some(living));}
+                    } else {
+                        let visible=level.clip(host,[at[0],at[1]+1.3,at[2]],[op[0],op[1]+1.1,op[2]],ClipBlock::Collider,ClipFluid::None).is_some_and(|hit|hit.miss);
+                        if visible && tier.is_some_and(|t|tactics::fight(host,*entity,t,*at,op,best,tick,&self.shields)){continue}
+                        if best > 2.8*2.8 || !visible { let _=mob.move_to(host,if visible{additions::flank(kind,*at,op,&nearby)}else{op},tiers::tier(kind).map(tiers::speed).unwrap_or(1.12)); }
+                        else if tick % tiers::tier(kind).map(tiers::delay).unwrap_or(if kind==IRON{30}else{20})==0 {
+                            if let Some(living)=host.living(*entity) {let _=living.swing(host,Hand::Main,true);}
+                            poses::send(host,*entity,poses::STRIKE);
+                            let combo=kind=="annoying_villagers_nclr:steve"&&tick%60==0; if other.hurt(host,"minecraft:mob_attack",if combo{12.}else{strike_damage(kind)},Some(*entity),Some(*entity))==Some(true)&&(kind==IRON||combo){let _=other.set_velocity(host,[0.,if combo{0.32}else{0.52},0.]);}
+                        }
+                    }
+                }
+            }
+        }
+        if tick%10==0{bars.flush(host);}
+    }
+}

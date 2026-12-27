@@ -1,0 +1,7 @@
+{
+  "parent": "annoying_villagers_nclr:custom/ender_slayer_scythe",
+  "textures": {
+    "0": "annoying_villagers_nclr:item/ender_slayer_scythe",
+    "particle": "annoying_villagers_nclr:item/ender_slayer_scythe"
+  }
+}

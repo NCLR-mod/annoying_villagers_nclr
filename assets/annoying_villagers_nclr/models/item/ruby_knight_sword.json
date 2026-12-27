@@ -1,0 +1,7 @@
+{
+  "parent": "annoying_villagers_nclr:custom/woopie_the_sword",
+  "textures": {
+    "0": "annoying_villagers_nclr:item/ruby_knight_sword",
+    "particle": "annoying_villagers_nclr:item/ruby_knight_sword"
+  }
+}

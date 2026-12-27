@@ -1,0 +1,22 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    "0 2",
+    "345",
+    "678"
+  ],
+  "key": {
+    "0": "annoying_villagers_nclr:ruby",
+    "2": "annoying_villagers_nclr:ruby",
+    "3": "annoying_villagers_nclr:ruby",
+    "4": "annoying_villagers_nclr:ruby",
+    "5": "annoying_villagers_nclr:ruby",
+    "6": "annoying_villagers_nclr:ruby",
+    "7": "annoying_villagers_nclr:ruby",
+    "8": "annoying_villagers_nclr:ruby"
+  },
+  "result": {
+    "count": 1,
+    "id": "annoying_villagers_nclr:ruby_chestplate"
+  }
+}

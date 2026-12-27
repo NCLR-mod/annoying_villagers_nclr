@@ -1,0 +1,5 @@
+{
+  "template": "minecraft:snowball",
+  "item": "annoying_villagers_nclr:poison_egg",
+  "damage": 0.5
+}

@@ -1,0 +1,8 @@
+{
+  "template": "minecraft:villager",
+  "attributes": {
+    "minecraft:max_health": 52,
+    "minecraft:movement_speed": 0.31,
+    "minecraft:follow_range": 32.0
+  }
+}

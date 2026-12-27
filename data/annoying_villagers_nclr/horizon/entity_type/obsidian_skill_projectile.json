@@ -1,0 +1,5 @@
+{
+  "template": "minecraft:snowball",
+  "item": "annoying_villagers_nclr:obsidian_skill_projectile",
+  "damage": 8.0
+}

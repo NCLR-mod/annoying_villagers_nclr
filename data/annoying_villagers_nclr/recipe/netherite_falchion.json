@@ -1,0 +1,17 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    " N ",
+    " N ",
+    "FGF"
+  ],
+  "key": {
+    "F": "minecraft:flint",
+    "G": "annoyinglib:diamond_great_falchion",
+    "N": "annoying_villagers_nclr:dark_netherite"
+  },
+  "result": {
+    "count": 1,
+    "id": "annoying_villagers_nclr:netherite_falchion"
+  }
+}

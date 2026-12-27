@@ -1,0 +1,13 @@
+{
+  "parent": "block/cube",
+  "render_type": "minecraft:cutout_mipped",
+  "textures": {
+    "down": "annoying_villagers_nclr:block/obsidian",
+    "up": "annoying_villagers_nclr:block/obsidian",
+    "north": "annoying_villagers_nclr:block/obsidian",
+    "east": "annoying_villagers_nclr:block/obsidian",
+    "south": "annoying_villagers_nclr:block/obsidian",
+    "west": "annoying_villagers_nclr:block/obsidian",
+    "particle": "annoying_villagers_nclr:block/obsidian"
+  }
+}

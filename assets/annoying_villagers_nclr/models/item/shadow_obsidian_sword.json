@@ -1,0 +1,7 @@
+{
+  "parent": "annoying_villagers_nclr:custom/shadow_obsidian_sword",
+  "textures": {
+    "1": "annoying_villagers_nclr:block/shadow_obsidian",
+    "particle": "annoying_villagers_nclr:block/shadow_obsidian"
+  }
+}

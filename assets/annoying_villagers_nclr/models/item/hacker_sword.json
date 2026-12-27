@@ -1,0 +1,7 @@
+{
+  "parent": "annoying_villagers_nclr:custom/hacker_sword",
+  "textures": {
+    "0": "annoying_villagers_nclr:item/hacker_sword",
+    "particle": "annoying_villagers_nclr:item/hacker_sword"
+  }
+}

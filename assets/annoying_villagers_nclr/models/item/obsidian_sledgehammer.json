@@ -1,0 +1,7 @@
+{
+  "parent": "annoying_villagers_nclr:custom/obsidian_sledgehammer",
+  "textures": {
+    "0": "annoying_villagers_nclr:item/obsidian_sledgehammer",
+    "particle": "annoying_villagers_nclr:item/obsidian_sledgehammer"
+  }
+}

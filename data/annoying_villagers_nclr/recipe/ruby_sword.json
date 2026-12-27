@@ -1,0 +1,16 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    " R ",
+    " R ",
+    " P "
+  ],
+  "key": {
+    "R": "annoying_villagers_nclr:ruby",
+    "P": "minecraft:stick"
+  },
+  "result": {
+    "count": 1,
+    "id": "annoying_villagers_nclr:ruby_sword"
+  }
+}

@@ -1,0 +1,7 @@
+{
+  "parent": "annoying_villagers_nclr:custom/giant_netherite_axe",
+  "textures": {
+    "0": "annoying_villagers_nclr:item/giant_netherite_axe",
+    "particle": "annoying_villagers_nclr:item/giant_netherite_axe"
+  }
+}

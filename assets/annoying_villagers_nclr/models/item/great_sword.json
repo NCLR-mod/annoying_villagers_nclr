@@ -1,0 +1,7 @@
+{
+  "parent": "annoying_villagers_nclr:custom/great_sword",
+  "textures": {
+    "0": "annoying_villagers_nclr:item/great_sword",
+    "particle": "annoying_villagers_nclr:item/great_sword"
+  }
+}

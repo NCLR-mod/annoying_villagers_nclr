@@ -1,0 +1,787 @@
+//! Generic humanoid adapter for authorized source skin PNGs. This code is not the
+//! source's Java custom geometry/animation engine. Skin pixels are not edited.
+use mod_api::{
+    BlockEntityDrawContext, ClientHost, CubeFace, EntityRef, EntityRenderState,
+    EntityRenderStateModifier, EntityRenderStateValues, EntityRenderer, EquipmentSlot,
+    ItemDisplayContext, ItemStack, RegisterEntityRenderStateModifiersEvent,
+    RegisterEntityRenderersEvent, Tag,
+};
+use std::collections::HashMap;
+use std::sync::{Arc, Mutex};
+
+const NS: &str = "annoying_villagers_nclr:";
+const TYPES: &[(&str, &str, Option<&str>, bool)] = &[
+    (
+        "villager_scout",
+        "villager_scout",
+        Some("villager_scout_dead"),
+        false,
+    ),
+    (
+        "villager_scout_captain",
+        "villager_scout",
+        Some("villager_scout_dead"),
+        false,
+    ),
+    (
+        "villager_knight",
+        "red_villager_knight",
+        Some("red_villager_knight_dead"),
+        false,
+    ),
+    (
+        "red_villager_knight",
+        "red_villager_knight",
+        Some("red_villager_knight_dead"),
+        false,
+    ),
+    (
+        "blue_villager_knight",
+        "blue_villager_knight",
+        Some("blue_villager_knight_dead"),
+        false,
+    ),
+    (
+        "green_villager_knight",
+        "green_villager_knight",
+        Some("green_villager_knight_dead"),
+        false,
+    ),
+    (
+        "purple_villager_knight",
+        "purple_villager_knight",
+        Some("purple_villager_knight_dead"),
+        false,
+    ),
+    ("blue_demon", "blue_demon", None, false),
+    ("steve", "steve", Some("steve_dead"), false),
+    ("player_low", "steve", Some("steve_dead"), false),
+    ("player_mid", "steve", Some("steve_dead"), false),
+    ("player_high", "steve", Some("steve_dead"), false),
+    ("angry_steve", "angry_steve", None, false),
+    ("alex", "alex", Some("alex_dead"), true),
+    ("chris", "chris", Some("chris_dead"), false),
+    ("jev", "jev", Some("jev_dead"), true),
+    ("herobrine_clone", "boss_skin/herobrine", None, false),
+    (
+        "shadow_herobrine_clone",
+        "boss_skin/shadow_herobrine",
+        None,
+        false,
+    ),
+    (
+        "transporter_herobrine_clone",
+        "boss_skin/transporter_herobrine",
+        None,
+        false,
+    ),
+    ("herobrine_greg", "boss_skin/greg", None, false),
+    ("low_herobrine_clone", "boss_skin/herobrine", None, false),
+    (
+        "low_shadow_herobrine_clone",
+        "boss_skin/shadow_herobrine",
+        None,
+        false,
+    ),
+    ("herobrine_7", "boss_skin/elite_herobrine", None, false),
+    ("null", "boss_skin/null", None, false),
+    (
+        "armored_herobrine",
+        "boss_skin/shadow_herobrine",
+        None,
+        false,
+    ),
+    (
+        "shadow_herobrine",
+        "boss_skin/shadow_herobrine",
+        None,
+        false,
+    ),
+    ("glaive_herobrine", "boss_skin/elite_herobrine", None, false),
+    ("reaper_herobrine", "boss_skin/elite_herobrine", None, false),
+    (
+        "swordsman_herobrine",
+        "boss_skin/elite_herobrine",
+        None,
+        false,
+    ),
+    (
+        "sledgehammer_herobrine",
+        "boss_skin/elite_herobrine",
+        None,
+        false,
+    ),
+    ("aegis_herobrine", "boss_skin/elite_herobrine", None, false),
+];
+
+type Held = Arc<Mutex<HashMap<u32, [Option<ItemStack>; 2]>>>;
+#[derive(Default)]
+pub struct SkinRenderers {
+    pub poses: Arc<super::poses::Poses>,
+    held: Held,
+}
+impl SkinRenderers {
+    pub fn register(&self, event: &mut RegisterEntityRenderersEvent<'_>) {
+        for (id, g) in [("bbq", false), ("iron_golem_warrior", true)] {
+            event
+                .renderers
+                .register(format!("{NS}{id}"), Arc::new(Companion(g)));
+        }
+        for &(id, skin, dead, slim) in TYPES {
+            event.renderers.register(
+                format!("{NS}{id}"),
+                Arc::new(SkinRenderer {
+                    texture: if skin.starts_with("boss_skin/") {
+                        format!("{NS}item/{skin}")
+                    } else {
+                        format!("{NS}item/npc_skin/{skin}")
+                    },
+                    dead: dead.map(|s| format!("{NS}item/npc_skin/{s}")),
+                    slim,
+                    held: Arc::clone(&self.held),
+                }),
+            );
+        }
+    }
+    pub fn modifiers(&self, event: &mut RegisterEntityRenderStateModifiersEvent<'_>) {
+        let capture = Arc::new(EquipmentCapture(Arc::clone(&self.held), self.poses.clone()));
+        event
+            .modifiers
+            .register(format!("{NS}iron_golem_warrior"), capture.clone());
+        for &(id, ..) in TYPES {
+            event
+                .modifiers
+                .register(format!("{NS}{id}"), capture.clone());
+        }
+    }
+}
+struct EquipmentCapture(Held, Arc<super::poses::Poses>);
+impl EntityRenderStateModifier for EquipmentCapture {
+    fn modify(
+        &self,
+        host: &dyn ClientHost,
+        entity: EntityRef,
+        values: &mut EntityRenderStateValues,
+    ) -> Result<(), String> {
+        // Capture actual synchronized equipment, not the renderer's assumed defaults.
+        let mut hands = host
+            .living(entity)
+            .map(|l| {
+                [
+                    l.equipment(host, EquipmentSlot::MainHand),
+                    l.equipment(host, EquipmentSlot::OffHand),
+                ]
+            })
+            .unwrap_or_default();
+        // The custom renderer replaces vanilla equipment layers; capture only actual
+        // synchronized equipped items, never infer armour from the character type.
+        if let Some(living) = host.living(entity) {
+            for (i, slot) in [
+                EquipmentSlot::Head,
+                EquipmentSlot::Chest,
+                EquipmentSlot::Legs,
+                EquipmentSlot::Feet,
+            ]
+            .into_iter()
+            .enumerate()
+            {
+                if let Some((texture, height)) = living
+                    .equipment(host, slot)
+                    .and_then(|stack| super::armor::armor_asset(&stack.item().id(host), i))
+                {
+                    let entry = format!("{texture}|{height}");
+                    values.set(format!("av_armor_{i}"), Tag::String(entry.as_str().into()));
+                }
+            }
+        }
+        // The synchronized equipment gives distinct ready poses without a Java animation engine.
+        let action = self.1.read(host, entity);
+        if let Some((a, _)) = action {
+            if a == super::poses::EAT || a == super::poses::PEARL {
+                let id = if a == super::poses::EAT {
+                    "minecraft:golden_apple"
+                } else {
+                    "minecraft:ender_pearl"
+                };
+                hands[1] = mod_api::Identifier::parse(id)
+                    .ok()
+                    .and_then(|i| host.item_key(&i))
+                    .map(ItemStack::of);
+            }
+        }
+        if let Some((super::poses::STRIKE, t)) = action {
+            values.set("av_strike".to_string(), Tag::Int(t));
+            let heavy = hands[0].as_ref().is_some_and(|v| {
+                let id = v.item().id(host);
+                id.contains("hammer") || id.ends_with("axe")
+            });
+            let now = entity
+                .level(host)
+                .and_then(|l| l.game_time(host))
+                .unwrap_or(0);
+            values.set(
+                "av_style".to_string(),
+                Tag::Int(if heavy {
+                    2
+                } else {
+                    ((now - i64::from(t)).div_euclid(3) + i64::from(entity.id())).rem_euclid(2)
+                        as i32
+                }),
+            );
+        }
+        for (i, hand) in hands.iter().enumerate() {
+            let pose = hand.as_ref().map(|s| s.item().id(host)).map_or(0, |id| {
+                if id == "annoying_villagers_nclr:hook_gun" {
+                    2
+                } else if id == "annoying_villagers_nclr:blue_demon_trident" {
+                    1
+                } else if super::tactics::is_shield(&id) {
+                    if i == 1 && matches!(action, Some((super::poses::BLOCK, _))) {
+                        4
+                    } else {
+                        3
+                    }
+                } else {
+                    0
+                }
+            });
+            let pose = match (i, action) {
+                (0, Some((super::poses::PARRY, _))) => 6,
+                (1, Some((super::poses::EAT, _))) => 5,
+                (1, Some((super::poses::PEARL, _))) => 7,
+                _ => pose,
+            };
+            values.set(format!("av_hand_{i}"), Tag::Int(pose));
+        }
+        if let Ok(mut cache) = self.0.lock() {
+            if cache.len() >= 512 && !cache.contains_key(&entity.id()) {
+                cache.clear();
+            }
+            cache.insert(entity.id(), hands);
+        }
+        Ok(())
+    }
+}
+
+struct SkinRenderer {
+    texture: String,
+    dead: Option<String>,
+    slim: bool,
+    held: Held,
+}
+fn rect(x: f32, y: f32, w: f32, h: f32) -> [f32; 4] {
+    [x / 4., y / 4., (x + w) / 4., (y + h) / 4.]
+}
+// Standard 64x64 skin UV layout. The SDK takes UVs in units of 16 per complete sprite;
+// high-resolution versions of the same layout therefore need no resampling.
+fn part(
+    draw: &mut dyn BlockEntityDrawContext,
+    tex: &str,
+    lo: [f32; 3],
+    hi: [f32; 3],
+    u: f32,
+    v: f32,
+    w: f32,
+    h: f32,
+    depth: f32,
+    tint: u32,
+) -> bool {
+    let uv = [
+        rect(u + depth + w, v, w, depth),          // down
+        rect(u + depth, v, w, depth),              // up
+        rect(u + 2. * depth + w, v + depth, w, h), // north: back
+        rect(u + depth, v + depth, w, h),          // south: front
+        rect(u, v + depth, depth, h),              // west
+        rect(u + depth + w, v + depth, depth, h),  // east
+    ];
+    draw.cube(
+        lo,
+        hi,
+        uv.map(|p| Some(CubeFace::new(tex).with_uv(p))),
+        tint,
+    )
+}
+fn expanded(
+    draw: &mut dyn BlockEntityDrawContext,
+    tex: &str,
+    lo: [f32; 3],
+    hi: [f32; 3],
+    u: f32,
+    v: f32,
+    w: f32,
+    h: f32,
+    d: f32,
+    tint: u32,
+) {
+    let lo = lo.map(|v| v - 0.22);
+    let hi = hi.map(|v| v + 0.22);
+    let _ = part(draw, tex, lo, hi, u, v, w, h, d, tint);
+}
+// Minecraft humanoid armor uses a 64-wide UV layout; most source sheets are
+// 64x32, whereas a small number are 64x64. UVs below are sprite-relative.
+fn armor_uv(u: f32, v: f32, w: f32, h: f32, d: f32, height: u8) -> [[f32; 4]; 6] {
+    let y = if height == 32 { 2.0 } else { 4.0 };
+    let r = |x: f32, y0: f32, w0: f32, h0: f32| [x / 4., y0 / y, (x + w0) / 4., (y0 + h0) / y];
+    [
+        r(u + d + w, v, w, d),
+        r(u + d, v, w, d),
+        r(u + 2. * d + w, v + d, w, h),
+        r(u + d, v + d, w, h),
+        r(u, v + d, d, h),
+        r(u + d + w, v + d, d, h),
+    ]
+}
+fn armor_part(
+    draw: &mut dyn BlockEntityDrawContext,
+    armor: Option<&(String, u8)>,
+    lo: [f32; 3],
+    hi: [f32; 3],
+    u: f32,
+    v: f32,
+    w: f32,
+    h: f32,
+    d: f32,
+    inflate: f32,
+    tint: u32,
+) {
+    let Some((tex, height)) = armor else { return };
+    let uv = armor_uv(u, v, w, h, d, *height);
+    let _ = draw.cube(
+        lo.map(|x| x - inflate),
+        hi.map(|x| x + inflate),
+        uv.map(|p| Some(CubeFace::new(tex).with_uv(p))),
+        tint,
+    );
+}
+fn armor_from_state(e: &EntityRenderState, i: usize) -> Option<(String, u8)> {
+    let Tag::String(value) = e.values.get(&format!("av_armor_{i}"))? else {
+        return None;
+    };
+    let raw = value.to_string().ok()?;
+    let (texture, height) = raw.rsplit_once('|')?;
+    let height = height.parse::<u8>().ok()?;
+    if height != 32 && height != 64 {
+        return None;
+    }
+    Some((texture.to_owned(), height))
+}
+impl EntityRenderer for SkinRenderer {
+    fn submit(
+        &self,
+        e: &EntityRenderState,
+        draw: &mut dyn BlockEntityDrawContext,
+    ) -> Result<(), String> {
+        let Some(l) = e.living else {
+            return Err("missing living state".into());
+        };
+        let tex = if l.death_time > 0.0 {
+            self.dead.as_deref().unwrap_or(&self.texture)
+        } else {
+            &self.texture
+        };
+        let tint = if l.has_red_overlay {
+            0xff8c8c
+        } else {
+            0xffffff
+        };
+        let size = (l.scale * l.age_scale).clamp(0.05, 8.);
+        let step =
+            (l.walk_animation_pos * 0.6662).cos() * l.walk_animation_speed.clamp(0., 1.) * 64.;
+        draw.push();
+        let style = match e.values.get("av_style") {
+            Some(Tag::Int(v)) => *v,
+            _ => 0,
+        };
+        let (weight, twist, sweep, pitch) = match e.values.get("av_strike") {
+            Some(Tag::Int(t)) if l.death_time <= 0. => {
+                super::choreo::motion((*t as f32 + e.age.fract()) / 7., style)
+            }
+            _ => (0., 0., 0., 0.),
+        };
+        draw.rotate_about([0., 1., 0.], -l.body_rot, [0.; 3]);
+        draw.rotate_about([0., 1., 0.], twist * 0.48, [0., 0.8, 0.]);
+        draw.rotate_about([1., 0., 0.], -weight * 6., [0., 0.8, 0.]);
+        draw.scale([size; 3]);
+        if l.death_time > 0.0 {
+            draw.rotate_about(
+                [0., 0., 1.],
+                (l.death_time / 20.).clamp(0., 1.).sqrt() * 90.,
+                [0., 0.15, 0.],
+            );
+        }
+        let armor: [Option<(String, u8)>; 4] = std::array::from_fn(|i| armor_from_state(e, i));
+        // torso, feet at zero, and independently posed head.
+        let mut ok = part(
+            draw,
+            tex,
+            [-4., 12., -2.],
+            [4., 24., 2.],
+            16.,
+            16.,
+            8.,
+            12.,
+            4.,
+            tint,
+        );
+        expanded(
+            draw,
+            tex,
+            [-4., 12., -2.],
+            [4., 24., 2.],
+            16.,
+            32.,
+            8.,
+            12.,
+            4.,
+            tint,
+        );
+        armor_part(
+            draw,
+            armor[1].as_ref(),
+            [-4., 12., -2.],
+            [4., 24., 2.],
+            16.,
+            16.,
+            8.,
+            12.,
+            4.,
+            0.48,
+            tint,
+        );
+        armor_part(
+            draw,
+            armor[2].as_ref(),
+            [-4., 12., -2.],
+            [4., 24., 2.],
+            16.,
+            16.,
+            8.,
+            12.,
+            4.,
+            0.30,
+            tint,
+        );
+        draw.push();
+        draw.rotate_about([0., 1., 0.], -l.y_rot, [0., 1.5, 0.]);
+        draw.rotate_about([1., 0., 0.], l.x_rot, [0., 1.5, 0.]);
+        ok &= part(
+            draw,
+            tex,
+            [-4., 24., -4.],
+            [4., 32., 4.],
+            0.,
+            0.,
+            8.,
+            8.,
+            8.,
+            tint,
+        );
+        expanded(
+            draw,
+            tex,
+            [-4., 24., -4.],
+            [4., 32., 4.],
+            32.,
+            0.,
+            8.,
+            8.,
+            8.,
+            tint,
+        );
+        armor_part(
+            draw,
+            armor[0].as_ref(),
+            [-4., 24., -4.],
+            [4., 32., 4.],
+            0.,
+            0.,
+            8.,
+            8.,
+            8.,
+            0.48,
+            tint,
+        );
+        draw.pop();
+        let hands = self
+            .held
+            .lock()
+            .ok()
+            .and_then(|m| m.get(&e.id).cloned())
+            .unwrap_or_default();
+        for (i, sign) in [(-1.0_f32), (1.0_f32)].into_iter().enumerate() {
+            let (x0, x1, u, v, ou, ov) = if i == 0 {
+                (-4., 0., 0., 16., 0., 32.)
+            } else {
+                (0., 4., 16., 48., 0., 48.)
+            };
+            draw.push();
+            draw.rotate_about([1., 0., 0.], step * sign, [(x0 + x1) / 32., 0.75, 0.]);
+            ok &= part(
+                draw,
+                tex,
+                [x0, 0., -2.],
+                [x1, 12., 2.],
+                u,
+                v,
+                4.,
+                12.,
+                4.,
+                tint,
+            );
+            expanded(
+                draw,
+                tex,
+                [x0, 0., -2.],
+                [x1, 12., 2.],
+                ou,
+                ov,
+                4.,
+                12.,
+                4.,
+                tint,
+            );
+            armor_part(
+                draw,
+                armor[2].as_ref(),
+                [x0, 0., -2.],
+                [x1, 12., 2.],
+                0.,
+                16.,
+                4.,
+                12.,
+                4.,
+                0.30,
+                tint,
+            );
+            armor_part(
+                draw,
+                armor[3].as_ref(),
+                [x0, 0., -2.],
+                [x1, 12., 2.],
+                0.,
+                16.,
+                4.,
+                12.,
+                4.,
+                0.48,
+                tint,
+            );
+            draw.pop();
+            let width = if self.slim { 3.0 } else { 4.0 };
+            let (ax0, ax1, au, av, ou, ov) = if i == 0 {
+                (-4. - width, -4., 40., 16., 40., 32.)
+            } else {
+                (4., 4. + width, 32., 48., 48., 48.)
+            };
+            let mid = (ax0 + ax1) / 32.;
+            draw.push();
+            let pose = match e.values.get(&format!("av_hand_{i}")) {
+                Some(Tag::Int(v)) => *v,
+                _ => 0,
+            };
+            if pose == 4 {
+                draw.rotate_about(
+                    [0., 1., 0.],
+                    if i == 0 { 24. } else { -24. },
+                    [mid, 1.375, 0.],
+                );
+            }
+            if matches!(pose, 5 | 6) {
+                draw.rotate_about(
+                    [0., 1., 0.],
+                    if pose == 5 { -32. } else { 40. },
+                    [mid, 1.375, 0.],
+                );
+            }
+            let angle = match pose {
+                5 => -102. + (e.age * 0.9).sin() * 6.,
+                6 => -69.,
+                7 => -95.,
+                4 => -83. + l.x_rot * 0.25,
+                1 => -28. - step * sign * 0.28,
+                2 => -76. + l.x_rot * 0.5,
+                3 => -41. - step * sign * 0.22,
+                _ => -step * sign + (e.age * 0.075).sin() * 1.6,
+            };
+            let angle = if i == 0 && weight > 0. {
+                draw.rotate_about([0., 1., 0.], sweep, [mid, 1.375, 0.]);
+                draw.rotate_about([0., 0., 1.], twist * 0.65, [mid, 1.375, 0.]);
+                angle * (1. - weight) + pitch
+            } else if i == 1 && weight > 0. {
+                angle - weight * 26.
+            } else {
+                angle
+            };
+            draw.rotate_about([1., 0., 0.], angle, [mid, 1.375, 0.]);
+            ok &= part(
+                draw,
+                tex,
+                [ax0, 12., -2.],
+                [ax1, 24., 2.],
+                au,
+                av,
+                width,
+                12.,
+                4.,
+                tint,
+            );
+            expanded(
+                draw,
+                tex,
+                [ax0, 12., -2.],
+                [ax1, 24., 2.],
+                ou,
+                ov,
+                width,
+                12.,
+                4.,
+                tint,
+            );
+            armor_part(
+                draw,
+                armor[1].as_ref(),
+                [ax0, 12., -2.],
+                [ax1, 24., 2.],
+                40.,
+                16.,
+                4.,
+                12.,
+                4.,
+                0.48,
+                tint,
+            );
+            if let Some(stack) = &hands[i] {
+                draw.push();
+                draw.translate([mid, 0.81, 0.06]);
+                draw.rotate_about([1., 0., 0.], -90., [0.; 3]);
+                draw.rotate_about([0., 1., 0.], 180., [0.; 3]);
+                let display = if i == 0 {
+                    ItemDisplayContext::ThirdPersonRightHand
+                } else {
+                    ItemDisplayContext::ThirdPersonLeftHand
+                };
+                let _ = draw.item(stack, display, Some(l.body_rot), e.id as i32);
+                draw.pop();
+            }
+            draw.pop();
+        }
+        draw.pop();
+        if ok {
+            Ok(())
+        } else {
+            Err("authorized skin sprite was not resolved".into())
+        }
+    }
+}
+
+#[cfg(test)]
+mod armor_uv_tests {
+    use super::armor_uv;
+    #[test]
+    fn normalized_armor_uv_accounts_for_sheet_aspect() {
+        let sheet32 = armor_uv(0., 16., 4., 12., 4., 32);
+        let sheet64 = armor_uv(0., 16., 4., 12., 4., 64);
+        assert_eq!(sheet32[3], [1., 10., 2., 16.]);
+        assert_eq!(sheet64[3], [1., 5., 2., 8.]);
+        assert!(sheet32.iter().flatten().all(|v| (0.0..=16.0).contains(v)));
+    }
+}
+
+struct Companion(bool);
+impl EntityRenderer for Companion {
+    fn submit(
+        &self,
+        e: &EntityRenderState,
+        d: &mut dyn BlockEntityDrawContext,
+    ) -> Result<(), String> {
+        let Some(l) = e.living else { return Ok(()) };
+        let g = self.0;
+        let tex = format!(
+            "{NS}item/{}",
+            if g { "iron_golem_warrior" } else { "chicken" }
+        );
+        let tint = if l.has_red_overlay {
+            0xff8888
+        } else {
+            0xffffff
+        };
+        let step =
+            (l.walk_animation_pos * 0.666).cos() * l.walk_animation_speed.clamp(0., 1.) * 38.;
+        let hit = match e.values.get("av_strike") {
+            Some(Tag::Int(t)) => ((*t as f32 + e.age.fract()) * 0.449).sin().max(0.),
+            _ => 0.,
+        };
+        let part = |d: &mut dyn BlockEntityDrawContext,
+                    p: [f32; 3],
+                    s: [f32; 3],
+                    u: f32,
+                    v: f32,
+                    overlay: bool| {
+            let uv = armor_uv(u, v, s[0], s[1], s[2], if g { 64 } else { 32 });
+            let t = if overlay {
+                format!("{NS}item/golem_arms_emissive")
+            } else {
+                tex.clone()
+            };
+            let a = if overlay { 0.05 } else { 0. };
+            let _ = d.cube(
+                p.map(|x| x - a),
+                std::array::from_fn(|i| p[i] + s[i] + a),
+                uv.map(|f| Some(CubeFace::new(&t).with_uv(f.map(|x| if g { x / 2. } else { x })))),
+                tint,
+            );
+        };
+        d.push();
+        d.rotate_about([0., 1., 0.], -l.body_rot, [0.; 3]);
+        d.scale([l.scale * l.age_scale; 3]);
+        if g {
+            part(d, [-4., 34., -9.], [8., 10., 8.], 0., 0., false);
+            part(d, [-1., 35., -11.], [2., 4., 2.], 24., 0., false);
+            part(d, [-9., 22., -5.5], [18., 12., 11.], 0., 40., false);
+            part(d, [-4.5, 17., -3.], [9., 5., 6.], 0., 70., false);
+        } else {
+            part(d, [-2., 9., -6.], [4., 6., 3.], 0., 0., false);
+            part(d, [-2., 10., -8.], [4., 2., 2.], 14., 0., false);
+            part(d, [-1., 8., -7.], [2., 2., 2.], 14., 4., false);
+            part(d, [-3., 4., -3.], [6., 6., 8.], 0., 9., false);
+        }
+        for x in [-1., 1.] {
+            d.push();
+            d.rotate_about(
+                [1., 0., 0.],
+                step * x,
+                [0., if g { 1.06 } else { 0.25 }, 0.],
+            );
+            if g {
+                part(d, [4. * x - 3., 0., -2.5], [6., 17., 5.], 37., 0., false)
+            } else {
+                part(d, [2. * x - 1.5, 0., -2.], [3., 5., 3.], 26., 0., false)
+            }
+            d.pop();
+            d.push();
+            if g {
+                d.rotate_about([1., 0., 0.], hit * 125. - step * x, [0., 2., 0.]);
+                for overlay in [false, true] {
+                    part(
+                        d,
+                        [11. * x - 2., 4., -3.],
+                        [4., 30., 6.],
+                        60.,
+                        if x > 0. { 21. } else { 58. },
+                        overlay,
+                    )
+                }
+            } else {
+                d.rotate_about(
+                    [0., 0., 1.],
+                    x * (e.age * 0.6).sin().abs() * 15.,
+                    [x * 0.19, 0.6, 0.],
+                );
+                part(d, [3.5 * x - 0.5, 6., -3.], [1., 4., 6.], 24., 13., false)
+            }
+            d.pop();
+        }
+        d.pop();
+        Ok(())
+    }
+}

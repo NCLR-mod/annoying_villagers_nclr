@@ -1,0 +1,7 @@
+{
+  "parent": "annoying_villagers_nclr:custom/paladin_sword",
+  "textures": {
+    "0": "annoying_villagers_nclr:item/paladin_sword",
+    "particle": "annoying_villagers_nclr:item/paladin_sword"
+  }
+}

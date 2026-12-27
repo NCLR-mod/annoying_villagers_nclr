@@ -1,0 +1,11 @@
+{
+  "template": "minecraft:iron_golem",
+  "attributes": {
+    "minecraft:max_health": 112,
+    "minecraft:movement_speed": 0.26,
+    "minecraft:attack_damage": 8,
+    "minecraft:armor": 8,
+    "minecraft:armor_toughness": 3,
+    "minecraft:knockback_resistance": 0.75
+  }
+}

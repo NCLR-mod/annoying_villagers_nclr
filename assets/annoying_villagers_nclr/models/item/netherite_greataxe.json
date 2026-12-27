@@ -1,0 +1,7 @@
+{
+  "parent": "annoying_villagers_nclr:custom/netherite_greataxe",
+  "textures": {
+    "layer0": "annoying_villagers_nclr:item/netherite_greataxe",
+    "particle": "annoying_villagers_nclr:item/netherite_greataxe"
+  }
+}

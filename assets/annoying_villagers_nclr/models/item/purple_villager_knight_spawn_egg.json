@@ -1,0 +1,6 @@
+{
+  "parent": "minecraft:item/generated",
+  "textures": {
+    "layer0": "annoying_villagers_nclr:item/spawn_egg/purple_villager_knight_spawn_egg"
+  }
+}

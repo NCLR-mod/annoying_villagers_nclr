@@ -1,0 +1,7 @@
+{
+  "parent": "annoying_villagers_nclr:custom/yellow_legendary_sword",
+  "textures": {
+    "0": "annoying_villagers_nclr:item/yellow_glow_legendary_sword",
+    "particle": "annoying_villagers_nclr:item/yellow_glow_legendary_sword"
+  }
+}

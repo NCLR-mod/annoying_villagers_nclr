@@ -1,0 +1,7 @@
+{
+  "parent": "annoying_villagers_nclr:custom/null_shovel",
+  "textures": {
+    "0": "annoying_villagers_nclr:item/null_shovel",
+    "particle": "annoying_villagers_nclr:item/null_shovel"
+  }
+}

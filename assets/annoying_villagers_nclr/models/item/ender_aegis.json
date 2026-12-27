@@ -1,0 +1,7 @@
+{
+  "parent": "annoying_villagers_nclr:custom/ender_aegis",
+  "textures": {
+    "0": "annoying_villagers_nclr:item/ender_aegis",
+    "particle": "annoying_villagers_nclr:item/ender_aegis"
+  }
+}

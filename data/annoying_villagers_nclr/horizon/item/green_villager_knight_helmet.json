@@ -1,0 +1,9 @@
+{
+  "template": "minecraft:iron_helmet",
+  "components": {
+    "minecraft:equippable": {
+      "slot": "head",
+      "asset_id": "annoying_villagers_nclr:green_villager_knight"
+    }
+  }
+}

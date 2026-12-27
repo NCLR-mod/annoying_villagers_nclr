@@ -1,0 +1,7 @@
+{
+  "parent": "annoying_villagers_nclr:custom/villagerhead",
+  "textures": {
+    "0": "annoying_villagers_nclr:item/villagerhead",
+    "particle": "annoying_villagers_nclr:item/villagerhead"
+  }
+}

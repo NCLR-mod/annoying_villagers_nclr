@@ -1,0 +1,7 @@
+{
+  "parent": "annoying_villagers_nclr:custom/spear_axe",
+  "textures": {
+    "0": "annoying_villagers_nclr:item/spear_axe",
+    "particle": "annoying_villagers_nclr:item/spear_axe"
+  }
+}

@@ -1,0 +1,15 @@
+id = "annoying_villagers_nclr"
+name = "烦人的村民"
+version = "0.6.5"
+description = "NCLR 2.2.0 五阵营与纯钻药水，适配原版创造栏接口"
+authors = ["NCLR port project", "Based on gameplay concepts of Annoying Villagers by pla_is_me"]
+license = "GPL-3.0-only"
+api = "0.2"
+side = "both"
+capabilities = ["registries"]
+wasm_memory_mib = 64
+
+[wasm]
+sha512 = "f0a6fc62e7132bd06690322679f8f6eb4732c283e598e9e83a7bd9d618b07f074476ac491c235bbe9640cc0f673b7b4c0d1eb40f6b29ec764c7354db364cd32f"
+toolchain = "1.99.1 58cf8f9c35b355199727627d07ae34a4e2846d67"
+

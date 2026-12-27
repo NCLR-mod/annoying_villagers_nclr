@@ -1,0 +1,7 @@
+{
+  "parent": "annoying_villagers_nclr:custom/null_axe",
+  "textures": {
+    "0": "annoying_villagers_nclr:item/null_axe",
+    "particle": "annoying_villagers_nclr:item/null_axe"
+  }
+}

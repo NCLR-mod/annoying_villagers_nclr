@@ -1,0 +1,7 @@
+{
+  "parent": "annoying_villagers_nclr:custom/ruby_sword",
+  "textures": {
+    "0": "annoying_villagers_nclr:item/ruby_sword",
+    "particle": "annoying_villagers_nclr:item/ruby_sword"
+  }
+}

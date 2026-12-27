@@ -59,3 +59,7 @@
 
 ## 下一版实际源码对齐（待重新构建）
 已找到原版 1.21.1/2.0.9 与 26.1.2/3.0.7 历史源码分支及直接注册 ID 差距（见 `REFERENCE_COVERAGE.md`）。3.0.7 的 `ProgressionEvent`/`ProgressionUtil` 实际按跨维度或历史前往下界/末地成就提高到 Medium，击败末影龙或龙战已完成、历史击败龙成就才提高到 Hard。当前后续开发分支已改为代码证据优先；0.7.0-preview.1 的独立 staging 仍是早期公开描述的“进入末地 Hard”实现。已保存的旧阶段不回退，避免预览存档损坏。下一次重新打包采用最新源码并验证所有历史/多人流程。
+
+## 蓝魔稀有遭遇持久化（后续源码）
+- 根据 [原版 BluedemonData.java](https://github.com/PlaIsMe/AnnoyingLib/blob/annoyingvillagers-26.1.2/src/main/java/com/pla/annoyingvillagers/spawnhandler/BluedemonData.java) 的 UUID claim 与 12000 tick 冷却，新增自然生成专属世界领取记录。每个存档最多一个受跟踪的自然蓝魔，使用 SDK 持久化 mob；只在记录写入成功后保留新实体，空闲/死亡后的 10 分钟冷却使用存档游戏时间。首次死亡进入原有第二阶段时 Flow::Cancel，不释放领取。缺失实体句柄可能是区块卸载，故不会误认死亡、跨区域复制 Boss。手动召唤与旧版未跟踪实体不变；管理员直接删除已登记实体且死亡事件未触发可能留下领取，待完善明确的恢复机制，不自动清除未知存档数据。
+- 精确进度修复后 46/46 单元测试通过；新增蓝魔领取后 48/48 测试通过，WASM cargo check 通过，669 资源 JSON 和本地引用检查通过。此次源码未混入旧的 preview.1 staging。实机未测试。

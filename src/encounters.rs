@@ -72,7 +72,8 @@ pub fn tick(h:&mut dyn ServerHost,tick:u64,stage:Stage){
     let mut count=0;let mut blue_near=false;for e in near{if e.is_alive(h)!=Some(true){continue}if let Some(k)=super::kind_of(h,e){if super::npc(&k){count+=1;}if k=="annoying_villagers_nclr:blue_demon"{blue_near=true;}}}
     let roll=epoch.wrapping_mul(0x9E3779B97F4A7C15) ^ p.uuid() as u64;
     let storm_night=level.is_thundering(h)==Some(true)&&level.day_time(h).is_some_and(|t|(13000..23000).contains(&t.rem_euclid(24000)));
-    let wanted=if stage==Stage::Hard&&storm_night&&!blue_near&&count<MAX_LOCAL&&roll%16==0{vec!["annoying_villagers_nclr:blue_demon"]}else{plan(roll,stage,difficulty,count)};
+    let now=level.game_time(h);
+    let wanted=if stage==Stage::Hard&&storm_night&&!blue_near&&count<MAX_LOCAL&&roll%16==0&&now.is_some_and(|n|super::rare_spawn::available(h,n)){vec![super::rare_spawn::BLUE]}else{plan(roll,stage,difficulty,count)};
     if wanted.is_empty(){return;}
     // Never materialize a patrol directly on anybody, including spectators or
     // creative players. Use only dry, loaded, collision-tested surface columns.
@@ -86,7 +87,7 @@ pub fn tick(h:&mut dyn ServerHost,tick:u64,stage:Stage){
         sites.push(site);
         if sites.len()>=wanted.len(){break;}
     }
-    for (kind,site) in wanted.into_iter().zip(sites){let _=level.spawn_mob(h,kind,site,SpawnReason::Patrol);}
+    for (kind,site) in wanted.into_iter().zip(sites){if kind==super::rare_spawn::BLUE{if let Some(now)=now{let _=super::rare_spawn::spawn(h,level,site,now);}}else{let _=level.spawn_mob(h,kind,site,SpawnReason::Patrol);}}
 }
 
 #[cfg(test)]

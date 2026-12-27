@@ -9,6 +9,7 @@ mod combat_rules;
 mod combat_schedule;
 mod reinforcements;
 mod encounters;
+mod rare_spawn;
 mod progression;
 mod invasion;
 mod elite;
@@ -177,7 +178,7 @@ impl Hooks for VillageCombat {
         if let Some(f)=additions::save(host,event){return f}
         if matches!(self.story.death(host,event),Flow::Cancel){return Flow::Cancel}
         let result=self.skills.death(host,event,self.progression.current());
-        if !matches!(result,Flow::Cancel){self.equipment.capture(host,event);}
+        if !matches!(result,Flow::Cancel){self.equipment.capture(host,event);rare_spawn::death(host,event);}
         result
     }
     fn get_equipment_drop_chance(&self,host:&mut dyn ServerHost,event:&mut mod_api::GetEquipmentDropChanceEvent<'_>){self.equipment.drop_chance(host,event)}

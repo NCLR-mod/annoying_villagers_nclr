@@ -117,9 +117,10 @@ for name,s in SPEC.items():
     elif s.get("shield"):
         d={"template":"minecraft:shield","max_stack_size":1,"components":{"minecraft:max_damage":s["durability"]}}
     else:
-        comp={"minecraft:rarity":s["rarity"]}
+        comp={}
         if s.get("fire_resistant"):comp["minecraft:damage_resistant"]={"types":"#minecraft:is_fire"}
-        d={"template":"minecraft:stick","max_stack_size":s["max_stack"],"components":comp}
+        d={"template":"minecraft:stick","max_stack_size":s["max_stack"],"rarity":s["rarity"]}
+        if comp:d["components"]=comp
     dump(p,d)
     style=s.get("style","SHIELD" if s.get("shield") else "")
     sprite=AS/"textures/item/arsenal"/(name+".png");sprite.parent.mkdir(parents=True,exist_ok=True);art(name,style).save(sprite)

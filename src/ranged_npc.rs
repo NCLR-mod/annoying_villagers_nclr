@@ -1,7 +1,7 @@
 //! Finite NPC bow combat adapted from AVNpcRangedBowAttackGoal. The pinned
-//! SDK exposes real equipment but not the Java AVNpc inventory. Allocate a
-//! genuine spare-hand bow only when that hand is free, preserve melee and
-//! shields/pearls, and persist a bounded quiver; collected arrows are real.
+//! SDK exposes real equipment and journaled attached inventory. Supported
+//! viewer NPCs migrate the old saved quiver to actual bag slots; other NPCs
+//! keep the bounded legacy quiver, and all fire real arrows.
 use mod_api::*;
 use std::{collections::{HashMap,VecDeque},sync::Mutex};
 const BOW:&str="minecraft:bow";
@@ -37,11 +37,47 @@ impl Quiver{
     fn rollback(self,old:Self)->Self{Self{rev:self.rev.saturating_add(1),..old}}
 }
 fn prefer_enchanted(h:&dyn Host,e:EntityRef)->bool{super::kind_of(h,e).is_some_and(|k|super::enchanted_arrows::protected(&k)||matches!(k.as_str(),"annoying_villagers_nclr:transporter_herobrine_clone"))}
-fn read(h:&dyn Host,e:EntityRef)->Option<(Vec<String>,Quiver)>{
-    let tags=e.tags(h)?;let q=tags.iter().filter_map(|s|Quiver::parse(s)).max_by_key(|q|q.rev)?;
-    Some((tags,q))
+// Migrating the existing tag count to SDK-backed inventory is one
+// attachment transaction. The persisted marker prevents stale tags from
+// being spent or dropped a second time after reload.
+fn mencode(v:&u8)->Result<Compound,AttachmentError>{Ok(Compound::from([("version".into(),Tag::Byte(*v as i8))]))}
+fn mdecode(v:&Compound)->Result<u8,AttachmentError>{match v.get(&"version".into()){Some(Tag::Byte(1))=>Ok(1),_=>Err(AttachmentError::Decode)}}
+static MIGRATED:AttachmentType<u8>=AttachmentType{namespace:"annoying_villagers_nclr",name:"quiver_bag_migrated_v1",default:||0,codec:Some(AttachmentCodec{encode:mencode,decode:mdecode}),copy_on_death:false,sync:false};
+fn bag_mode(h:&mut dyn ServerHost,e:EntityRef)->Result<bool,AttachmentError>{
+    MIGRATED.get_existing(h,Holder::Entity(e.id())).map(|v|v==Some(1))
 }
-fn save(h:&mut dyn ServerHost,e:EntityRef,tags:&[String],q:Quiver)->bool{
+fn parse_tags(h:&dyn Host,e:EntityRef)->Option<(Vec<String>,Quiver)>{let tags=e.tags(h)?;let q=tags.iter().filter_map(|s|Quiver::parse(s)).max_by_key(|q|q.rev)?;Some((tags,q))}
+pub fn migrate_bag(h:&mut dyn ServerHost,e:EntityRef)->bool{
+    if !super::kind_of(h,e).is_some_and(|k|super::inventory_viewer::supports(&k)&&supports(&k)){return false}
+    match bag_mode(h,e){Ok(true)=>return true,Err(_)=>return false,_=>{}}
+    let q=match parse_tags(h,e){Some((_,q))=>q,None=>{if e.tags(h).is_none_or(|tags|tags.iter().any(|t|t.starts_with(TAG))){return false}Quiver::default()}};let b=super::inventory_viewer::bag(e);
+    h.transaction(|h,tx|{for (id,n) in [(ARROW,q.ammo),(super::enchanted_arrows::ITEM,q.enchanted)]{
+        if n==0{continue}let Some(stack)=super::make_stack(h,id)else{return Err(())};
+        if b.insert_any(h,tx,&ItemResource::of(&stack),u32::from(n))!=u32::from(n){return Err(())}
+    }if MIGRATED.set(h,Holder::Entity(e.id()),1).is_err(){return Err(())}Ok(())}).is_ok()
+}
+fn bag_count(h:&mut dyn ServerHost,e:EntityRef)->(u8,u8){
+    let b=super::inventory_viewer::bag(e);let(mut ordinary,mut special)=(0u32,0u32);
+    for i in 0..b.size(h){if let Some(r)=b.resource(h,i).filter(|r|r.as_stack().components().is_none()){match r.item().id(h).as_str(){ARROW=>ordinary=ordinary.saturating_add(b.amount(h,i)),super::enchanted_arrows::ITEM=>special=special.saturating_add(b.amount(h,i)),_=>{}}}}
+    // A bag may hold more than the NPC's mobile combat budget; never truncate
+    // the actual stacks. Reserve at least one visible count for each arrow type.
+    combat_counts(ordinary,special)
+}
+fn combat_counts(ordinary:u32,special:u32)->(u8,u8){let special=special.min(u32::from(MAX_AMMO)-u32::from(ordinary>0))as u8;let normal=ordinary.min(u32::from(MAX_AMMO-special))as u8;(normal,special)}
+fn take_bag_arrow(h:&mut dyn ServerHost,e:EntityRef,special:bool)->Option<ItemResource>{
+    let id=if special{super::enchanted_arrows::ITEM}else{ARROW};let b=super::inventory_viewer::bag(e);
+    for i in 0..b.size(h){if let Some(r)=b.resource(h,i).filter(|r|r.item().id(h)==id&&r.as_stack().components().is_none()){
+        if h.transaction(|h,tx|if b.extract(h,tx,i,&r,1)==1{Ok(())}else{Err(())}).is_ok(){return Some(r)}
+    }}None
+}
+fn refund_bag(h:&mut dyn ServerHost,e:EntityRef,r:&ItemResource){
+    let b=super::inventory_viewer::bag(e);if h.transaction(|h,tx|if b.insert_any(h,tx,r,1)==1{Ok(())}else{Err(())}).is_err(){if let Some(item)=r.to_stack(1){let _=e.spawn_at_location(h,item,0.1);}}
+}
+fn read(h:&mut dyn ServerHost,e:EntityRef)->Option<(Vec<String>,Quiver)>{
+    let parsed=parse_tags(h,e);match bag_mode(h,e){Ok(true)=>{let (tags,mut q)=parsed.or_else(||Some((e.tags(h)?,Quiver::default())))?;let (a,b)=bag_count(h,e);q.ammo=a;q.enchanted=b;Some((tags,q))},Ok(false)=>parsed,Err(_)=>None}
+}
+fn save(h:&mut dyn ServerHost,e:EntityRef,tags:&[String],mut q:Quiver)->bool{
+    match bag_mode(h,e){Ok(true)=>{q.ammo=0;q.enchanted=0},Err(_)=>return false,_=>{}}
     let tag=q.tag();
     if !tags.iter().any(|t|t==&tag)&&!e.add_tag(h,&tag){return false;}
     for t in tags.iter().filter(|s|Quiver::parse(s).is_some()&&**s!=tag){let _=e.remove_tag(h,t);}
@@ -82,14 +118,14 @@ pub fn seed(h:&mut dyn ServerHost,e:EntityRef,k:&str){
     if l.equipment(h,EquipmentSlot::OffHand).is_some()||super::villager_society::scout(k){if super::npc_bow::seed(h,e,bow)&&!save(h,e,&tags,q){super::npc_bow::undo_seed(h,e);}return;}
     if save(h,e,&tags,q)&&l.set_equipment(h,EquipmentSlot::OffHand,Some(bow)).ok()!=Some(true){let _=e.remove_tag(h,&q.tag());}
 }
-pub fn remaining(h:&dyn Host,e:EntityRef)->u8{read(h,e).map(|(_,q)|q.total()).unwrap_or(0)}
-pub fn loot_ammo(h:&dyn Host,e:EntityRef,k:&str)->Vec<ItemStack>{
-    if !supports(k){return Vec::new();}let Some((_,q))=read(h,e)else{return Vec::new();};
+pub fn remaining(h:&mut dyn ServerHost,e:EntityRef)->u8{read(h,e).map(|(_,q)|q.total()).unwrap_or(0)}
+pub fn loot_ammo(h:&mut dyn ServerHost,e:EntityRef,k:&str)->Vec<ItemStack>{
+    if !supports(k)||bag_mode(h,e)!=Ok(false){return Vec::new();}let Some((_,q))=read(h,e)else{return Vec::new();};
     [(ARROW,q.ammo),(super::enchanted_arrows::ITEM,q.enchanted)].into_iter().filter_map(|(id,n)|{if n==0{return None;}let mut s=super::make_stack(h,id)?;s.set_count(u32::from(n)).ok()?;Some(s)}).collect()
 }
 pub fn observe(h:&mut dyn ServerHost,e:EntityRef,k:&str,near:&[(EntityRef,[f64;3],String)],tick:u64){
-    if tick%20!=0||!supports(k)||h.mob(e).is_none_or(|m|m.no_ai(h)==Some(true)){return;}
-    if bow_hand(h,e).is_none()&&!super::npc_bow::has(h,e){return;}
+    if tick%20!=0||!supports(k)||!super::villager_society::has_bow(h,e)||h.mob(e).is_none_or(|m|m.no_ai(h)==Some(true)){return;}
+    if bow_hand(h,e).is_none()&&!super::npc_bow::has(h,e)&&!(super::inventory_viewer::supports(k)&&super::npc_bow::reserve_from_bag(h,e)){return;}
     let Some(at)=e.position(h)else{return;};
     // A real picked-up bow in an old world starts with an empty quiver, not
     // free ammo. Only fresh designated spawn kits start with ammunition.
@@ -105,6 +141,10 @@ pub fn observe(h:&mut dyn ServerHost,e:EntityRef,k:&str,near:&[(EntityRef,[f64;3
         if drop.target(h).is_some()||!drop.pickup_delay(h).is_some_and(|x|x<=0){continue;}
         let Some(stack)=drop.stack(h).filter(|s|matches!(s.item().id(h).as_str(),ARROW|super::enchanted_arrows::ITEM)&&s.components().is_none())else{continue;};
         let count=stack.count().min(u32::from(MAX_AMMO-q.total()));if count==0{continue;}
+        if bag_mode(h,e)==Ok(true){
+            let b=super::inventory_viewer::bag(e);let r=ItemResource::of(&stack);let source=ItemPlace::ItemEntity{id:item.id()};
+            if h.transaction(|h,tx|{if source.extract(h,tx,&r,count)!=count||b.insert_any(h,tx,&r,count)!=count{Err(())}else{Ok(())}}).is_ok(){if let Some(level)=e.level(h){let _=level.play_sound(h,"minecraft:entity.item.pickup",at,SoundSource::Players,0.3,1.);}}break
+        }
         let next=q.transfer(stack.item().id(h)==super::enchanted_arrows::ITEM,count as i16);
         if !save(h,e,&tags,next){return;}
         let accepted=if stack.count()==count{item.discard(h)}else{
@@ -208,7 +248,7 @@ impl RangedNpc{
         let _=e.uuid(h);let _=t.uuid(h);
         let (Some(owner),Some(target),Some(now),Some((_,q)))=(link(h,e),link(h,t),e.level(h).and_then(|l|l.game_time(h)),read(h,e))else{return false;};
         if q.choose(prefer_enchanted(h,t)).is_none()||now<q.cooldown||!self.state.lock().is_ok_and(|s|s.attacks.contains_key(&owner.uuid)||s.attacks.len()<LIMIT){return false;}
-        let hand=if let Some(hand)=bow_hand(h,e){hand}else if super::npc_bow::equip(h,e){Hand::Main}else{return false;};
+        let hand=if let Some(hand)=bow_hand(h,e){hand}else if (super::npc_bow::has(h,e)||super::inventory_viewer::supports(k)&&super::npc_bow::reserve_from_bag(h,e))&&super::npc_bow::equip(h,e){Hand::Main}else{return false;};
         let previous=self.state.lock().ok().and_then(|s|s.attacks.get(&owner.uuid).copied());
         if previous.is_some_and(|a|a.target!=target||a.hand!=hand){
             if let Some(l)=h.living(e){if l.used_item_hand(h)==Some(previous.unwrap().hand){let _=l.release_using_item(h);}}
@@ -230,6 +270,11 @@ impl RangedNpc{
         }
         let restored=super::npc_bow::restore(h,e);
         if let Ok(mut s)=self.state.lock(){s.attacks.remove(&a.owner.uuid);if !restored&&s.recovery.len()<128&&!s.recovery.contains(&e.id()){s.recovery.push_back(e.id());}}
+    }
+    pub fn pause(&self,h:&mut dyn ServerHost,e:EntityRef)->bool{
+        let action=e.known_uuid(h).and_then(|u|self.state.lock().ok().and_then(|s|s.attacks.get(&u).copied()));
+        if let Some(a)=action{let now=e.level(h).and_then(|l|l.game_time(h)).unwrap_or(0);self.stop(h,e,a,now);}
+        super::npc_bow::restore(h,e)
     }
     pub fn hears(&self)->bool{self.state.lock().is_ok_and(|s|s.flight_until>s.tick)}
     pub fn impact(&self,h:&mut dyn ServerHost,event:&ProjectileImpactEvent<'_>)->Flow{
@@ -265,14 +310,15 @@ impl RangedNpc{
                         let Some((tags,q))=read(h,e)else{self.stop(h,e,a,now);continue;};
                         let Some(special)=q.choose(prefer_enchanted(h,t))else{self.stop(h,e,a,now);continue;};
                         let next=q.transfer(special,-1);
-                        if !save(h,e,&tags,next){self.stop(h,e,a,now);continue;}
+                        let from_bag=bag_mode(h,e)==Ok(true);
+                        let consumed=if from_bag{let Some(item)=take_bag_arrow(h,e,special)else{self.stop(h,e,a,now);continue;};Some(item)}else{if !save(h,e,&tags,next){self.stop(h,e,a,now);continue;}None};
                         let _=l.release_using_item(h);super::poses::send(h,e,super::poses::CLEAR);
                         budget-=1;
                         if fire(h,e,t,a.hand,special){
                             let _=l.hurt_and_break(h,hand_slot(a.hand),1);
                             if let Ok(mut s)=self.state.lock(){s.flight_until=tick.saturating_add(400);}
                             a.shots=a.shots.saturating_add(1);
-                        }else if let Some(tags)=e.tags(h){let _=save(h,e,&tags,next.rollback(q));}
+                        }else if let Some(item)=consumed.as_ref(){refund_bag(h,e,item);}else if let Some(tags)=e.tags(h){let _=save(h,e,&tags,next.rollback(q));}
                         a.drawn=None;a.next=now.saturating_add(REST);
                         let swap=a.shots>=2&&level.with_random(h,|r|r.next_float()<0.35).unwrap_or(false);
                         if swap||remaining(h,e)==0{self.stop(h,e,a,now);continue;}
@@ -305,4 +351,9 @@ mod tests{
         assert!(v[0]>1.5&&v[1]>0.3&&v[2]==0.);assert!(trajectory(a,a,[0.;3]).is_none());
         assert!(segment_dist2([5.,2.,0.2],a,b)<0.05);assert!(segment_dist2([5.,2.,2.],a,b)>3.9);
     }
+}
+
+#[test]fn preserved_bag_inventory_combat_budget(){
+ assert_eq!(combat_counts(64,64),(1,23));assert_eq!(combat_counts(0,900),(0,24));assert_eq!(combat_counts(9,4),(9,4));
+ assert_eq!(mdecode(&mencode(&1).unwrap()).unwrap(),1);assert!(mdecode(&mencode(&0).unwrap()).is_err());
 }

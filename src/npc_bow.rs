@@ -84,6 +84,20 @@ pub fn restore(h:&mut dyn ServerHost,e:EntityRef)->bool{
     if l.set_equipment(h,EquipmentSlot::MainHand,original).ok()!=Some(true){return false;}
     let p=j.pickup;let done=if j.bow.is_some(){j.phase=READY;j.main=None;save(h,e,j)}else{clear(h,e)};if done{set_pickup(h,e,p);}done
 }
+// The SDK journals both attached inventory slots and the spare-bow
+// attachment, so this transfer is atomic even if a menu click is refused.
+pub fn move_reserve_to_bag(h:&mut dyn ServerHost,e:EntityRef)->bool{
+    if !restore(h,e){return false}let Some(j)=read(h,e)else{return true};if j.phase!=READY{return false}
+    let Some(bow)=stack(h,j.bow.as_ref())else{return false};let resource=ItemResource::of(&bow);
+    h.transaction(|h,tx|{if super::inventory_viewer::bag(e).insert_any(h,tx,&resource,1)!=1||!clear(h,e){Err(())}else{Ok(())}}).is_ok()
+}
+pub fn reserve_from_bag(h:&mut dyn ServerHost,e:EntityRef)->bool{
+    if has(h,e){return true}let bag=super::inventory_viewer::bag(e);
+    for i in 0..bag.size(h){if let Some(r)=bag.resource(h,i).filter(|r|r.item().id(h)=="minecraft:bow"){
+        let Some(bow)=r.to_stack(1)else{return false};
+        return h.transaction(|h,tx|{if bag.extract(h,tx,i,&r,1)!=1||!seed(h,e,bow){Err(())}else{Ok(())}}).is_ok()
+    }}false
+}
 fn reserve_on_death(phase:i32,main_restored:bool,marked_held:bool)->bool{
     !marked_held&&(phase==READY||matches!(phase,PREPARE|RESTORE)&&main_restored)
 }

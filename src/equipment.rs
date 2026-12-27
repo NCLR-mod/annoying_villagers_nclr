@@ -31,6 +31,7 @@ fn eligible(kind: &str, item: &str) -> bool {
     if !super::npc(kind) {
         return false;
     }
+    if super::inventory_viewer::supports(kind){return item!="minecraft:air";}
     if item=="minecraft:bow"&&super::ranged_npc::supports(kind){return true;}
     if item.starts_with(NS) {
         return true;

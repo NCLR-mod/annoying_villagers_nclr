@@ -39,17 +39,17 @@ fn valid(h:&dyn ServerHost,owner:EntityRef,target:EntityRef)->bool{owner.level(h
 fn scythe_bonus(h:&dyn ServerHost,owner:EntityRef)->f32{
     h.living(owner).and_then(|l|l.equipment(h,EquipmentSlot::MainHand)).filter(|s|s.item().id(h)=="annoying_villagers_nclr:ender_slayer_scythe").and_then(|s|s.enchantments().iter().find(|(id,_)|id=="minecraft:sharpness").map(|(_,n)|*n)).filter(|n|*n>0).map(|n|0.5+0.5*n.min(10)as f32).unwrap_or(0.)
 }
-fn clear(h:&dyn ServerHost,l:LevelRef,p:[f64;3])->bool{
+pub(crate) fn clear(h:&dyn ServerHost,l:LevelRef,p:[f64;3])->bool{
     l.is_loaded(h,p.map(|v|v.floor()as i32))&&l.has_collisions(h,[p[0]-1.375,p[1],p[2]-1.375,p[0]+1.375,p[1]+2.75,p[2]+1.375])==Some(false)
 }
-fn spawn_pos(h:&dyn ServerHost,e:EntityRef)->Option<[f64;3]>{let (l,p)=(e.level(h)?,e.position(h)?);for y in [2.,5.,8.,12.]{for (x,z) in [(3.0,0.),(-3.,0.),(0.,3.),(0.,-3.),(0.,0.)]{let q=[p[0]+x,p[1]+y,p[2]+z];if clear(h,l,q){return Some(q);}}}None}
-fn fly(h:&mut dyn ServerHost,e:EntityRef,l:LevelRef,p:[f64;3],speed:f64){
+pub(crate) fn spawn_pos(h:&dyn ServerHost,e:EntityRef)->Option<[f64;3]>{let (l,p)=(e.level(h)?,e.position(h)?);for y in [2.,5.,8.,12.]{for (x,z) in [(3.0,0.),(-3.,0.),(0.,3.),(0.,-3.),(0.,0.)]{let q=[p[0]+x,p[1]+y,p[2]+z];if clear(h,l,q){return Some(q);}}}None}
+pub(crate) fn fly(h:&mut dyn ServerHost,e:EntityRef,l:LevelRef,p:[f64;3],speed:f64){
     if !clear(h,l,p){return;}let Some(a)=e.position(h)else{return;};let d:[f64;3]=std::array::from_fn(|i|p[i]-a[i]);let n=d.iter().map(|v|v*v).sum::<f64>().sqrt();if !n.is_finite()||n<0.04{return;}
     let next=d.map(|v|v*(speed/n).min(1.));let q=std::array::from_fn(|i|a[i]+next[i]);if !clear(h,l,q){return;}
     let _=e.move_self(h,next);let _=e.set_velocity(h,[0.;3]);let yaw=(-d[0].atan2(d[2])).to_degrees()as f32;let pitch=(-d[1].atan2(d[0].hypot(d[2]))).to_degrees()as f32;let _=e.set_rotation(h,yaw,pitch.clamp(-45.,45.));
 }
-fn orbit(at:[f64;3],r:usize,n:i64,u:u128)->[f64;3]{let a=(n.rem_euclid(4000)as f64)*0.025+r as f64*std::f64::consts::TAU/3.+(u%628)as f64*0.01;[at[0]+a.cos()*10.,at[1]+12.+(a*1.7).sin()*2.,at[2]+a.sin()*10.]}
-fn body(h:&mut dyn ServerHost,e:EntityRef){if let Some(m)=h.mob(e){if m.no_ai(h)!=Some(true){let _=m.set_no_ai(h,true);}let _=m.set_persistence_required(h);let _=m.set_can_pick_up_loot(h,false);let _=m.set_target(h,None);}if e.no_gravity(h)!=Some(true){let _=e.set_no_gravity(h,true);}}
+pub(crate) fn orbit(at:[f64;3],r:usize,n:i64,u:u128)->[f64;3]{let a=(n.rem_euclid(4000)as f64)*0.025+r as f64*std::f64::consts::TAU/3.+(u%628)as f64*0.01;[at[0]+a.cos()*10.,at[1]+12.+(a*1.7).sin()*2.,at[2]+a.sin()*10.]}
+pub(crate) fn body(h:&mut dyn ServerHost,e:EntityRef){if let Some(m)=h.mob(e){if m.no_ai(h)!=Some(true){let _=m.set_no_ai(h,true);}let _=m.set_persistence_required(h);let _=m.set_can_pick_up_loot(h,false);let _=m.set_target(h,None);}if e.no_gravity(h)!=Some(true){let _=e.set_no_gravity(h,true);}}
 fn owned(h:&dyn ServerHost,owner:u128,r:usize,id:u128)->Option<EntityRef>{h.entity_by_uuid(EntityUuid(id)).filter(|e|super::kind_of(h,*e).as_deref()==Some(DRAGON)&&member(h,*e)==Some((r,owner))&&e.is_alive(h)==Some(true))}
 fn crystal(h:&dyn ServerHost,dragon:EntityRef)->Option<EntityRef>{let id=dragon.known_uuid(h)?;dragon.passengers(h)?.into_iter().find(|&e|super::kind_of(h,e).as_deref()==Some(CRYSTAL)&&e.is_alive(h)==Some(true)&&e.tags(h).is_some_and(|t|t.iter().any(|s|s.strip_prefix(CROWN).and_then(uuid)==Some(id))))}
 fn mount_crystal(h:&mut dyn ServerHost,d:EntityRef)->bool{
@@ -57,7 +57,7 @@ fn mount_crystal(h:&mut dyn ServerHost,d:EntityRef)->bool{
     let Some(e)=l.spawn_mob(h,CRYSTAL,[p[0],p[1]+2.8,p[2]],SpawnReason::MobSummoned)else{return false;};
     let Some((r,owner))=member(h,d)else{let _=e.discard(h);return false;};if !e.add_tag(h,&format!("{CROWN}{u:032x}"))||!e.add_tag(h,&format!("{MEMBER}{r}_{owner:032x}")){let _=e.discard(h);return false;}body(h,e);if !e.start_riding(h,d,true){let _=e.discard(h);return false;}true
 }
-fn retire_actor(h:&mut dyn ServerHost,e:EntityRef){for p in e.passengers(h).unwrap_or_default(){if super::kind_of(h,p).as_deref()==Some(CRYSTAL){let _=p.discard(h);}else{let _=p.stop_riding(h);}}let _=e.discard(h);}
+pub(crate) fn retire_actor(h:&mut dyn ServerHost,e:EntityRef){for p in e.passengers(h).unwrap_or_default(){if super::kind_of(h,p).as_deref()==Some(CRYSTAL){let _=p.discard(h);}else{let _=p.stop_riding(h);}}let _=e.discard(h);}
 #[derive(Clone,Copy,Default)]
 struct Slot{uuid:Option<u128>,entity_id:Option<u32>,missing:i64,rise:i64,beam:i64,attack:i64}
 #[derive(Clone,Copy)]
@@ -76,7 +76,7 @@ impl ReaperDragons{
     fn clean_actors(&self,h:&mut dyn ServerHost){
         let actors=self.state.lock().map(|s|s.actors.clone()).unwrap_or_default();let mut keep=HashMap::new();
         for (id,l) in actors{let Some(e)=resolve(h,l)else{continue;};if e.is_alive(h)!=Some(true){continue;}
-            let Some((r,u))=member(h,e)else{retire_actor(h,e);continue;};
+            if super::player_dragon::owner(h,e).is_some(){continue}let Some((r,u))=member(h,e)else{retire_actor(h,e);continue;};
             let dragon=if super::kind_of(h,e).as_deref()==Some(CRYSTAL){e.tags(h).and_then(|tags|tags.iter().find_map(|t|uuid(t.strip_prefix(CROWN)?)))}else{Some(id)};
             if dragon.is_none()||super::null_weapons::retired(h,u)||h.entity_by_uuid(EntityUuid(u)).is_some_and(|o|claims(h,o)[r]!=dragon){retire_actor(h,e);continue;}
             keep.insert(id,l);
@@ -86,7 +86,7 @@ impl ReaperDragons{
     fn observe(&self,h:&mut dyn ServerHost,e:EntityRef){
         match super::kind_of(h,e).as_deref(){
             Some(REAPER)=>{let Some(l)=link(h,e)else{return;};let claims=claims(h,e);let Some(now)=e.level(h).and_then(|l|l.game_time(h))else{return;};let init=e.tags(h).is_some_and(|t|t.iter().any(|s|s==INIT));let next=ready(h,e);if let Ok(mut s)=self.state.lock(){if let Some(o)=s.owners.get_mut(&l.uuid){o.link=l;}else if s.owners.len()<MAX_OWNERS{s.owners.insert(l.uuid,Owner{link:l,slots:claims.map(|u|Slot{uuid:u,missing:now+200,..Slot::default()}),target:None,pending:None,next,init,mount_at:now,recall:0});}}},
-            Some(DRAGON)=>{self.track(h,e);let Some((r,u))=member(h,e)else{retire_actor(h,e);return;};if super::null_weapons::retired(h,u){retire_actor(h,e);return;}body(h,e);if let Some(o)=h.entity_by_uuid(EntityUuid(u)).filter(|e|super::kind_of(h,*e).as_deref()==Some(REAPER)){if claims(h,o)[r]!=e.known_uuid(h){retire_actor(h,e);}}},
+            Some(DRAGON)=>{if super::player_dragon::owner(h,e).is_some(){return}self.track(h,e);let Some((r,u))=member(h,e)else{retire_actor(h,e);return;};if super::null_weapons::retired(h,u){retire_actor(h,e);return;}body(h,e);if let Some(o)=h.entity_by_uuid(EntityUuid(u)).filter(|e|super::kind_of(h,*e).as_deref()==Some(REAPER)){if claims(h,o)[r]!=e.known_uuid(h){retire_actor(h,e);}}},
             Some(CRYSTAL)=>{self.track(h,e);let dragon=e.tags(h).and_then(|t|t.iter().find_map(|s|uuid(s.strip_prefix(CROWN)?)));if dragon.is_none(){let _=e.discard(h);return;}if let Some((r,u))=member(h,e){if r!=2||super::null_weapons::retired(h,u)||h.entity_by_uuid(EntityUuid(u)).is_some_and(|o|claims(h,o)[2]!=dragon){let _=e.discard(h);return;}}else{let _=e.discard(h);return;}body(h,e);if let Some(d)=dragon.and_then(|u|h.entity_by_uuid(EntityUuid(u))){if super::kind_of(h,d).as_deref()!=Some(DRAGON)||member(h,d).is_none_or(|(r,_)|r!=2){let _=e.discard(h);}else if e.vehicle(h)!=Some(d)&&d.passengers(h).is_some_and(|p|p.is_empty()){let _=e.start_riding(h,d,true);}}},
             _=>{}
         }
@@ -114,14 +114,14 @@ impl ReaperDragons{
         body(h,d);let _=d.set_custom_name(h,Some(Text::literal(format!("Herobrine · {}",ROLES[r]))));let _=d.set_custom_name_visible(h,true);if let Some(l)=h.living(d){let _=l.set_health(h,150.);}
         if r==2{let _=mount_crystal(h,d);}self.particles(h,l,1,pos,30);let _=d.play_sound(h,"minecraft:entity.ender_dragon.growl",1.5,0.8);Some(Slot{uuid:Some(id),entity_id:Some(d.id()),rise:now+120,missing:now+200,attack:now+140,..Slot::default()})
     }
-    fn ray_beam(&self,h:&mut dyn ServerHost,owner:EntityRef,d:EntityRef,t:EntityRef){
+    pub(crate) fn ray_beam(&self,h:&mut dyn ServerHost,owner:EntityRef,d:EntityRef,t:EntityRef){
         if !valid(h,owner,t){return;}let (Some(l),Some(a),Some(b))=(d.level(h),d.eye_position(h),t.eye_position(h))else{return;};
         let Some(hit)=l.clip(h,a,b,ClipBlock::Collider,ClipFluid::None)else{return;};let end=hit.location;
         if let Some(key)=self.particles.lock().ok().and_then(|p|p.as_ref().map(|v|v[0])){let ps:Vec<_>=(1..=10).map(|i|std::array::from_fn(|j|a[j]+(end[j]-a[j])*i as f64/10.)).collect();let _=l.send_particles_at(h,&ParticleOptions::simple(key),None,&ps,[0.06;3],0.01,1);}
         let delta:[f64;3]=std::array::from_fn(|i|b[i]-a[i]);let _=d.set_rotation(h,(-delta[0].atan2(delta[2])).to_degrees()as f32,(-delta[1].atan2(delta[0].hypot(delta[2]))).to_degrees()as f32);
         if let Some(hits)=l.ray_trace_entities(h,a,end,0.45,Some(d)){for hit in hits.into_iter().filter(|x|x.entity.id()!=d.id()).take(4){if valid(h,owner,hit.entity){let amount=2.+scythe_bonus(h,owner);let _=hit.entity.hurt(h,"minecraft:indirect_magic",amount,Some(d),Some(owner));}}}
     }
-    fn meteor(&self,h:&mut dyn ServerHost,d:EntityRef,t:EntityRef)->bool{
+    pub(crate) fn meteor(&self,h:&mut dyn ServerHost,d:EntityRef,t:EntityRef)->bool{
         let (Some(a),Some(b),Some(l),Ok(kind),Some(ammo))=(d.eye_position(h),t.eye_position(h),h.living(d),Identifier::parse(METEOR),super::make_stack(h,METEOR))else{return false;};let delta:[f64;3]=std::array::from_fn(|i|b[i]-a[i]);let yaw=(-delta[0].atan2(delta[2])).to_degrees()as f32;let pitch=(-delta[1].atan2(delta[0].hypot(delta[2]))).to_degrees()as f32;let _=d.set_rotation(h,yaw,pitch);h.spawn_projectile_from_rotation(l,&kind,&ammo,0.,1.6,0.).is_some()
     }
     pub fn impact(&self,h:&mut dyn ServerHost,e:&ProjectileImpactEvent<'_>)->Flow{

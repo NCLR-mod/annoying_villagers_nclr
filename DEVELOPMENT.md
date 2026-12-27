@@ -87,3 +87,9 @@
 - 初次 lethal 阻止死亡，1 HP，持久化一次性状态，暂停普通 AI 和自身旧延时攻击；若非致死后剩 <=1 HP，由 SDK post damage 队列尽快进入阶段。安全四方位置生成最多 4 个可被击败的低级暗影分身，献祭时可阻止回满、粒子连接到 Boss。全部耗尽或 Boss 满血、或 30 秒安全上限后恢复 AI、记录第二形态，不重复复活；管理员 generic_kill/out_of_world 不被永久拦截。高级六类主要武器按原版 3/3/3 附魔（暗影 5/5/3），Null 的武器实体后续单独实现。Boss 血条显示献祭中和第二形态。
 - 采用现有许可内置实体及资源，不新增游戏破坏性方块。每次世界最多追踪 16 个同时仪式、64 个献祭分身；安全落点/服务器上限可减少数量。UUID+存档时间标签防止重复生成，加载后恢复处理，过期或失去宿主的仪式成员清理。重载掉帧/区块卸载的实机边界尚待测试。与原版的完整召唤演员、Rig 动画、Null 悬浮兵器升级、死神三龙、抗击退/眩晕细节仍有差距。
 - 53/53 Rust 单元测试通过、WASM cargo check 通过，670 JSON 资源检查通过。尚未打包进已交付的 preview.2，后续版本纳入。
+
+## 暗影 HIM 三槽 DarkOb 悬浮黑曜石（候选）
+- 对照 3.0.7 [ShadowHerobrineEntity.java](https://github.com/PlaIsMe/AnnoyingLib/blob/annoyingvillagers-26.1.2/src/main/java/com/pla/annoyingvillagers/entity/ShadowHerobrineEntity.java)、[召集目标](https://github.com/PlaIsMe/AnnoyingLib/blob/annoyingvillagers-26.1.2/src/main/java/com/pla/annoyingvillagers/entity/goal/ShadowHerobrineSummonDarkObGoal.java)、[射击目标](https://github.com/PlaIsMe/AnnoyingLib/blob/annoyingvillagers-26.1.2/src/main/java/com/pla/annoyingvillagers/entity/goal/ShadowHerobrineShootDarkObGoal.java)、[BlockProjectileEntity.java](https://github.com/PlaIsMe/AnnoyingLib/blob/annoyingvillagers-26.1.2/src/main/java/com/pla/annoyingvillagers/entity/BlockProjectileEntity.java)：上方眼高+2，左右随 yaw 转动各 2 格，原版短柱命中 10 点，完全第二形态可约 50% 格挡触发然后消耗单槽、40 tick 冷却，耗尽 200–599 tick 再召集。机枪优先不同时释放。
+- `shadow_pillars.rs` 使用 SDK 原生 item_display 映射三槽，以现有授权暗影黑曜石贴图制作独立短柱物品和 10 点真实投射物。预警约 40 tick（移动端适配，不声称原 Rig 时长），按上/左/右发射，全部 Boss 总量最多 12 个、每 tick 最多 3 发；第二形态已追踪的有效攻击者才可触发格挡、消费上/右/左一槽并反击，不叠加无条件免疫。SDK 投射物挂载/移位/速度接口按固定源实现核对，尚未验证设备实际渲染。命中适配 slowness、不命中盟友和创/旁观玩家；原版 indirectMagic/完整眩晕及原专属区分箭种仍待扩展。
+- 充能/射击/格挡冷却在 Boss 持久化 tag，装饰 display 与 UUID/槽位绑定；区块重载清除旧 display 后恢复，进入献祭清空，死亡/离场/跨维度清理，不永久改变地形，投射物请求失败不无限重试。尚需实测原版水陆战斗、多人齐射、重载与帧率。
+- 新增真实实体及物品 ID 各 1，55/55 Rust 单测、WASM cargo check、674 JSON 及本地资源引用检查通过。preview.2 不包含此次或七高级分身第二阶段候选。

@@ -216,5 +216,7 @@
   "entity.annoying_villagers_nclr.trident_skill_projectile": "三叉戟投射物",
   "entity.annoying_villagers_nclr.hook_skill_projectile": "钩枪投射物",
   "entity.annoying_villagers_nclr.pure_diamond_skill_projectile": "纯钻投射物",
-  "entity.annoying_villagers_nclr.poison_egg_skill_projectile": "毒鸡蛋投射物"
+  "entity.annoying_villagers_nclr.poison_egg_skill_projectile": "毒鸡蛋投射物",
+  "item.annoying_villagers_nclr.dark_obsidian_pillar_projectile": "暗影黑曜石短柱",
+  "entity.annoying_villagers_nclr.dark_obsidian_pillar_projectile": "暗影黑曜石短柱"
 }

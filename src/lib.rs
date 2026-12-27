@@ -14,6 +14,7 @@ mod rare_spawn;
 mod progression;
 mod invasion;
 mod boss_phase;
+mod shadow_pillars;
 mod elite;
 mod commanded;
 mod blades;
@@ -155,12 +156,12 @@ fn kind_of(host: &dyn mod_api::Host, ent: EntityRef) -> Option<String> { ent.kin
 fn make_stack(host: &dyn mod_api::Host, id: &str) -> Option<ItemStack> { host.item_key(&Identifier::parse(id).ok()?).map(ItemStack::of) }
 
 #[derive(Default)]
-struct VillageCombat { progression:progression::Progression, reinforcements:reinforcements::Reinforcements, signals:signal_firework::SignalFirework, phases:boss_phase::BossPhases, melee:combat_schedule::MeleeCadence, extras:additions::Extras, fx:fx::Fx, eggs:poison::Eggs, elite:elite::Elite, blades:blades::Blades, shields:tactics::Shields, pending: Mutex<VecDeque<(u32, String)>>, skins: render::SkinRenderers, skills: skills::Skills, story: story::Story, equipment: equipment::Equipment }
+struct VillageCombat { progression:progression::Progression, reinforcements:reinforcements::Reinforcements, signals:signal_firework::SignalFirework, phases:boss_phase::BossPhases, shadow:shadow_pillars::ShadowPillars, melee:combat_schedule::MeleeCadence, extras:additions::Extras, fx:fx::Fx, eggs:poison::Eggs, elite:elite::Elite, blades:blades::Blades, shields:tactics::Shields, pending: Mutex<VecDeque<(u32, String)>>, skins: render::SkinRenderers, skills: skills::Skills, story: story::Story, equipment: equipment::Equipment }
 
 #[mod_api::horizon_mod]
 impl Hooks for VillageCombat {
-    fn server_about_to_start(&self,_:&mut dyn ServerHost,_:&mut mod_api::ServerAboutToStartEvent){self.progression.reset();self.signals.reset();self.phases.reset();}
-    fn server_stopped(&self,_:&mut dyn ServerHost,_:&mut mod_api::ServerStoppedEvent){self.progression.reset();self.signals.reset();self.phases.reset();}
+    fn server_about_to_start(&self,_:&mut dyn ServerHost,_:&mut mod_api::ServerAboutToStartEvent){self.progression.reset();self.signals.reset();self.phases.reset();self.shadow.reset();}
+    fn server_stopped(&self,_:&mut dyn ServerHost,_:&mut mod_api::ServerStoppedEvent){self.progression.reset();self.signals.reset();self.phases.reset();self.shadow.reset();}
     fn player_changed_dimension(&self,h:&mut dyn ServerHost,e:&mut mod_api::PlayerChangedDimensionEvent<'_>){self.progression.dimension(h,e);}
  fn play_level_sound_at_entity(&self,h:mod_api::HostSide,e:&mut mod_api::PlayLevelSoundAtEntityEvent<'_>)->Flow{
  if !elite::ambient(&e.sound.to_string()){return Flow::Continue}
@@ -172,7 +173,7 @@ impl Hooks for VillageCombat {
  let skip=match h{mod_api::HostSide::Server(s)=>elite::at(s,e.level,e.position),mod_api::HostSide::Client(c)=>elite::at(c,e.level,e.position)};
  if skip{Flow::Cancel}else{Flow::Continue}
  }
- fn living_incoming_damage(&self,_:&mut dyn mod_api::LevelRandomHost,e:&mut mod_api::LivingIncomingDamageEvent<'_>)->Flow{if matches!(self.phases.defend(e),Flow::Cancel){Flow::Cancel}else{self.elite.defend(e)}}
+ fn living_incoming_damage(&self,h:&mut dyn mod_api::LevelRandomHost,e:&mut mod_api::LivingIncomingDamageEvent<'_>)->Flow{if matches!(self.phases.defend(e),Flow::Cancel)||matches!(self.shadow.defend(h,e),Flow::Cancel){Flow::Cancel}else{self.elite.defend(e)}}
 
     fn register(&self,registrar:&mut dyn mod_api::Registrar,_:&mod_api::RegistrationContext){self.reinforcements.register(registrar);self.phases.register(registrar);self.fx.register(registrar);self.eggs.register(registrar);self.blades.register(registrar);self.skins.poses.register(registrar);self.skills.register(registrar);self.story.register(registrar);}
     fn living_damage_post(&self,_:&mut dyn mod_api::LevelRandomHost,event:&mut mod_api::LivingDamagePostEvent<'_>){self.extras.hit(event);self.fx.hit(event);self.blades.hit(event);self.skills.damage_post(event);self.phases.hit(event);}
@@ -193,15 +194,15 @@ impl Hooks for VillageCombat {
         matches!(event.kind,IRON|BBQ).then_some(mod_api::InteractionResult::Consume)
     }
     fn right_click_block(&self,side:mod_api::HostSide,event:&mut mod_api::RightClickBlockEvent<'_>)->Flow{self.signals.click(side,event)}
-    fn hears_projectile_impacts(&self,_:&dyn mod_api::Host,event:&mut mod_api::HearsProjectileImpactsEvent){if self.eggs.watching()||self.story.hears(){event.hears=true;}}
-    fn projectile_impact(&self,host:&mut dyn ServerHost,event:&mut mod_api::ProjectileImpactEvent<'_>)->Flow{self.eggs.impact(event);self.story.impact(host,event);Flow::Continue}
+    fn hears_projectile_impacts(&self,_:&dyn mod_api::Host,event:&mut mod_api::HearsProjectileImpactsEvent){if self.eggs.watching()||self.story.hears()||self.shadow.hears(){event.hears=true;}}
+    fn projectile_impact(&self,host:&mut dyn ServerHost,event:&mut mod_api::ProjectileImpactEvent<'_>)->Flow{self.eggs.impact(event);self.story.impact(host,event);self.shadow.impact(host,event)}
 
     fn register_entity_renderers(&self,_:&mod_api::RegistrationContext,event:&mut mod_api::RegisterEntityRenderersEvent<'_>){self.skins.register(event);}
     fn register_entity_render_state_modifiers(&self,_:&mod_api::RegistrationContext,event:&mut mod_api::RegisterEntityRenderStateModifiersEvent<'_>){self.skins.modifiers(event);}
 
     fn entity_join_level(&self, _: &mut dyn ServerHost, event: &mut EntityJoinLevelEvent<'_>) -> Flow {
         if event.loaded_from_disk && tiers::tier(event.kind)==Some(tiers::Tier::High){self.shields.schedule(event.entity,None,0);}
-        self.story.observe_load(event.kind,event.entity,event.loaded_from_disk);self.phases.join(event);
+        self.story.observe_load(event.kind,event.entity,event.loaded_from_disk);self.phases.join(event);self.shadow.join(event);
         if !event.loaded_from_disk && (npc(event.kind)||event.kind==BBQ) {
             if let Ok(mut pending)=self.pending.lock() { if pending.len() < MAX_PENDING { pending.push_back((event.entity,event.kind.to_owned())); } }
         }
@@ -216,7 +217,7 @@ impl Hooks for VillageCombat {
         self.extras.tick(host,tick);self.fx.tick(host,tick);self.eggs.tick(host,tick);self.elite.tick(host,tick);
         let commanded=self.blades.orders.tick(host,tick);
         self.blades.tick(host,tick);self.shields.tick(host,tick);
-        self.skills.tick(host,tick);self.story.tick(host,tick);self.equipment.tick(host,tick);
+        self.skills.tick(host,tick);self.shadow.tick(host,tick,&self.skills);self.story.tick(host,tick);self.equipment.tick(host,tick);
         // Release the mutex before any host call. Host callbacks may reenter this package.
         let pending:Vec<_>=self.pending.lock().map(|mut q|{ let n=q.len().min(8);q.drain(..n).collect() }).unwrap_or_default();
         for (id,expected) in pending {
@@ -327,8 +328,12 @@ impl Hooks for VillageCombat {
                     // Villagers' brain does not provide a hostile melee goal; bounded path navigation
                     // and attributed manual hits supply that gameplay on this older SDK.
                     let _=mob.look_at(host,op);
+                    if kind==shadow_pillars::SHADOW{
+                        self.skills.combat(host,*entity,kind,other,best);
+                        if self.skills.barrage_active(host,*entity)||self.shadow.engage(host,*entity,other){continue;}
+                    }
                     if kind==IRON{let _=mob.set_target(host,None);}else if self.elite.act(host,*entity,kind,other,best,tick){continue}
-                    self.skills.combat(host,*entity,kind,other,best);
+                    if kind!=shadow_pillars::SHADOW{self.skills.combat(host,*entity,kind,other,best);}
                     self.story.combat(host,*entity,kind,other,best);
                     if matches!(side,Team::Raider|Team::Special|Team::Herobrine) {
                         if let Some(living)=host.living(other){let _=mob.set_target(host,Some(living));}

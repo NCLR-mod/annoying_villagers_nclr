@@ -63,3 +63,7 @@
 ## 蓝魔稀有遭遇持久化（后续源码）
 - 根据 [原版 BluedemonData.java](https://github.com/PlaIsMe/AnnoyingLib/blob/annoyingvillagers-26.1.2/src/main/java/com/pla/annoyingvillagers/spawnhandler/BluedemonData.java) 的 UUID claim 与 12000 tick 冷却，新增自然生成专属世界领取记录。每个存档最多一个受跟踪的自然蓝魔，使用 SDK 持久化 mob；只在记录写入成功后保留新实体，空闲/死亡后的 10 分钟冷却使用存档游戏时间。首次死亡进入原有第二阶段时 Flow::Cancel，不释放领取。缺失实体句柄可能是区块卸载，故不会误认死亡、跨区域复制 Boss。手动召唤与旧版未跟踪实体不变；管理员直接删除已登记实体且死亡事件未触发可能留下领取，待完善明确的恢复机制，不自动清除未知存档数据。
 - 精确进度修复后 46/46 单元测试通过；新增蓝魔领取后 48/48 测试通过，WASM cargo check 通过，669 资源 JSON 和本地引用检查通过。此次源码未混入旧的 preview.1 staging。实机未测试。
+
+## 下一轮：Java 原版黑色苦力怕信号火箭的证据
+- 已阅读 3.0.7 的 [FireworkUseEvent](https://github.com/PlaIsMe/AnnoyingLib/blob/annoyingvillagers-26.1.2/src/main/java/com/pla/annoyingvillagers/event/FireworkUseEvent.java) 与 [VillagerUtil](https://github.com/PlaIsMe/AnnoyingLib/blob/annoyingvillagers-26.1.2/src/main/java/com/pla/annoyingvillagers/util/VillagerUtil.java)：原版要求普通烟花火箭的 FIREWORKS 组件仅一个爆炸，形状 creeper，唯一颜色确切为 0x000000（须额外核查制作方式、非默认任意深色）；右键方块、至少 5 经验级、扣 5 级，生存消耗一个火箭、250 tick 冷却；50 tick 后在点击位置前方按 yaw 布阵，基础 3 名村侦+1 种随机增援，额外可有两名村侦、一名村侦队长及一名随机增援。原版最大 8 名，需适配移动端附近上限/安全落点。
+- SDK 已核实存在 `right_click_block`、`ItemStack::components` / NBT component patch、`PlayerRef::experience`、`set_experience_levels`。下一轮核对 `minecraft:fireworks` 在准确 SDK 中 Tag 的 shape/colors 类型以及 `PlayerExperience` 字段、`BlockClick` 字段和玩家 yaw API，必要时写纯组件识别测试；保留红色信号弹独立机制，不误拦普通烟花。先实现有真实组件验证及 50 tick 召集的安全方案，再补可合成/交易获得的 exact black signal，不能伪造 SDK 或将普通黑色染料产生的近似色当作原版 0x000000。

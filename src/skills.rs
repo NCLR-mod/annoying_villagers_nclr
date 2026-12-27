@@ -47,8 +47,6 @@ fn event(kind:&str,mode:Voice)->Option<&'static str>{
 #[derive(Clone,Copy)]
 pub enum Voice{Spawn,Hit,Fight,Death}
 #[derive(Clone,Copy)]
-struct Zone{owner:u32,uuid:u128,level:LevelRef,expires:u64}
-#[derive(Clone,Copy)]
 struct Transform{level:LevelRef,pos:[f64;3],attacker:i32}
 #[derive(Clone,Copy)]
 struct Barrage{owner:u32,owner_uuid:u128,target:u32,target_uuid:u128,next:u64,left:u8,interval:u64,volleys:u8}
@@ -58,7 +56,7 @@ struct Wave{owner:u32,owner_uuid:u128,level:LevelRef,pos:[f64;3],step:u8,next:u6
 struct Runtime{
     tick:u64,voices:HashMap<u32,u64>,window:u64,voice_count:u8,
     hurt:VecDeque<(u32,Voice)>,transforms:VecDeque<Transform>,
-    zones:Vec<Zone>,awakens:HashMap<u128,u64>,boss_cd:HashMap<u128,u64>,barrages:Vec<Barrage>,waves:Vec<Wave>,
+    awakens:HashMap<u128,u64>,boss_cd:HashMap<u128,u64>,barrages:Vec<Barrage>,waves:Vec<Wave>,
 }
 #[derive(Default)]
 pub struct Skills{state:Mutex<Runtime>,particle_keys:Mutex<Option<(ParticleKey,ParticleKey,ParticleKey)>>}
@@ -201,15 +199,6 @@ impl Skills{
         }
         Flow::Continue
     }
-    fn start_zone(&self,host:&mut dyn ServerHost,owner:EntityRef)->bool{
-        let (Some(level),Some(pos),Some(uuid))=(owner.level(host),owner.position(host),owner.uuid(host))else{return false};
-        let admitted=if let Ok(mut s)=self.state.lock(){
-            if s.zones.len()>=12 || s.zones.iter().any(|z|z.owner==owner.id()){false}
-            else{let expires=s.tick+100;s.zones.push(Zone{owner:owner.id(),uuid,level,expires});true}
-        }else{false};
-        if admitted{sound(host,owner,"electrify",0.9);self.particles(host,level,pos,"minecraft:electric_spark",28,[2.5,0.5,2.5]);}
-        admitted
-    }
     fn start_wave(&self,host:&mut dyn ServerHost,owner:EntityRef)->bool{
         let (Some(level),Some(pos),Some(owner_uuid))=(owner.level(host),owner.position(host),owner.known_uuid(host))else{return false};
         let admitted=if let Ok(mut s)=self.state.lock(){
@@ -250,7 +239,7 @@ impl Skills{
         if !is_boss(kind)&&kind!="annoying_villagers_nclr:blue_demon"{return}
         // Zombie templates can burn in sunlight; these story NPCs do not inherit that trait.
         if entity.fire_ticks(host).unwrap_or(0)>0{let _=entity.set_remaining_fire_ticks(host,0);}
-        if matches!(kind,"annoying_villagers_nclr:null"|"annoying_villagers_nclr:reaper_herobrine"){return;} // dedicated persistent summon controllers
+        if matches!(kind,"annoying_villagers_nclr:null"|"annoying_villagers_nclr:reaper_herobrine"|"annoying_villagers_nclr:blue_demon"){return;} // dedicated persistent summon controllers
         // Distant targets must not consume the nearby electric-field cooldown.
         if !skill_range_ready(kind,distance2)||!safe_target(host,target)||super::friends(host,entity,target){return}
         let (Some(owner_uuid),Some(target_uuid))=(entity.known_uuid(host),target.known_uuid(host))else{return};
@@ -259,13 +248,11 @@ impl Skills{
             if s.boss_cd.get(&owner_uuid).is_some_and(|t|*t>now){false}
             else{
                 if s.boss_cd.len()>512{s.boss_cd.retain(|_,v|*v>now);}
-                s.boss_cd.insert(owner_uuid,now+if kind=="annoying_villagers_nclr:blue_demon"{1200}else if kind=="annoying_villagers_nclr:glaive_herobrine"{600}else if kind=="annoying_villagers_nclr:sledgehammer_herobrine"{1200}else{barrage_cooldown(kind,now,entity.id())});true
+                s.boss_cd.insert(owner_uuid,now+if kind=="annoying_villagers_nclr:glaive_herobrine"{600}else if kind=="annoying_villagers_nclr:sledgehammer_herobrine"{1200}else{barrage_cooldown(kind,now,entity.id())});true
             }
         }else{false};
         if !admitted{return}
-        if kind=="annoying_villagers_nclr:blue_demon" {
-            if distance2<=25.0 && !self.start_zone(host,entity){if let Ok(mut s)=self.state.lock(){s.boss_cd.remove(&owner_uuid);}}
-        }else if let Some((duration,interval,volleys))=barrage_spec(kind) {
+        if let Some((duration,interval,volleys))=barrage_spec(kind) {
             let admitted=if let Ok(mut s)=self.state.lock(){
                 if s.barrages.len()>=8||s.barrages.iter().any(|b|b.owner==entity.id()){false}
                 else{let next=s.tick+1;s.barrages.push(Barrage{owner:entity.id(),owner_uuid,target:target.id(),target_uuid,next,left:duration,interval,volleys});true}
@@ -293,10 +280,9 @@ impl Skills{
         }
     }
     pub fn tick(&self,host:&mut dyn ServerHost,now:u64){
-        let (hurt,transforms,zones,awakened,shots,waves)=if let Ok(mut s)=self.state.lock(){
+        let (hurt,transforms,awakened,shots,waves)=if let Ok(mut s)=self.state.lock(){
             s.tick=now;let n=s.hurt.len().min(12);let h=s.hurt.drain(..n).collect::<Vec<_>>();
             let n=s.transforms.len().min(2);let t=s.transforms.drain(..n).collect::<Vec<_>>();
-            s.zones.retain(|z|z.expires>now);
             s.awakens.retain(|_,until|*until>now);
             let mut shots=Vec::new();
             let mut budget=4u8;
@@ -308,7 +294,7 @@ impl Skills{
             let mut waves=Vec::new();
             for w in &mut s.waves{if w.next<=now&&w.step<4{waves.push(*w);w.step+=1;w.next=now+2;}}
             s.waves.retain(|w|w.step<4);
-            (h,t,if now%10==0{s.zones.clone()}else{Vec::new()},s.awakens.clone(),shots,waves)
+            (h,t,s.awakens.clone(),shots,waves)
         }else{return};
         for(id,mode)in hurt{if let Some(ent)=host.entity(id){if let Some(k)=kind(host,ent){self.voice(host,ent,&k,mode);}}}
         for t in transforms{
@@ -367,18 +353,6 @@ impl Skills{
             let ent=p.entity();
             if awakened.contains_key(&p.uuid())&&stack_is(host,ent,EquipmentSlot::MainHand,SWORD){buff(host,ent);awakening_model(host,ent,true)}
             else {awakening_model(host,ent,false);if host.living(ent).and_then(|l|l.attribute_modifiers(host,"minecraft:attack_speed")).is_some_and(|m|m.iter().any(|v|v.id.to_string()==SPEED_ID)){clear_buff(host,ent)}}
-        }
-        for z in zones{
-            let Some(owner)=host.entity(z.owner).filter(|o|o.known_uuid(host)==Some(z.uuid))else{continue};
-            if owner.level(host)!=Some(z.level)||owner.is_alive(host)!=Some(true)||host.mob(owner).is_some_and(|m|m.no_ai(host)==Some(true)){continue}
-            let Some(p)=owner.position(host) else{continue};let r=2.5;
-            let Some(entities)=z.level.entities_in(host,[p[0]-r,p[1]-r,p[2]-r],[p[0]+r,p[1]+r,p[2]+r])else{continue};
-            for e in entities.into_iter().take(16){
-                if e.id()==z.owner||!safe_target(host,e){continue}
-                if super::tactics::allied(kind(host,owner),kind(host,e)){continue}
-                let _=e.hurt(host,"minecraft:magic",4.0,Some(owner),Some(owner));
-            }
-            self.particles(host,z.level,[p[0],p[1]+0.2,p[2]],"minecraft:electric_spark",16,[r,0.4,r]);
         }
     }
 }

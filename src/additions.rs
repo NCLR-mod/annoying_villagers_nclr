@@ -186,7 +186,7 @@ const BED: &str = "av_bed@";
 // Existing preview saves may already have a legacy one-use protection marker.
 // The actual placed Enchant Bed no longer creates that approximate marker.
 pub fn save(h: &mut dyn ServerHost, ev: &LivingDeathEvent<'_>) -> Option<Flow> {
-    if ev.kind != "minecraft:player" {
+    if ev.cancelled || matches!(ev.source.damage_type,"minecraft:generic_kill"|"minecraft:out_of_world") || ev.kind != "minecraft:player" {
         return None;
     }
     let p = h

@@ -1,6 +1,7 @@
 //! The original item places a two-block-long, one-anchor enchant bed. Using
 //! its actual block pays one level and changes the player's native forced
-//! respawn point. Do not consume an item in the air or fabricate resurrection.
+//! respawn point. The original EnchantBedDeathEvent consumes the paid
+//! effect on an attacker-caused death, reviving once and returning the player.
 use mod_api::*;
 const ITEM:&str="annoying_villagers_nclr:enchant_bed_item";
 const BED:&str="annoying_villagers_nclr:enchant_bed";
@@ -51,9 +52,42 @@ impl BlockPart for BedPart{
         if !p.set_respawn_config(h,Some(new)){return Some(InteractionResult::Consume);}
         if !p.set_experience_levels(h,xp.level-1){let _=p.set_respawn_config(h,old);return Some(InteractionResult::Consume);}
         if !l.add_effect(h,&ActiveEffect::new(effect,-1,0,false,false,false)){let _=p.set_experience_levels(h,xp.level);let _=p.set_respawn_config(h,old);return Some(InteractionResult::Consume);}
+        for t in e.tags(h).unwrap_or_default().iter().filter(|t|t.starts_with("av_bed@")){let _=e.remove_tag(h,t);}
         let _=p.action_bar(h,Text::literal("附魔床已重设重生点 · 经验等级 -1"));Some(InteractionResult::SuccessServer)
     }
 }
+// Source uses the respawn block, one block above it, in the player's
+// current dimension. Prefer the center and check loaded collision boxes.
+fn death_destination(h:&dyn ServerHost,p:PlayerRef,e:EntityRef)->Option<[f64;3]>{
+    let level=e.level(h)?;let dim=p.dimension(h)?.to_string();
+    let pos=p.respawn_config(h).flatten().filter(|r|r.position.dimension().to_string()==dim).map(|r|{let q=r.position.pos();[q.x,q.y,q.z]}).or_else(||level.respawn_data(h).map(|r|r.pos))?;
+    let at=[f64::from(pos[0])+0.5,f64::from(pos[1])+1.,f64::from(pos[2])+0.5];
+    if !level.is_loaded(h,at.map(|v|v.floor()as i32)){return Some(at)} // Native teleport requests the destination chunks.
+    for dy in [0.,1.,2.,-1.]{for (dx,dz) in [(0.,0.),(1.,0.),(-1.,0.),(0.,1.),(0.,-1.)]{let q=[at[0]+dx,at[1]+dy,at[2]+dz];
+        if level.is_loaded(h,q.map(|v|v.floor()as i32))&&level.has_collisions(h,[q[0]-0.31,q[1],q[2]-0.31,q[0]+0.31,q[1]+1.85,q[2]+0.31])==Some(false)
+          &&level.fluid_state(h,q.map(|v|v.floor()as i32)).is_some_and(|f|f.is_empty())&&level.has_collisions(h,[q[0]-0.3,q[1]-0.65,q[2]-0.3,q[0]+0.3,q[1],q[2]+0.3])==Some(true){return Some(q)}
+    }}None
+}
+fn eligible(cancelled:bool,causing:i32,kind:&str)->bool{!cancelled&&causing!=0&&!matches!(kind,"minecraft:generic_kill"|"minecraft:out_of_world")}
+pub fn save(h:&mut dyn ServerHost,event:&LivingDeathEvent<'_>)->Option<Flow>{
+    if !eligible(event.cancelled,event.source.causing,event.source.damage_type){return None}
+    let _attacker=h.entity(event.source.causing as u32)?;
+    let e=h.entity(event.entity)?;let l=h.living(e)?;let key=h.effect_key(EFFECT)?;
+    if l.effect(h,key).is_none(){return None}
+    let player=h.players().server_players().into_iter().find(|p|p.entity().id()==e.id());
+    let destination=player.and_then(|p|death_destination(h,p,e));
+    if !l.remove_effect(h,key){return None}
+    if !l.set_health(h,20.){let _=l.add_effect(h,&ActiveEffect::new(key,-1,0,false,false,false));return None}
+    for t in e.tags(h).unwrap_or_default().iter().filter(|t|t.starts_with("av_bed@")){let _=e.remove_tag(h,t);}
+    if let Some(p)=player{
+        if let Some(menu)=p.container_menu(h){let _=menu.close_container(h);}
+        if let Some(at)=destination{let _=e.teleport_to(h,at,None);}
+        let _=e.reset_fall_distance(h);
+        let _=p.action_bar(h,Text::literal("附魔床救了你一次！再次使用可重新保护。"));
+    }
+    Some(Flow::Cancel)
+}
 pub fn register(r:&mut dyn Registrar){let key=r.block_key(BED);r.block_part(key,BedPart);}
 #[cfg(test)]mod tests{use super::*;
+#[test]fn death_effect_requires_attacker(){assert!(eligible(false,42,"minecraft:mob_attack"));assert!(!eligible(false,0,"minecraft:fall"));assert!(!eligible(false,42,"minecraft:generic_kill"));assert!(!eligible(true,42,"minecraft:mob_attack"));}
 #[test]fn bed_direction_and_two_cell_extension(){assert_eq!(facing(0.),("north",[0,0,1]));assert_eq!(facing(90.),("east",[-1,0,0]));assert_eq!(facing(180.),("south",[0,0,-1]));assert_eq!(facing(-90.),("west",[1,0,0]));}}

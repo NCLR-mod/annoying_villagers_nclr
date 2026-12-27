@@ -38,6 +38,13 @@ fn equip_second(h:&mut dyn ServerHost,e:EntityRef)->bool{
     let (Some(s),Some(t),Some(c))=(enchant(h,"annoying_villagers_nclr:legendary_sword",&weapon),enchant(h,"annoying_villagers_nclr:blue_demon_trident",&weapon),enchant(h,"annoying_villagers_nclr:blue_demon_chestplate",&armor))else{return false;};
     l.set_equipment(h,EquipmentSlot::MainHand,Some(s)).ok()==Some(true)&&l.set_equipment(h,EquipmentSlot::OffHand,Some(t)).ok()==Some(true)&&l.set_equipment(h,EquipmentSlot::Chest,Some(c)).ok()==Some(true)
 }
+pub fn roll_weapons(h:&mut dyn ServerHost,e:EntityRef)->bool{
+ let Some(l)=h.living(e)else{return false};
+ let weapon=[("minecraft:sharpness",5),("minecraft:smite",5),("minecraft:sweeping_edge",5)];
+ let main=if super::skills::stack_is(h,e,EquipmentSlot::MainHand,"annoying_villagers_nclr:blue_demon_trident"){"annoying_villagers_nclr:legendary_sword"}else{"annoying_villagers_nclr:blue_demon_trident"};
+ let (Some(a),Some(b))=(enchant(h,main,&weapon),enchant(h,"annoying_villagers_nclr:blue_demon_trident",&weapon))else{return false};
+ l.set_equipment(h,EquipmentSlot::MainHand,Some(a)).ok()==Some(true)&&l.set_equipment(h,EquipmentSlot::OffHand,Some(b)).ok()==Some(true)
+}
 #[derive(Default)]struct State{active:HashMap<u32,u128>,queue:VecDeque<u32>,hit:VecDeque<(u32,i32)>}
 #[derive(Default)]pub struct BluePhase{state:Mutex<State>,particle:Mutex<Option<ParticleKey>>}
 impl BluePhase{
@@ -58,7 +65,7 @@ impl BluePhase{
         if !self.track(h,e){return false;}let killer=if causing>0{h.entity(causing as u32).and_then(|a|a.known_uuid(h)).unwrap_or(0)}else{0};let stage=if has(h,e,SECOND)||has(h,e,TRANSFORM_DONE){4}else{1};
         let p=Phase{stage,age:0,killer};if !save(h,e,p){return false;}let Some(l)=h.living(e)else{return false;};
         if !l.set_health(h,1.){clean(h,e);return false;}if stage==1{let _=e.add_tag(h,SECOND);sound(h,e,"blue_demon_say_trident_festival");}
-        lock_actor(h,e);true
+        lock_actor(h,e);super::poses::send(h,e,if stage==1{super::poses::BLUE_ULT}else{super::poses::BLUE_DEATH});true
     }
     pub fn death(&self,h:&mut dyn ServerHost,e:&LivingDeathEvent<'_>)->Flow{
         if e.kind!=BLUE||e.cancelled||admin(e.source.damage_type){return Flow::Continue;}if h.entity(e.entity).is_some_and(|ent|self.begin(h,ent,e.source.causing)){Flow::Cancel}else{Flow::Continue}
@@ -72,20 +79,19 @@ impl BluePhase{
     pub fn pre(&self,e:&mut LivingDamagePreEvent<'_>){if e.kind==BLUE&&!admin(e.source.damage_type)&&e.container.new_damage()>15.{e.container.set_new_damage(15.);}}
     pub fn active(&self,h:&dyn Host,e:EntityRef)->bool{matches!(form(h,e),1|2|4)}
     fn sparks(&self,h:&mut dyn ServerHost,e:EntityRef,r:f64,count:i32){if let (Some(l),Some(p),Some(k))=(e.level(h),e.position(h),self.particle.lock().ok().and_then(|p|*p)){let _=l.send_particles(h,&ParticleOptions::simple(k),None,[p[0],p[1]+1.,p[2]],[r,0.5,r],0.12,count);}}
-    fn ring(&self,h:&mut dyn ServerHost,e:EntityRef,story:&super::story::Story){if let (Some(l),Some(p))=(e.level(h),e.position(h)){for i in 0..8{let a=i as f64*std::f64::consts::TAU/8.;let q=[p[0]+4.*a.cos(),p[1]+0.15,p[2]+4.*a.sin()];if l.is_loaded(h,q.map(|v|v.floor()as i32)){story.field(h,e,l,q,80);}}}}
     pub fn tick(&self,h:&mut dyn ServerHost,tick:u64,story:&super::story::Story,tridents:&super::blue_tridents::BlueTridents){
         let (queue,hits)=self.state.lock().map(|mut s|{let n=s.queue.len().min(8);let m=s.hit.len().min(16);(s.queue.drain(..n).collect::<Vec<_>>(),s.hit.drain(..m).collect::<Vec<_>>())}).unwrap_or_default();
         for id in queue{if let Some(e)=h.entity(id).filter(|e|super::kind_of(h,*e).as_deref()==Some(BLUE)){self.migrate(h,e);}}
         for (id,killer) in hits{if let Some(e)=h.entity(id).filter(|e|super::kind_of(h,*e).as_deref()==Some(BLUE)&&e.is_alive(h)==Some(true)){if h.living(e).and_then(|l|l.health(h)).is_some_and(|hp|hp<=1.){let _=self.begin(h,e,killer);}}}
         if tick%2!=0{return;}
         let entries=self.state.lock().map(|s|s.active.clone()).unwrap_or_default();let mut remove=Vec::new();
-        for (id,u) in entries{let Some(e)=h.entity(id).filter(|e|e.known_uuid(h)==Some(u)&&e.is_alive(h)==Some(true))else{remove.push(id);continue;};let Some(mut p)=phase(h,e)else{remove.push(id);continue;};lock_actor(h,e);if tick%10==0{self.sparks(h,e,if p.stage==1{2.5}else{1.3},if p.stage==4{20}else{12});}
+        for (id,u) in entries{let Some(e)=h.entity(id).filter(|e|e.known_uuid(h)==Some(u)&&e.is_alive(h)==Some(true))else{remove.push(id);continue;};let Some(mut p)=phase(h,e)else{remove.push(id);continue;};lock_actor(h,e);if tick%20==0{super::poses::send(h,e,match p.stage{1=>super::poses::BLUE_ULT,2=>super::poses::BLUE_TRANSFORM,_=>super::poses::BLUE_DEATH});}if tick%10==0{self.sparks(h,e,if p.stage==1{2.5}else{1.3},if p.stage==4{20}else{12});}
             match p.stage{
-                1=>{p.age=(p.age+2).min(FESTIVAL);match p.age{6=>tridents.ensure_festival(h,e),10=>{tridents.fields(h,e,story);tridents.relaunch(h,e,None);},24=>tridents.relaunch(h,e,None),70=>{tridents.lightning(h,e,true);p.stage=2;p.age=0;},_=>{}}let _=save(h,e,p);},
-                2=>{if p.age<TRANSFORM{if let Some(l)=h.living(e){let _=l.heal(h,1.);}if p.age>=400&&p.age%50==0{self.ring(h,e,story);}if p.age==580{sound(h,e,"blue_demon_say_phase_2_release");}p.age=(p.age+2).min(TRANSFORM);let _=save(h,e,p);}
+                1=>{p.age=(p.age+2).min(FESTIVAL);match p.age{6|8=>tridents.ensure_festival(h,e),10=>{tridents.ensure_festival(h,e);tridents.fields(h,e,story);tridents.relaunch(h,e,None);},24=>tridents.relaunch(h,e,None),70=>{tridents.lightning(h,e,true);p.stage=2;p.age=0;},_=>{}}let _=save(h,e,p);},
+                2=>{if p.age<TRANSFORM{if let Some(l)=h.living(e){let _=l.heal(h,1.);}if p.age>=400&&p.age%50==0{tridents.boss_fields(h,e);}if p.age==580{sound(h,e,"blue_demon_say_phase_2_release");}if p.age==590{let _=equip_second(h,e);super::story::effect(h,e,"minecraft:resistance",300,4);}p.age=(p.age+2).min(TRANSFORM);let _=save(h,e,p);}
                     if p.age>=TRANSFORM&&(has(h,e,TRANSFORM_DONE)||e.add_tag(h,TRANSFORM_DONE)){let _=equip_second(h,e);let _=e.add_tag(h,SECOND);clean(h,e);if let Some(m)=h.mob(e){let _=m.set_no_ai(h,false);}remove.push(id);}
                 },
-                4=>{if p.age<FINAL{p.age=(p.age+2).min(FINAL);let _=save(h,e,p);}if p.age>=FINAL&&(has(h,e,FINAL_READY)||e.add_tag(h,FINAL_READY)){let killer=if p.killer!=0{h.entity_by_uuid(EntityUuid(p.killer))}else{None};let _=e.hurt(h,"minecraft:generic_kill",10000.,killer,killer);if e.is_alive(h)!=Some(true){remove.push(id);}}},
+                4=>{if p.age%5<=1{if let (Some(l),Some(at))=(e.level(h),e.position(h)){if l.with_random(h,|r|r.next_float()<0.5).unwrap_or(false){tridents.strike_at(h,e,at,1.5,5.);}}}if p.age<FINAL{p.age=(p.age+2).min(FINAL);let _=save(h,e,p);}if p.age>=FINAL&&(has(h,e,FINAL_READY)||e.add_tag(h,FINAL_READY)){let killer=if p.killer!=0{h.entity_by_uuid(EntityUuid(p.killer))}else{None};let _=e.hurt(h,"minecraft:generic_kill",10000.,killer,killer);if e.is_alive(h)!=Some(true){remove.push(id);}}},
                 _=>remove.push(id),
             }
         }

@@ -208,6 +208,17 @@ impl EntityRenderStateModifier for EquipmentCapture {
         if let Some((a,_))=action{if (super::poses::SAUCE_BBQ..=super::poses::SAUCE_ONION).contains(&a){values.set("av_sauce_role".to_owned(),Tag::Int(i32::from(a-super::poses::SAUCE_BBQ)));}}
         if let Some((super::poses::NULL_SPIN,t))=action{values.set("av_null_spin".to_owned(),Tag::Int(t));}
         if let Some((super::poses::NULL_STRIKE,t))=action{values.set("av_null_strike".to_owned(),Tag::Int(t));}
+        if let Some((a,t))=action.filter(|(a,_)|(super::poses::BLUE_THROW_MAIN..=super::poses::BLUE_DEATH).contains(a)){
+            values.set("av_blue_pose".to_owned(),Tag::Int(i32::from(a)));
+            values.set("av_blue_pose_tick".to_owned(),Tag::Int(t));
+            // Original weapon remains in inventory; only hide the released
+            // trident in this client's short compatible follow-through.
+            if t<9{
+                if matches!(a,super::poses::BLUE_THROW_MAIN|super::poses::BLUE_THROW_BOTH)&&hands[0].as_ref().is_some_and(|s|s.item().id(host)==super::blue_tridents::ITEM){hands[0]=None;}
+                if matches!(a,super::poses::BLUE_THROW_OFF|super::poses::BLUE_THROW_BOTH)&&hands[1].as_ref().is_some_and(|s|s.item().id(host)==super::blue_tridents::ITEM){hands[1]=None;}
+            }
+        }
+
 
         if let Some((a, _)) = action {
             if a == super::poses::EAT || a == super::poses::PEARL {
@@ -419,7 +430,11 @@ impl EntityRenderer for SkinRenderer {
             }
             _ => (0., 0., 0., 0.),
         };
+        let blue=match e.values.get("av_blue_pose"){Some(Tag::Int(v))=>*v as u8,_=>0};
+        let bt=match e.values.get("av_blue_pose_tick"){Some(Tag::Int(v))=>*v as f32,_=>0.};
         draw.rotate_about([0., 1., 0.], -l.body_rot, [0.; 3]);
+        if blue==super::poses::BLUE_DEATH{draw.rotate_about([1.,0.,0.],35.,[0.,0.6,0.]);}
+        if blue==super::poses::BLUE_TRANSFORM{draw.rotate_about([1.,0.,0.],8.+(bt*0.17).sin()*4.,[0.,0.7,0.]);}
         draw.rotate_about([0., 1., 0.], twist * 0.48, [0., 0.8, 0.]);
         draw.rotate_about([1., 0., 0.], -weight * 6., [0., 0.8, 0.]);
         draw.scale([size; 3]);
@@ -637,6 +652,16 @@ impl EntityRenderer for SkinRenderer {
                 angle - weight * 26.
             } else {
                 angle
+            };
+            let angle=match blue{
+                super::poses::BLUE_THROW_MAIN if i==0=>-118.+(bt/16.).clamp(0.,1.)*80.,
+                super::poses::BLUE_THROW_OFF if i==1=>-118.+(bt/16.).clamp(0.,1.)*80.,
+                super::poses::BLUE_THROW_BOTH=>-118.+(bt/16.).clamp(0.,1.)*80.,
+                super::poses::BLUE_BEAM=>{draw.rotate_about([0.,1.,0.],if i==0{30.}else{-30.},[mid,1.375,0.]);-88.+l.x_rot*0.4},
+                super::poses::BLUE_ULT=>{draw.rotate_about([0.,0.,1.],sign*35.,[mid,1.375,0.]);-58.+(bt*0.18).sin()*6.},
+                super::poses::BLUE_TRANSFORM=>{draw.rotate_about([0.,0.,1.],sign*20.,[mid,1.375,0.]);-34.+(bt*0.2).sin()*5.},
+                super::poses::BLUE_DEATH=>-10.,
+                _=>angle,
             };
             draw.rotate_about([1., 0., 0.], angle, [mid, 1.375, 0.]);
             ok &= part(

@@ -7,6 +7,8 @@ use std::{collections::{HashMap,VecDeque},sync::{Arc,Mutex}};
 pub const ITEM:&str="annoying_villagers_nclr:blue_demon_trident";
 const KIND:&str="minecraft:trident";
 const MARK:&str="av_blue_trident_v1_";
+const HIT_TAG:&str="av_blue_trident_hit_v1";
+const SPECIAL_TAG:&str="av_blue_trident_special_v1";
 const MAX:usize=128;
 const ENERGY:&str="BlueDemonStormEnergy";
 const RESET:&str="BlueDemonStormResetAt";
@@ -18,11 +20,11 @@ impl Identity{
  fn tag(self)->String{format!("{MARK}{:032x}_{}_{}",self.owner,self.mode,u8::from(self.summoned))}
  fn parse(t:&str)->Option<Self>{let mut v=t.strip_prefix(MARK)?.split('_');let s=v.next()?;if s.len()!=32{return None}let owner=u128::from_str_radix(s,16).ok()?;let mode=v.next()?.parse().ok()?;let summoned=match v.next()?{"0"=>false,"1"=>true,_=>return None};(owner!=0&&mode<=2&&v.next().is_none()).then_some(Self{owner,mode,summoned})}
 }
-#[derive(Clone,Copy)]struct Spear{uuid:u128,identity:Identity,when:u64,hit:bool,ground:bool,last:[f64;3]}
+#[derive(Clone,Copy)]struct Spear{uuid:u128,identity:Identity,when:u64,hit:bool,special:bool,ground:bool,last:[f64;3]}
 #[derive(Clone,Copy)]struct Hit{projectile:u32,target:Option<(u32,u128)>,owner:u128,mode:u8,at:[f64;3]}
 #[derive(Clone,Copy)]struct Zone{owner:u128,level:LevelRef,at:[f64;3],radius:f64,end:u64}
 #[derive(Clone,Copy)]struct Action{owner:u128,level:LevelRef,age:u8,kind:u8}
-#[derive(Default)]struct State{released:HashMap<u128,Hand>,zones:Vec<Zone>,actions:Vec<Action>,storm:HashMap<u128,u64>,last_strike:HashMap<(u128,u32),u64>,charge:VecDeque<(u128,u32)>,now:u64,entries:HashMap<u32,Spear>,queue:VecDeque<Hit>,loads:VecDeque<u32>,cooldown:HashMap<u128,u64>}
+#[derive(Default)]struct State{spawned:u8,released:HashMap<u128,Hand>,zones:Vec<Zone>,actions:Vec<Action>,storm:HashMap<u128,u64>,last_strike:HashMap<(u128,u32),u64>,charge:VecDeque<(u128,u32)>,now:u64,entries:HashMap<u32,Spear>,queue:VecDeque<Hit>,loads:VecDeque<u32>}
 #[derive(Clone,Default)]pub struct BlueTridents{state:Arc<Mutex<State>>,spark:Arc<Mutex<Option<ParticleKey>>>}
 fn identity(h:&dyn Host,e:EntityRef)->Option<Identity>{e.tags(h)?.iter().find_map(|t|Identity::parse(t))}
 fn safe(h:&dyn ServerHost,o:EntityRef,t:EntityRef)->bool{o.id()!=t.id()&&o.level(h)==t.level(h)&&super::skills::safe_target(h,t)&&!super::friends(h,o,t)&&!super::kind_of(h,t).is_some_and(|k|super::null_weapons::is_weapon(&k))}
@@ -75,15 +77,15 @@ impl BlueTridents{
   if super::kind_of(h,e).as_deref()!=Some(KIND){return None}let id=identity(h,e)?;let u=e.uuid(h)?;
   let ground=e.nbt(h).is_some_and(|n|is_ground(&n));let last=e.position(h)?;let mut s=self.state.lock().ok()?;
   if let Some(old)=s.entries.get_mut(&e.id()).filter(|x|x.uuid==u){old.ground=ground;return Some(*old)}
-  if s.entries.len()>=MAX{return None}let v=Spear{uuid:u,identity:id,when:s.now,hit:false,ground,last};s.entries.insert(e.id(),v);Some(v)
+  if s.entries.len()>=MAX{return None}let tags=e.tags(h).unwrap_or_default();let v=Spear{uuid:u,identity:id,when:s.now,hit:tags.iter().any(|t|t==HIT_TAG),special:tags.iter().any(|t|t==SPECIAL_TAG),ground,last};s.entries.insert(e.id(),v);Some(v)
  }
  fn spawn(&self,h:&mut dyn ServerHost,o:EntityRef,id:Identity,ammo:ItemStack,at:[f64;3],v:[f64;3],ground:bool,replacing:bool)->Option<EntityRef>{
-  let l=o.level(h)?;if !l.is_loaded(h,at.map(|x|x.floor()as i32)){return None}if !self.state.lock().is_ok_and(|s|s.entries.len()<MAX||replacing&&s.entries.len()==MAX){return None}
+  let l=o.level(h)?;if !l.is_loaded(h,at.map(|x|x.floor()as i32)){return None}if !self.state.lock().is_ok_and(|mut s|{if s.spawned>=16||!(s.entries.len()<MAX||replacing&&s.entries.len()==MAX){false}else{s.spawned+=1;true}}){return None}
   let dim=l.dimension().id(h)?;let r=if ground{[0.,90.]}else{rotation(v)};let n=native_nbt(id,native_ammo(h,ammo)?,v,r,ground);
   let eid=h.summon(&dim,KIND,at,n)?;let e=h.entity(eid)?;
   let Some(uuid)=e.uuid(h)else{let _=e.discard(h);return None};
   if identity(h,e)!=Some(id)&&!e.add_tag(h,&id.tag()){let _=e.discard(h);return None}
-  if let Ok(mut s)=self.state.lock(){let when=s.now;s.entries.insert(e.id(),Spear{uuid,identity:id,when,hit:false,ground,last:at});Some(e)}else{let _=e.discard(h);None}
+  if let Ok(mut s)=self.state.lock(){let when=s.now;s.entries.insert(e.id(),Spear{uuid,identity:id,when,hit:false,special:false,ground,last:at});Some(e)}else{let _=e.discard(h);None}
  }
  fn owner_entries(&self,h:&mut dyn ServerHost,o:EntityRef)->Vec<(EntityRef,Spear)>{
   let Some(u)=o.uuid(h)else{return Vec::new()};let (Some(l),Some(p))=(o.level(h),o.position(h))else{return Vec::new()};
@@ -103,25 +105,26 @@ impl BlueTridents{
   let u=o.uuid(h)?;if !self.enforce_cap(h,o,0){return None}let p=o.eye_position(h)?;let v=direction.map(|x|x*2.5);let at=std::array::from_fn(|i|p[i]+direction[i]*0.5);
   let tick=self.state.lock().ok()?.now;let selected=o.level(h).and_then(|l|l.with_random(h,|r|match r.next_float(){x if x<0.1=>1,x if x<0.2=>2,_=>0})).unwrap_or_else(||mode(tick,u));self.spawn(h,o,Identity{owner:u,mode:selected,summoned:false},item,at,v,false,false)
  }
- pub fn engage(&self,h:&mut dyn ServerHost,o:EntityRef,target:EntityRef,d2:f64,tick:u64){
-  if !(16. ..=324.).contains(&d2)||!safe(h,o,target){return}let Some(u)=o.uuid(h)else{return};
-  let admitted=self.state.lock().is_ok_and(|mut s|{s.cooldown.retain(|_,t|*t>tick);if s.cooldown.len()>=MAX||s.cooldown.contains_key(&u){false}else{s.cooldown.insert(u,tick+160);true}});if !admitted{return}
-  let Some(l)=h.living(o)else{return};let Some(item)=[EquipmentSlot::MainHand,EquipmentSlot::OffHand].into_iter().find_map(|slot|l.equipment(h,slot).filter(|s|s.item().id(h)==ITEM))else{return};
-  let (Some(p),Some(q))=(o.eye_position(h),target.eye_position(h))else{return};let _=self.throw(h,o,item,velocity(p,q,1.));
+ pub fn boss_throw(&self,h:&mut dyn ServerHost,o:EntityRef,t:EntityRef,slot:EquipmentSlot,mode:u8){
+  if !safe(h,o,t){return}let (Some(u),Some(l),Some(p),Some(q))=(o.uuid(h),h.living(o),o.eye_position(h),t.eye_position(h))else{return};
+  let Some(item)=l.equipment(h,slot).filter(|s|s.item().id(h)==ITEM)else{return};let v=velocity(p,q,2.5);let at=std::array::from_fn(|i|p[i]+v[i]*0.2);
+  if self.enforce_cap(h,o,0)&&self.spawn(h,o,Identity{owner:u,mode,summoned:false},item,at,v,false,false).is_some(){let _=o.play_sound(h,"minecraft:item.trident.throw",1.,1.);}
  }
+ pub fn boss_fields(&self,h:&mut dyn ServerHost,o:EntityRef){self.add_fields(h,o);}
+ pub fn strike_at(&self,h:&mut dyn ServerHost,o:EntityRef,p:[f64;3],radius:f64,damage:f32){self.strike(h,o,p,radius,damage);}
  pub fn impact(&self,h:&mut dyn ServerHost,e:&ProjectileImpactEvent<'_>)->Flow{
   if e.kind!=KIND{return Flow::Continue}let entry=self.state.lock().ok().and_then(|s|s.entries.get(&e.projectile).copied()).or_else(||h.entity(e.projectile).and_then(|a|self.classify(h,a)));
   let Some(x)=entry else{return Flow::Continue};
   let Some(owner)=h.entity_by_uuid(EntityUuid(x.identity.owner))else{return if e.entity.is_some(){Flow::Cancel}else{Flow::Continue}};
   if let Some(t)=e.entity{
    let Some(target)=h.entity(t).filter(|a|safe(h,owner,*a))else{return Flow::Cancel};let Some(u)=target.known_uuid(h)else{return Flow::Cancel};
-   if !x.hit{if let Ok(mut s)=self.state.lock(){if s.queue.len()<MAX{if let Some(a)=s.entries.get_mut(&e.projectile){a.hit=true;}s.queue.push_back(Hit{projectile:e.projectile,target:Some((t,u)),owner:x.identity.owner,mode:x.identity.mode,at:e.at});}}}
+   if !x.hit{if let Ok(mut s)=self.state.lock(){if s.queue.len()<MAX{if let Some(a)=s.entries.get_mut(&e.projectile){a.hit=true;}s.queue.push_back(Hit{projectile:e.projectile,target:Some((t,u)),owner:x.identity.owner,mode:if x.special{0}else{x.identity.mode},at:e.at});}}}
    // Source native damage is 8. Use the correct owner instead of the
    // engine's hard-coded player attribution. Native flight may continue
    // until it actually hits a block; each spear damages only once.
    return Flow::Cancel
   }
-  if let Ok(mut s)=self.state.lock(){if s.queue.len()<MAX&&!x.ground{if let Some(a)=s.entries.get_mut(&e.projectile){a.ground=true;}s.queue.push_back(Hit{projectile:e.projectile,target:None,owner:x.identity.owner,mode:if x.hit{0}else{x.identity.mode},at:e.at});}}
+  if let Ok(mut s)=self.state.lock(){if s.queue.len()<MAX&&!x.ground{if let Some(a)=s.entries.get_mut(&e.projectile){a.ground=true;}s.queue.push_back(Hit{projectile:e.projectile,target:None,owner:x.identity.owner,mode:if x.hit||x.special{0}else{x.identity.mode},at:e.at});}}
   Flow::Continue
  }
  fn strike(&self,h:&mut dyn ServerHost,o:EntityRef,at:[f64;3],radius:f64,damage:f32){
@@ -129,8 +132,8 @@ impl BlueTridents{
    let _=l.strike_lightning(h,at,true);
  }
  pub fn ensure_festival(&self,h:&mut dyn ServerHost,o:EntityRef){
-  let old=self.owner_entries(h,o);let needed=GROUND_MAX.saturating_sub(old.iter().filter(|(_,x)|x.ground).count());let (Some(u),Some(l),Some(p),Some(item))=(o.uuid(h),o.level(h),o.position(h),super::make_stack(h,ITEM))else{return};
-  let mut made=0;for i in 0..40{if made>=needed{break}let a=i as f64*2.399963;let r=3.+(i%5)as f64*1.4;let col=[p[0]+r*a.cos(),p[1],p[2]+r*a.sin()];if let Some(mut at)=super::reinforcements::safe_column(h,l,col){at[1]-=0.02;if self.spawn(h,o,Identity{owner:u,mode:0,summoned:true},item.clone(),at,[0.;3],true,false).is_some(){made+=1;}}}
+  let old=self.owner_entries(h,o);let needed=GROUND_MAX.saturating_sub(old.iter().filter(|(_,x)|x.ground).count()).min(8);let mut used=old.iter().filter_map(|(e,x)|x.ground.then(||e.position(h)).flatten()).collect::<Vec<_>>();let (Some(u),Some(l),Some(p),Some(item))=(o.uuid(h),o.level(h),o.position(h),super::make_stack(h,ITEM))else{return};
+  let mut made=0;for i in 0..40{if made>=needed{break}let a=i as f64*2.399963;let r=3.+(i%5)as f64*1.4;let col=[p[0]+r*a.cos(),p[1],p[2]+r*a.sin()];if let Some(mut at)=super::reinforcements::safe_column(h,l,col){at[1]-=0.02;if used.iter().any(|q|super::dist2(at,*q)<0.5){continue}if self.spawn(h,o,Identity{owner:u,mode:0,summoned:true},item.clone(),at,[0.;3],true,false).is_some(){used.push(at);made+=1;}}}
  }
  pub fn fields(&self,h:&mut dyn ServerHost,o:EntityRef,_story:&super::story::Story){self.add_fields(h,o);}
  fn add_fields(&self,h:&mut dyn ServerHost,o:EntityRef){
@@ -166,7 +169,7 @@ impl BlueTridents{
  }
  fn player_tick(&self,h:&mut dyn ServerHost,now:u64){
   let mut active=Vec::new();if let Ok(mut s)=self.state.lock(){for a in &mut s.actions{a.age=a.age.saturating_add(1);active.push(*a);}s.actions.retain(|a|a.age<match a.kind{0=>20,1=>80,_=>70});}
-  for a in active{let Some(o)=h.entity_by_uuid(EntityUuid(a.owner)).filter(|e|e.level(h)==Some(a.level)&&e.is_alive(h)==Some(true))else{continue};match (a.kind,a.age){(0,20)=>self.add_fields(h,o),(1,20)=>self.relaunch(h,o,None),(1,80)=>self.lightning(h,o,false),(2,6)=>self.ensure_festival(h,o),(2,10)=>{self.add_fields(h,o);self.relaunch(h,o,None);},(2,24)=>self.relaunch(h,o,None),(2,70)=>self.lightning(h,o,true),_=>{}}}
+  for a in active{let Some(o)=h.entity_by_uuid(EntityUuid(a.owner)).filter(|e|e.level(h)==Some(a.level)&&e.is_alive(h)==Some(true))else{continue};match (a.kind,a.age){(0,20)=>self.add_fields(h,o),(1,20)=>self.relaunch(h,o,None),(1,80)=>self.lightning(h,o,false),(2,6|8)=>self.ensure_festival(h,o),(2,10)=>{self.ensure_festival(h,o);self.add_fields(h,o);self.relaunch(h,o,None);},(2,24)=>self.relaunch(h,o,None),(2,70)=>self.lightning(h,o,true),_=>{}}}
   if now%10!=0{return}
   let players=h.players().server_players();
   for p in players.into_iter().take(16){let o=p.entity();let (Some(l),Some(at))=(o.level(h),o.position(h))else{continue};let Some(game)=l.game_time(h)else{continue};
@@ -226,23 +229,28 @@ impl BlueTridents{
   for (id,x) in entries{if x.hit{continue}let Some(projectile)=h.entity(id).filter(|e|e.known_uuid(h)==Some(x.uuid))else{continue};let Some(now)=projectile.position(h)else{continue};let delta=super::dist2(x.last,now);if let Ok(mut s)=self.state.lock(){if let Some(v)=s.entries.get_mut(&id){v.last=now;}}
    if delta<0.0001||delta>25.{continue}let Some(o)=h.entity_by_uuid(EntityUuid(x.identity.owner)).filter(|o|super::kind_of(h,*o).as_deref()!=Some("minecraft:player"))else{continue};
    let selected=players.iter().map(|p|p.entity()).filter(|t|safe(h,o,*t)).filter_map(|t|{let bounds=t.bounding_box(h)?;Some((t,segment_box(x.last,now,bounds)?))}).min_by(|a,b|a.1.total_cmp(&b.1));
-   if let Some((t,d))=selected{let Some(u)=t.known_uuid(h)else{continue};let at=std::array::from_fn(|i|x.last[i]+(now[i]-x.last[i])*d);if let Ok(mut s)=self.state.lock(){if s.queue.len()<MAX{if let Some(entry)=s.entries.get_mut(&id){entry.hit=true;}for impact in s.queue.iter_mut().filter(|a|a.projectile==id&&a.target.is_none()){impact.mode=0;}s.queue.push_back(Hit{projectile:id,target:Some((t.id(),u)),owner:x.identity.owner,mode:x.identity.mode,at});}}}
+   if let Some((t,d))=selected{let Some(u)=t.known_uuid(h)else{continue};let at=std::array::from_fn(|i|x.last[i]+(now[i]-x.last[i])*d);if let Ok(mut s)=self.state.lock(){if s.queue.len()<MAX{if let Some(entry)=s.entries.get_mut(&id){entry.hit=true;}for impact in s.queue.iter_mut().filter(|a|a.projectile==id&&a.target.is_none()){impact.mode=0;}s.queue.push_back(Hit{projectile:id,target:Some((t.id(),u)),owner:x.identity.owner,mode:if x.special{0}else{x.identity.mode},at});}}}
   }
  }
  pub fn tick(&self,h:&mut dyn ServerHost,now:u64){
   self.sweep_players(h);
-  let (hits,loads,charge)=self.state.lock().map(|mut s|{s.now=now;let n=s.queue.len().min(24);let m=s.loads.len().min(16);let k=s.charge.len().min(16);(s.queue.drain(..n).collect::<Vec<_>>(),s.loads.drain(..m).collect::<Vec<_>>(),s.charge.drain(..k).collect::<Vec<_>>())}).unwrap_or_default();
+  let (hits,loads,charge)=self.state.lock().map(|mut s|{s.now=now;s.spawned=0;let n=s.queue.len().min(24);let m=s.loads.len().min(16);let k=s.charge.len().min(16);(s.queue.drain(..n).collect::<Vec<_>>(),s.loads.drain(..m).collect::<Vec<_>>(),s.charge.drain(..k).collect::<Vec<_>>())}).unwrap_or_default();
   for (u,bolt) in charge{self.charge_player(h,u,bolt,now);}self.player_tick(h,now);self.tick_zones(h,now);
   for i in loads{if let Some(e)=h.entity(i){let _=self.classify(h,e);}}
   for hit in hits{let Some(o)=h.entity_by_uuid(EntityUuid(hit.owner)).filter(|e|e.is_alive(h)==Some(true))else{continue};
-   if let Some((i,u))=hit.target{if let Some(t)=h.entity(i).filter(|e|e.known_uuid(h)==Some(u)&&safe(h,o,*e)){let _=t.hurt(h,"minecraft:trident",8.,Some(o),Some(o));if roll(now,u)<15{super::story::effect(h,t,"annoying_villagers_nclr:electrify",20,1);}}}
-   if hit.mode!=0{self.strike(h,o,hit.at,if hit.mode==1{1.5}else{2.5},5.);}
+   let projectile=h.entity(hit.projectile).filter(|e|identity(h,*e).is_some_and(|x|x.owner==hit.owner));
+   let mut trigger=hit.target.is_none();
+   if let Some((i,u))=hit.target{
+     if let Some(pr)=projectile{let _=pr.add_tag(h,HIT_TAG);if pr.nbt(h).is_some_and(|n|!is_ground(&n)){if let Some(v)=pr.velocity(h){let _=pr.set_velocity(h,[-v[0]*0.01,-v[1]*0.1,-v[2]*0.01]);}}let _=pr.play_sound(h,"minecraft:item.trident.hit",1.,1.);}
+     if let Some(t)=h.entity(i).filter(|e|e.known_uuid(h)==Some(u)&&safe(h,o,*e)){trigger=t.hurt(h,"minecraft:trident",8.,projectile.or(Some(o)),Some(o))==Some(true);if trigger&&roll(now,u)<15{super::story::effect(h,t,"annoying_villagers_nclr:electrify",20,1);}}
+   }
+   if hit.mode!=0&&trigger{if let Some(pr)=projectile{let _=pr.add_tag(h,SPECIAL_TAG);}if let Ok(mut s)=self.state.lock(){if let Some(entry)=s.entries.get_mut(&hit.projectile){entry.special=true;}}self.strike(h,o,hit.at,if hit.mode==1{1.5}else{2.5},5.);}
    if hit.target.is_none(){let _=self.enforce_cap(h,o,0);}
    let _=hit.projectile;
   }
   if now%10!=0{return}
   let entries=self.state.lock().map(|s|s.entries.clone()).unwrap_or_default();
-  for (i,x) in entries{let Some(e)=h.entity(i).filter(|e|e.known_uuid(h)==Some(x.uuid))else{if let Ok(mut s)=self.state.lock(){s.entries.remove(&i);}continue};if now.saturating_sub(x.when)>1200{let _=self.discard(h,e);}else{let _=self.classify(h,e);}}
+  for (i,x) in entries{let Some(e)=h.entity(i).filter(|e|e.known_uuid(h)==Some(x.uuid))else{if let Ok(mut s)=self.state.lock(){s.entries.remove(&i);}continue};let outside=x.ground&&h.entity_by_uuid(EntityUuid(x.identity.owner)).is_some_and(|owner|owner.level(h)!=e.level(h)||owner.position(h).zip(e.position(h)).is_some_and(|(a,b)|a.iter().zip(b).any(|(x,y)|(x-y).abs()>50.)));if outside||now.saturating_sub(x.when)>1200{let _=self.discard(h,e);}else{let _=self.classify(h,e);}}
  }
 }
 struct UseTrident(BlueTridents);

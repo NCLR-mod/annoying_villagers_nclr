@@ -16,13 +16,11 @@ struct HookAction{owner:u32,uuid:u128,target:u32,target_uuid:u128,fire_at:u64,re
 #[derive(Clone,Copy)]
 struct Impact {owner:u32,uuid:u128,target:Option<u32>,at:[f64;3],hook:bool}
 #[derive(Clone,Copy)]
-struct Field {owner:u32,uuid:u128,level:LevelRef,at:[f64;3],until:u64}
-#[derive(Clone,Copy)]
 struct Pull {owner:u32,uuid:u128,level:LevelRef,target:Option<(u32,u128)>,at:[f64;3],until:u64}
 #[derive(Default)]
 struct State {
     stale:VecDeque<u32>,
-    now:u64, watch_until:u64, projectiles:HashMap<u32,(u128,bool,u64)>, hooks:Vec<HookAction>, queue:VecDeque<Impact>,fields:Vec<Field>,pulls:Vec<Pull>,
+    now:u64, watch_until:u64, projectiles:HashMap<u32,(u128,bool,u64)>, hooks:Vec<HookAction>, queue:VecDeque<Impact>,pulls:Vec<Pull>,
     hook_cd:HashMap<u128,u64>,
 }
 #[derive(Default)]
@@ -56,10 +54,6 @@ pub(crate) fn effect(host:&mut dyn ServerHost,e:EntityRef,name:&str,d:i32,a:i32)
 impl Story{
     pub fn register(&self,r:&mut dyn mod_api::Registrar){
         if let Ok(mut key)=self.keys.lock(){*key=Some((r.particle_key("minecraft:electric_spark"),r.particle_key("minecraft:smoke")));}
-    }
-    fn sparks(&self,host:&mut dyn ServerHost,l:LevelRef,p:[f64;3],r:f64){
-        let k=self.keys.lock().ok().and_then(|k|k.as_ref().map(|(a,_)|*a));
-        if let Some(k)=k{let _=l.send_particles(host,&ParticleOptions::simple(k),None,p,[r,0.25,r],0.035,12);}
     }
     fn track(&self,id:u32,uuid:u128,hook:bool){if let Ok(mut s)=self.state.lock(){let expiry=s.now+200;s.projectiles.retain(|_,v|v.2>expiry-200);if s.projectiles.len()<128{s.projectiles.insert(id,(uuid,hook,expiry));}}}
     fn watch(&self){if let Ok(mut s)=self.state.lock(){s.watch_until=s.now+200;}}
@@ -194,23 +188,15 @@ impl Story{
 
         if loaded&&kind=="minecraft:item_display"{if let Ok(mut s)=self.state.lock(){if s.stale.len()<256{s.stale.push_back(id);}}}
     }
-    pub(crate) fn field(&self,host:&mut dyn ServerHost,e:EntityRef,level:LevelRef,at:[f64;3],duration:u64){
-        let Some(uuid)=e.uuid(host)else{return};
-        if let Ok(mut s)=self.state.lock(){
-            if s.fields.len()<40&&s.fields.iter().filter(|a|a.uuid==uuid).count()<10{
-                let until=s.now+duration;s.fields.push(Field{owner:e.id(),uuid,level,at,until});
-            }
-        }
-    }
     pub fn tick(&self,host:&mut dyn ServerHost,now:u64){
-        let (hits,fields,pulls,hook_shots,hook_restores,stale)=if let Ok(mut s)=self.state.lock(){
-            s.now=now;s.fields.retain(|f|f.until>now);s.pulls.retain(|p|p.until>now);
+        let (hits,pulls,hook_shots,hook_restores,stale)=if let Ok(mut s)=self.state.lock(){
+            s.now=now;s.pulls.retain(|p|p.until>now);
             let count=s.queue.len().min(8);let h=s.queue.drain(..count).collect::<Vec<_>>();
             let mut shots=Vec::new();let mut restores=Vec::new();
             for h in &mut s.hooks{if !h.fired&&h.fire_at<=now{h.fired=true;shots.push(*h);}}
             s.hooks.retain(|h|{if h.restore_at<=now{restores.push(*h);false}else{true}});
             let count=s.stale.len().min(16);let stale=s.stale.drain(..count).collect::<Vec<_>>();
-            (h,if now%10==0{s.fields.clone()}else{Vec::new()},s.pulls.clone(),shots,restores,stale)
+            (h,s.pulls.clone(),shots,restores,stale)
         }else{return};
         for id in stale{if let Some(e)=host.entity(id){if kind(host,e).as_deref()==Some("minecraft:item_display")&&has(host,e,MARKER){let _=e.discard(host);}}}
         for h in hook_shots{
@@ -232,19 +218,7 @@ impl Story{
             if h.target.is_some()&&target.is_none(){continue}
             if let Ok(mut s)=self.state.lock(){if s.pulls.len()<12&&!s.pulls.iter().any(|p|p.uuid==h.uuid){s.pulls.push(Pull{owner:h.owner,uuid:h.uuid,level:l,target,at:h.at,until:now+44});}}
         }
-        let mut done=Vec::new();let mut damaged=std::collections::HashSet::new();
-        for f in fields{
-            let Some(o)=host.entity(f.owner).filter(|o|o.known_uuid(host)==Some(f.uuid)&&alive(host,*o)&&o.level(host)==Some(f.level))else{continue};
-            let p=f.at;let r=1.5;
-            if !f.level.is_loaded(host,p.map(|v|v.floor() as i32)){continue}
-            self.sparks(host,f.level,p,r);
-            if let Some(es)=f.level.entities_in(host,p.map(|v|v-r),p.map(|v|v+r)){
-                for e in es.into_iter().take(12){
-                    if e.id()==o.id()||!super::skills::safe_target(host,e)||super::tactics::allied(super::kind_of(host,e),super::kind_of(host,o))||e.position(host).is_none_or(|q|super::dist2(p,q)>r*r)||!damaged.insert((f.uuid,e.id())){continue}
-                    let _=e.hurt(host,"minecraft:magic",4.,Some(o),Some(o));
-                }
-            }
-        }
+        let mut done=Vec::new();
         for p in pulls{
             let Some(o)=host.entity(p.owner).filter(|o|o.known_uuid(host)==Some(p.uuid)&&alive(host,*o)&&o.level(host)==Some(p.level))else{done.push(p.uuid);continue};
             let Some(op)=o.position(host)else{done.push(p.uuid);continue};

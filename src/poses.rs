@@ -16,6 +16,13 @@ pub const SAUCE_BBQ:u8=20;
 pub const SAUCE_HONEY:u8=21;
 pub const SAUCE_SOY:u8=22;
 pub const SAUCE_ONION:u8=23;
+pub const BLUE_THROW_MAIN:u8=30;
+pub const BLUE_THROW_OFF:u8=31;
+pub const BLUE_THROW_BOTH:u8=32;
+pub const BLUE_BEAM:u8=33;
+pub const BLUE_ULT:u8=34;
+pub const BLUE_TRANSFORM:u8=35;
+pub const BLUE_DEATH:u8=36;
 pub const EAT: u8 = 3;
 pub const PARRY: u8 = 4;
 pub const PEARL: u8 = 5;
@@ -24,7 +31,7 @@ pub const STRIKE: u8 = 2;
 #[derive(Default)]
 pub struct Poses(Mutex<HashMap<u32, (i64, u8)>>);
 fn decode(bytes: &[u8]) -> Option<(u32, u8)> {
-    if bytes.len() != 5 || !matches!(bytes[4], CLEAR | BLOCK | STRIKE | EAT | PARRY | PEARL | BOW_MAIN | BOW_OFF | NULL_SPIN | NULL_STRIKE | SAUCE_BBQ | SAUCE_HONEY | SAUCE_SOY | SAUCE_ONION) {
+    if bytes.len() != 5 || !matches!(bytes[4], CLEAR | BLOCK | STRIKE | EAT | PARRY | PEARL | BOW_MAIN | BOW_OFF | NULL_SPIN | NULL_STRIKE | SAUCE_BBQ | SAUCE_HONEY | SAUCE_SOY | SAUCE_ONION | BLUE_THROW_MAIN | BLUE_THROW_OFF | BLUE_THROW_BOTH | BLUE_BEAM | BLUE_ULT | BLUE_TRANSFORM | BLUE_DEATH) {
         return None;
     }
     let id=u32::from_le_bytes(bytes[..4].try_into().ok()?);
@@ -38,6 +45,10 @@ fn active(start: i64, now: i64, action: u8) -> Option<(u8, i32)> {
         NULL_SPIN=>100,
         NULL_STRIKE=>14,
         SAUCE_BBQ|SAUCE_HONEY|SAUCE_SOY|SAUCE_ONION=>70,
+        BLUE_THROW_MAIN|BLUE_THROW_OFF|BLUE_THROW_BOTH=>16,
+        BLUE_BEAM=>14,
+        BLUE_ULT=>108,
+        BLUE_TRANSFORM|BLUE_DEATH=>35,
         CLEAR => 0,
         BLOCK | PARRY => 10,
         _ => 7,
@@ -106,6 +117,7 @@ fn bounded_animation_messages() {
     assert_eq!(decode(&[1,0,0,0,CLEAR]),Some((1,CLEAR)));
     assert_eq!(decode(&[1,0,0,0,BOW_OFF]),Some((1,BOW_OFF)));
     assert!(active(10,31,BOW_OFF).is_some());assert!(active(10,32,BOW_OFF).is_none());
+    assert!(active(0,13,BLUE_BEAM).is_some());assert!(active(0,14,BLUE_BEAM).is_none());
     assert!(decode(&[0; 4]).is_none());
     assert!(decode(&[0; 5]).is_none());
     assert!(active(10, 9, BLOCK).is_none());

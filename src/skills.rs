@@ -54,16 +54,12 @@ struct Transform{level:LevelRef,pos:[f64;3],attacker:i32}
 #[derive(Clone,Copy)]
 struct Barrage{owner:u32,owner_uuid:u128,target:u32,target_uuid:u128,next:u64,left:u8,interval:u64,volleys:u8}
 #[derive(Clone,Copy)]
-struct Summon{owner:u32,owner_uuid:u128,target:u32,target_uuid:u128,due:u64}
-#[derive(Clone,Copy)]
-struct Minion{owner:u32,owner_uuid:u128,id:u32,uuid:u128,expires:u64}
-#[derive(Clone,Copy)]
 struct Wave{owner:u32,owner_uuid:u128,level:LevelRef,pos:[f64;3],step:u8,next:u64}
 #[derive(Default)]
 struct Runtime{
     tick:u64,voices:HashMap<u32,u64>,window:u64,voice_count:u8,
     hurt:VecDeque<(u32,Voice)>,transforms:VecDeque<Transform>,
-    zones:Vec<Zone>,awakens:HashMap<u128,u64>,boss_cd:HashMap<u128,u64>,barrages:Vec<Barrage>,summons:Vec<Summon>,minions:Vec<Minion>,waves:Vec<Wave>,
+    zones:Vec<Zone>,awakens:HashMap<u128,u64>,boss_cd:HashMap<u128,u64>,barrages:Vec<Barrage>,waves:Vec<Wave>,
 }
 #[derive(Default)]
 pub struct Skills{state:Mutex<Runtime>,particle_keys:Mutex<Option<(ParticleKey,ParticleKey,ParticleKey)>>}
@@ -260,8 +256,7 @@ impl Skills{
         if !is_boss(kind)&&kind!="annoying_villagers_nclr:blue_demon"{return}
         // Zombie templates can burn in sunlight; these story NPCs do not inherit that trait.
         if entity.fire_ticks(host).unwrap_or(0)>0{let _=entity.set_remaining_fire_ticks(host,0);}
-        // The archived 3.0.7 Null only gets skeleton summons in full form 2.
-        if kind=="annoying_villagers_nclr:null"&&super::boss_phase::form(host,entity)!=2{return;}
+        if kind=="annoying_villagers_nclr:null"{return;} // dedicated persistent skeleton controller
         // Distant targets must not consume the nearby electric-field cooldown.
         if !skill_range_ready(kind,distance2)||!safe_target(host,target)||super::friends(host,entity,target){return}
         let (Some(owner_uuid),Some(target_uuid))=(entity.known_uuid(host),target.known_uuid(host))else{return};
@@ -270,7 +265,7 @@ impl Skills{
             if s.boss_cd.get(&owner_uuid).is_some_and(|t|*t>now){false}
             else{
                 if s.boss_cd.len()>512{s.boss_cd.retain(|_,v|*v>now);}
-                s.boss_cd.insert(owner_uuid,now+if kind=="annoying_villagers_nclr:blue_demon"{1200}else if kind=="annoying_villagers_nclr:null"{600+(now+entity.id() as u64)%601}else if kind=="annoying_villagers_nclr:glaive_herobrine"{600}else if kind=="annoying_villagers_nclr:sledgehammer_herobrine"{1200}else{barrage_cooldown(kind,now,entity.id())});true
+                s.boss_cd.insert(owner_uuid,now+if kind=="annoying_villagers_nclr:blue_demon"{1200}else if kind=="annoying_villagers_nclr:glaive_herobrine"{600}else if kind=="annoying_villagers_nclr:sledgehammer_herobrine"{1200}else{barrage_cooldown(kind,now,entity.id())});true
             }
         }else{false};
         if !admitted{return}
@@ -289,12 +284,6 @@ impl Skills{
         }else if kind=="annoying_villagers_nclr:aegis_herobrine"{super::story::effect(host,entity,"minecraft:resistance",35,0);
         }else if kind=="annoying_villagers_nclr:swordsman_herobrine"{super::story::effect(host,entity,"minecraft:speed",45,0);if distance2<=36.{let _=aim_and_fire(host,entity,target,true);}
         }else if kind=="annoying_villagers_nclr:reaper_herobrine"&&distance2<=16.{super::story::effect(host,target,"minecraft:wither",45,0);if let (Some(l),Some(p))=(entity.level(host),target.position(host)){self.particles(host,l,p,"minecraft:portal",12,[0.5,0.8,0.5]);}
-        }else if kind=="annoying_villagers_nclr:null" {
-            let admitted=if let Ok(mut s)=self.state.lock(){
-                if s.summons.len()+s.minions.len()>=12||s.summons.iter().any(|a|a.owner==entity.id())||s.minions.iter().filter(|a|a.owner==entity.id()).count()>=2{false}
-                else{let due=s.tick+30;s.summons.push(Summon{owner:entity.id(),owner_uuid,target:target.id(),target_uuid,due});true}
-            }else{false};
-            if admitted{sound(host,entity,"null_say",0.75);if let (Some(l),Some(p))=(entity.level(host),entity.position(host)){self.particles(host,l,p,"minecraft:portal",18,[0.6,0.7,0.6]);}}
         }else if matches!(kind,"annoying_villagers_nclr:transporter_herobrine_clone"|"annoying_villagers_nclr:herobrine_greg")&&distance2>64. {
             // Collision-checked short blink; no destructive block edits or chunk requests.
             if let (Some(level),Some(p))=(entity.level(host),target.position(host)){
@@ -310,7 +299,7 @@ impl Skills{
         }
     }
     pub fn tick(&self,host:&mut dyn ServerHost,now:u64){
-        let (hurt,transforms,zones,awakened,shots,summons,minions,waves)=if let Ok(mut s)=self.state.lock(){
+        let (hurt,transforms,zones,awakened,shots,waves)=if let Ok(mut s)=self.state.lock(){
             s.tick=now;let n=s.hurt.len().min(12);let h=s.hurt.drain(..n).collect::<Vec<_>>();
             let n=s.transforms.len().min(2);let t=s.transforms.drain(..n).collect::<Vec<_>>();
             s.zones.retain(|z|z.expires>now);
@@ -322,12 +311,10 @@ impl Skills{
             let n=s.barrages.len();if n>1{s.barrages.rotate_left((now as usize)%n);}
             for b in &mut s.barrages{if b.next<=now&&b.left>0&&budget>0{let mut shot=*b;shot.volleys=shot.volleys.min(budget);budget-=shot.volleys;shots.push(shot);b.left-=1;b.next=now+b.interval;}}
             s.barrages.retain(|b|b.left>0);
-            let mut calls=Vec::new();
-            s.summons.retain(|a|{if a.due<=now&&calls.len()<2{calls.push(*a);false}else{true}});
             let mut waves=Vec::new();
             for w in &mut s.waves{if w.next<=now&&w.step<4{waves.push(*w);w.step+=1;w.next=now+2;}}
             s.waves.retain(|w|w.step<4);
-            (h,t,if now%10==0{s.zones.clone()}else{Vec::new()},s.awakens.clone(),shots,calls,if now%20==0{s.minions.clone()}else{Vec::new()},waves)
+            (h,t,if now%10==0{s.zones.clone()}else{Vec::new()},s.awakens.clone(),shots,waves)
         }else{return};
         for(id,mode)in hurt{if let Some(ent)=host.entity(id){if let Some(k)=kind(host,ent){self.voice(host,ent,&k,mode);}}}
         for t in transforms{
@@ -378,43 +365,6 @@ impl Skills{
                     }
                 }
             }
-        }
-        for task in summons{
-            let Some(owner)=host.entity(task.owner).filter(|e|e.known_uuid(host)==Some(task.owner_uuid))else{continue};
-            if owner.is_alive(host)!=Some(true)||kind(host,owner).as_deref()!=Some("annoying_villagers_nclr:null")||super::boss_phase::form(host,owner)!=2||host.mob(owner).is_some_and(|m|m.no_ai(host)==Some(true)){continue}
-            let Some(target)=host.entity(task.target).filter(|e|e.known_uuid(host)==Some(task.target_uuid))else{continue};
-            if !safe_target(host,target)||super::friends(host,owner,target)||target.level(host)!=owner.level(host){continue}
-            let (Some(level),Some(p))=(owner.level(host),owner.position(host))else{continue};
-            for dx in [2.0,-2.0,3.0]{
-                let q=[p[0]+dx,p[1],p[2]];
-                if !level.is_loaded(host,q.map(|v|v.floor() as i32))||level.has_collisions(host,[q[0]-0.4,q[1],q[2]-0.4,q[0]+0.4,q[1]+2.5,q[2]+0.4])!=Some(false){continue}
-                // Source NullSkeleton renderer uses vanilla wither-skeleton skin.
-                // Use the engine's real wither skeleton and source base stats as adapter.
-                if let Some(minion)=level.spawn_mob(host,"minecraft:wither_skeleton",q,SpawnReason::MobSummoned){
-                    if let Some(l)=host.living(minion){
-                        for (id,v) in [("minecraft:max_health",30.),("minecraft:movement_speed",0.35),("minecraft:armor",10.),("minecraft:follow_range",24.)]{let _=l.set_attribute_base(host,id,v);}
-                        let _=l.set_health(host,30.0);
-                    }
-                    if let Some(mob)=host.mob(minion){if let Some(l)=host.living(target){let _=mob.set_target(host,Some(l));}}
-                    let tracked=if let Some(uuid)=minion.known_uuid(host){if let Ok(mut s)=self.state.lock(){if s.minions.len()<12{s.minions.push(Minion{owner:task.owner,owner_uuid:task.owner_uuid,id:minion.id(),uuid,expires:now+600});true}else{false}}else{false}}else{false};
-                    if !tracked{let _=minion.discard(host);continue}
-                    self.particles(host,level,q,"minecraft:portal",20,[0.3,0.6,0.3]);break
-                }
-            }
-        }
-        // Clean up summoned compatibility mobs when their owner disappears or their bounded
-        // service lifetime expires; don't scan unbounded entity lists.
-        if !minions.is_empty(){
-            let mut remove=Vec::new();
-            for m in minions{
-                let owner=host.entity(m.owner).is_some_and(|e|e.known_uuid(host)==Some(m.owner_uuid)&&e.is_alive(host)==Some(true));
-                let ent=host.entity(m.id).filter(|e|e.known_uuid(host)==Some(m.uuid));
-                if ent.is_none()||!owner||m.expires<=now{
-                    if let Some(e)=ent{if kind(host,e).as_deref()==Some("minecraft:wither_skeleton"){let _=e.discard(host);}}
-                    remove.push(m.id);
-                }
-            }
-            if let Ok(mut s)=self.state.lock(){s.minions.retain(|m|!remove.contains(&m.id));}
         }
         if now%10!=0{return}
         // Refresh only while awakened and holding the sword; expire the transient modifier

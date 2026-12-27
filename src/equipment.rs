@@ -493,6 +493,7 @@ fn registered_living_loadouts_have_drops() {
             assert!(!super::npc(&kind));assert!(!eligible(&kind,&kind));assert!(base.join(format!("item/{name}.json")).exists());
             controlled+=1;continue;
         }
+        if kind==super::null_skeletons::KIND{assert!(!super::npc(&kind));assert!(!eligible(&kind,"minecraft:diamond_sword"));continue;}
         if kind==super::BBQ||kind==super::IRON{continue}
         let (main, head) = super::loadout(&kind);
         for id in std::iter::once(main)

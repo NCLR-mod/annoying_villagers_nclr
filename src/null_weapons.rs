@@ -80,7 +80,7 @@ fn save_release(h:&mut dyn ServerHost,e:EntityRef,r:Option<Release>)->bool{
     ok
 }
 fn tombstone(owner:u128)->Option<ConfigPath>{ConfigPath::new(&format!("null-retired-owner-v1-{owner:032x}.dat")).ok()}
-fn retired(h:&dyn ServerHost,owner:u128)->bool{tombstone(owner).is_some_and(|p|h.world_data_files().read(&p).is_ok_and(|v|v==[1]))}
+pub(crate) fn retired(h:&dyn ServerHost,owner:u128)->bool{tombstone(owner).is_some_and(|p|h.world_data_files().read(&p).is_ok_and(|v|v==[1]))}
 pub fn retire(h:&dyn ServerHost,owner:u128)->bool{tombstone(owner).is_some_and(|p|h.world_data_files().write(&p,&[1]).is_ok())}
 #[derive(Clone,Copy,Default)]
 struct Slot{claim:Option<Claim>,entity:Option<Link>,missing:Option<i64>,release:Option<Release>,swing:Option<i64>,next_attack:i64,spin_until:i64,next_spin:i64}

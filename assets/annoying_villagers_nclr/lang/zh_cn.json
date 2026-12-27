@@ -225,5 +225,6 @@
   "entity.annoying_villagers_nclr.null_axe": "Null · 悬浮斧",
   "entity.annoying_villagers_nclr.null_pickaxe": "Null · 悬浮镐",
   "entity.annoying_villagers_nclr.null_shovel": "Null · 悬浮锹",
-  "entity.annoying_villagers_nclr.null_hoe": "Null · 悬浮锄"
+  "entity.annoying_villagers_nclr.null_hoe": "Null · 悬浮锄",
+  "entity.annoying_villagers_nclr.null_skeleton": "Null 骷髅"
 }

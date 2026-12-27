@@ -127,6 +127,7 @@ impl SkinRenderers {
                 .renderers
                 .register(format!("{NS}{id}"), Arc::new(Companion(g)));
         }
+        event.renderers.register(super::null_skeletons::KIND.to_string(),Arc::new(NullSkeletonRenderer{held:Arc::clone(&self.held)}));
         for id in super::null_weapons::KINDS{
             event.renderers.register(id.to_string(),Arc::new(FloatingNullTool{held:Arc::clone(&self.held)}));
         }
@@ -151,6 +152,7 @@ impl SkinRenderers {
         event
             .modifiers
             .register(format!("{NS}iron_golem_warrior"), capture.clone());
+        event.modifiers.register(super::null_skeletons::KIND.to_string(),capture.clone());
         for id in super::null_weapons::KINDS{event.modifiers.register(id.to_string(),capture.clone());}
         for &(id, ..) in TYPES {
             event
@@ -707,6 +709,31 @@ mod armor_uv_tests {
     }
 }
 
+struct NullSkeletonRenderer{held:Held}
+impl EntityRenderer for NullSkeletonRenderer{
+    fn submit(&self,e:&EntityRenderState,d:&mut dyn BlockEntityDrawContext)->Result<(),String>{
+        let Some(l)=e.living else{return Ok(());};
+        let tex="minecraft:entity/skeleton/wither_skeleton";
+        let tint=if l.has_red_overlay{0xff8888}else{0xffffff};
+        let step=(l.walk_animation_pos*0.6662).cos()*l.walk_animation_speed.clamp(0.,1.)*60.;
+        let part=|d:&mut dyn BlockEntityDrawContext,lo,hi,u,v,w,h,dep|d.cube(lo,hi,armor_uv(u,v,w,h,dep,32).map(|uv|Some(CubeFace::new(tex).with_uv(uv))),tint);
+        d.push();d.rotate_about([0.,1.,0.],-l.body_rot,[0.;3]);d.scale([(l.scale*l.age_scale).clamp(0.05,8.);3]);
+        if l.death_time>0.{d.rotate_about([0.,0.,1.],(l.death_time/20.).clamp(0.,1.).sqrt()*90.,[0.,0.15,0.]);}
+        let _=part(d,[-4.,12.,-2.],[4.,24.,2.],16.,16.,8.,12.,4.);
+        d.push();d.rotate_about([0.,1.,0.],-l.y_rot,[0.,1.5,0.]);d.rotate_about([1.,0.,0.],l.x_rot,[0.,1.5,0.]);
+        let _=part(d,[-4.,24.,-4.],[4.,32.,4.],0.,0.,8.,8.,8.);
+        armor_part(d,armor_from_state(e,0).as_ref(),[-4.,24.,-4.],[4.,32.,4.],0.,0.,8.,8.,8.,0.48,tint);d.pop();
+        let hands=self.held.lock().ok().and_then(|m|m.get(&e.id).cloned()).unwrap_or_default();
+        for (i,sign) in [-1.0_f32,1.].into_iter().enumerate(){
+            let leg=sign*2.;d.push();d.rotate_about([1.,0.,0.],step*sign,[leg/16.,0.75,0.]);let _=part(d,[leg-1.,0.,-1.],[leg+1.,12.,1.],0.,16.,2.,12.,2.);d.pop();
+            let arm=sign*5.;d.push();d.rotate_about([1.,0.,0.],if hands[i].is_some(){-35.-step*sign*0.25}else{-step*sign},[arm/16.,1.375,0.]);
+            let _=part(d,[arm-1.,12.,-1.],[arm+1.,24.,1.],40.,16.,2.,12.,2.);
+            if let Some(s)=&hands[i]{d.push();d.translate([arm/16.,0.81,0.06]);d.rotate_about([1.,0.,0.],-90.,[0.;3]);d.rotate_about([0.,1.,0.],180.,[0.;3]);let _=d.item(s,if i==0{ItemDisplayContext::ThirdPersonRightHand}else{ItemDisplayContext::ThirdPersonLeftHand},Some(l.body_rot),e.id as i32);d.pop();}
+            d.pop();
+        }
+        d.pop();Ok(())
+    }
+}
 struct FloatingNullTool{held:Held}
 impl EntityRenderer for FloatingNullTool{
     fn submit(&self,e:&EntityRenderState,d:&mut dyn BlockEntityDrawContext)->Result<(),String>{

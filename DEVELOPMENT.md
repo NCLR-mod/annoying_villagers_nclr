@@ -139,3 +139,7 @@
 - 新增原版同名五个实体注册 `null_sword/null_axe/null_pickaxe/null_shovel/null_hoe`，固定 SDK 支持 zombie 兼容实体+原尺寸、无 AI、无重力、无敌、禁止普通拾取/野生生成，使用真实已授权物品装备与独立渲染。自定义旋转/斩击姿态、受限飞行轨迹、有效目标释放、命中由 Null 归属且读取实际工具攻击及附魔加成；前形态单兵器、后形态逐个累积并召回，二形态按原版每种兵器分别附魔。移动端释放间隔按 120 tick 自主安排、每 tick 上限2生成3打击、最多8个活动 Null，暂非原版 Rig 完整动画。随机格挡必须确有尚未释放的真实兵器及已识别有效攻击者，避免不可见储备造成无条件无敌；坠落、火、溺水、凋零、龙息等特定免疫按源加入，原版普通箭免疫等到专属附魔箭机制可用后再完整适配。
 - 真正实体采用宿主 UUID + 槽位 + 版本领取标签，武器记录释放目标/期限，一次地生成，卸载保留领取，持续缺失 200 tick 后才安全重建，旧重复成员加载后验证归属并移除。跨维度需先实际移除旧成员，死亡/入侵回收写世界退休记录；真实最终死亡时从已加载且归属验证的武器收集实际装备，由正常掉落事件发放并防止兵器自身掉落复制；失载的不伪造物品。玩家专属 Null 武器召唤/耐久消耗、真实附魔箭以及完整 Null 骷髅角色仍待下一轮，当前仅 Boss 宿主五种实体。没有保存第三方新资产。
 - 63/63 Rust 单测通过（更新原有装备注册测试：五个直接控制兵器必须独立而非普通 NPC），WASM cargo check 及 685 JSON/资源检查通过。未设备加载验证。
+
+## Null 骷髅持久实体（候选）
+- 依据 3.0.7 [`NullSkeletonEntity.java`](https://github.com/PlaIsMe/AnnoyingLib/blob/annoyingvillagers-26.1.2/src/main/java/com/pla/annoyingvillagers/entity/NullSkeletonEntity.java)；独立 `null_skeleton` 注册（非临时原版凋零骷髅替身）、原生 skeleton 模板、凋零骷髅薄肢纹理与实际装备渲染；30 HP、0.35 移速、24 索敌、基础伤害 0 加实际钻石剑、源附魔剑与头盔、禁止装备掉落、2 XP、专属声音。Null 二形态仅两个持久 UUID 槽，600–1200 tick 冷却，600 平方距离回传、主人离场时停 AI、最终退休后清理。缺失槽 200 tick 观察后才重建，拒绝过期重复实体，低于 5 HP 回收死亡；原版用受伤前的原始伤害阈值，这里以实际受伤后血量近似。原版支持玩家控制骷髅，尚未接入玩家道具。
+- 原版 [`NullWeaponItem.java`](https://github.com/PlaIsMe/AnnoyingLib/blob/annoyingvillagers-26.1.2/src/main/java/com/pla/annoyingvillagers/item/NullWeaponItem.java) 实际为副手蓄力令牌（不是消耗/存储玩家的真实五件装备）：常驻镐，40 锄、60 斧、80 锹、100 剑；玩家/悬浮兵器命中 +1，蓄力至少20可释放30秒，消耗令牌1耐久，随后清零并恢复60秒，卸下清空。下一步按此实现，避免伪造装备归还或从背包取装备。

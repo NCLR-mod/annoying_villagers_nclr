@@ -225,5 +225,6 @@
   "entity.annoying_villagers_nclr.null_axe": "Null · Floating Axe",
   "entity.annoying_villagers_nclr.null_pickaxe": "Null · Floating Pickaxe",
   "entity.annoying_villagers_nclr.null_shovel": "Null · Floating Shovel",
-  "entity.annoying_villagers_nclr.null_hoe": "Null · Floating Hoe"
+  "entity.annoying_villagers_nclr.null_hoe": "Null · Floating Hoe",
+  "entity.annoying_villagers_nclr.null_skeleton": "Null Skeleton"
 }

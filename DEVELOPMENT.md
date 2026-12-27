@@ -226,3 +226,8 @@
 - 行动锁和 UUID 检查避免同一蓝魔在原生 AI 与脚本动作同时伤害；卸载/读档取消未完成动作而不永久锁 NoAI；大招与阶段转换交接保留阶段 NoAI。变身后400/450/500/550 tick 调用真实三叉戟电场、590tick装备、200tick末次死亡阶段按源概率闪电。真实祭典批量生成在6–10tick分三次，最多8支/次，全局每 tick 16支生成尝试、总128，避免大量瞬时生成；原版实际一次性20支。
 - 修复落地戟超出源主人的50格半箱自动清理，以及源命中后的实际弹回速度、持久首次命中/特效标记和正确原生伤害归属，避免区块重载重复伤害。
 - 此前源附魔床标记未核对到实际死亡事件。本轮找到 [EnchantBedDeathEvent](https://github.com/PlaIsMe/AnnoyingLib/blob/annoyingvillagers-26.1.2/src/main/java/com/pla/annoyingvillagers/event/EnchantBedDeathEvent.java)：玩家付经验获得的真实效果，在有攻击者造成死亡时取消死亡、设20生命、返回本维度重生点上方并清除效果，仅一次；未加载目标由原生传送处理、加载阻塞格做安全搜索，命令杀死和虚空不豁免。旧一次性标记迁移清除，避免两次复活，保留原版图腾逻辑而不复制 Java 额外删图腾代码。
+
+### 0.7.0-preview.21 三位主角的不死图腾转阶段
+- [SteveEntity](https://github.com/PlaIsMe/AnnoyingLib/blob/annoyingvillagers-26.1.2/src/main/java/com/pla/annoyingvillagers/entity/SteveEntity.java)、[AlexEntity](https://github.com/PlaIsMe/AnnoyingLib/blob/annoyingvillagers-26.1.2/src/main/java/com/pla/annoyingvillagers/entity/AlexEntity.java)、[ChrisEntity](https://github.com/PlaIsMe/AnnoyingLib/blob/annoyingvillagers-26.1.2/src/main/java/com/pla/annoyingvillagers/entity/ChrisEntity.java) 和 [TotemUsingEvent](https://github.com/PlaIsMe/AnnoyingLib/blob/annoyingvillagers-26.1.2/src/main/java/com/pla/annoyingvillagers/event/TotemUsingEvent.java) 明确三位50血、0.35速度、1击退抗性、单次伤害15%上限（7.5），初阶段低于等于20生命装备真实不死图腾；若尚无图腾且致命，原版将血量留1等图腾装备。命令kill/虚空绕过上限和保护。
+- 使用原生 living_use_totem 事件验证消费后才安排真实满血恢复；Steve副手锋利5/亡灵杀手5钻石剑，10/20tick依次附魔压缩钻石头盔及胸甲；Alex双手雷霆钻石刃（锋利5、火焰附加2、击退2、耐久5）；Chris副手击退5锋利5耐久5钻石剑，原初装备补足源钻石剑、头盔、胸甲及靴子。持久转阶段标记防止无限图腾、读档继续未完成换装。
+- 原来副手弓进入真实备用弓 custody journal；换下的普通真实物品按原栈归还地面，临时钩枪只恢复原先记录的槽位物品，不发放临时复制品。图腾已装备但后续遭外部改动不反复凭空补给。转阶段前恢复已有弓箭切换记录，异常保护不无限锁住 NPC。

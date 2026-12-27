@@ -30,6 +30,7 @@ mod blue_phase;
 mod blue_tridents;
 mod blue_chest;
 mod blue_combat;
+mod hero_life;
 mod blue_sauces;
 mod blue_effect;
 mod elite;
@@ -173,12 +174,12 @@ fn kind_of(host: &dyn mod_api::Host, ent: EntityRef) -> Option<String> { ent.kin
 fn make_stack(host: &dyn mod_api::Host, id: &str) -> Option<ItemStack> { host.item_key(&Identifier::parse(id).ok()?).map(ItemStack::of) }
 
 #[derive(Default)]
-struct VillageCombat { progression:progression::Progression, reinforcements:reinforcements::Reinforcements, signals:signal_firework::SignalFirework, phases:boss_phase::BossPhases, shadow:shadow_pillars::ShadowPillars, ranged:ranged_npc::RangedNpc, heart:heart_trial::HeartTrial, greg:greg_escape::GregEscape, null_arms:null_weapons::NullWeapons, null_skeletons:null_skeletons::NullSkeletons, player_null:player_null::PlayerNull, reaper_dragons:reaper_dragons::ReaperDragons, enchanted_arrows:enchanted_arrows::EnchantedArrows, obsidian_blocks:obsidian_blocks::ObsidianBlocks, blue_phase:blue_phase::BluePhase, blue_tridents:blue_tridents::BlueTridents, blue_chest:blue_chest::BlueChest, blue_combat:blue_combat::BlueCombat, blue_sauces:blue_sauces::BlueSauces, melee:combat_schedule::MeleeCadence, extras:additions::Extras, fx:fx::Fx, eggs:poison::Eggs, elite:elite::Elite, blades:blades::Blades, shields:tactics::Shields, pending: Mutex<VecDeque<(u32, String)>>, skins: render::SkinRenderers, skills: skills::Skills, story: story::Story, equipment: equipment::Equipment }
+struct VillageCombat { progression:progression::Progression, reinforcements:reinforcements::Reinforcements, signals:signal_firework::SignalFirework, phases:boss_phase::BossPhases, shadow:shadow_pillars::ShadowPillars, ranged:ranged_npc::RangedNpc, heart:heart_trial::HeartTrial, greg:greg_escape::GregEscape, null_arms:null_weapons::NullWeapons, null_skeletons:null_skeletons::NullSkeletons, player_null:player_null::PlayerNull, reaper_dragons:reaper_dragons::ReaperDragons, enchanted_arrows:enchanted_arrows::EnchantedArrows, obsidian_blocks:obsidian_blocks::ObsidianBlocks, blue_phase:blue_phase::BluePhase, blue_tridents:blue_tridents::BlueTridents, blue_chest:blue_chest::BlueChest, blue_combat:blue_combat::BlueCombat, hero_life:hero_life::HeroLife, blue_sauces:blue_sauces::BlueSauces, melee:combat_schedule::MeleeCadence, extras:additions::Extras, fx:fx::Fx, eggs:poison::Eggs, elite:elite::Elite, blades:blades::Blades, shields:tactics::Shields, pending: Mutex<VecDeque<(u32, String)>>, skins: render::SkinRenderers, skills: skills::Skills, story: story::Story, equipment: equipment::Equipment }
 
 #[mod_api::horizon_mod]
 impl Hooks for VillageCombat {
-    fn server_about_to_start(&self,_:&mut dyn ServerHost,_:&mut mod_api::ServerAboutToStartEvent){self.progression.reset();self.signals.reset();self.phases.reset();self.shadow.reset();self.ranged.reset();self.heart.reset();self.greg.reset();self.null_arms.reset();self.null_skeletons.reset();self.player_null.reset();self.reaper_dragons.reset();self.enchanted_arrows.reset();self.obsidian_blocks.reset();self.blue_phase.reset();self.blue_tridents.reset();self.blue_chest.reset();self.blue_combat.reset();self.blue_sauces.reset();}
-    fn server_stopped(&self,_:&mut dyn ServerHost,_:&mut mod_api::ServerStoppedEvent){self.progression.reset();self.signals.reset();self.phases.reset();self.shadow.reset();self.ranged.reset();self.heart.reset();self.greg.reset();self.null_arms.reset();self.null_skeletons.reset();self.player_null.reset();self.reaper_dragons.reset();self.enchanted_arrows.reset();self.obsidian_blocks.reset();self.blue_phase.reset();self.blue_tridents.reset();self.blue_chest.reset();self.blue_combat.reset();self.blue_sauces.reset();}
+    fn server_about_to_start(&self,_:&mut dyn ServerHost,_:&mut mod_api::ServerAboutToStartEvent){self.progression.reset();self.signals.reset();self.phases.reset();self.shadow.reset();self.ranged.reset();self.heart.reset();self.greg.reset();self.null_arms.reset();self.null_skeletons.reset();self.player_null.reset();self.reaper_dragons.reset();self.enchanted_arrows.reset();self.obsidian_blocks.reset();self.blue_phase.reset();self.blue_tridents.reset();self.blue_chest.reset();self.blue_combat.reset();self.hero_life.reset();self.blue_sauces.reset();}
+    fn server_stopped(&self,_:&mut dyn ServerHost,_:&mut mod_api::ServerStoppedEvent){self.progression.reset();self.signals.reset();self.phases.reset();self.shadow.reset();self.ranged.reset();self.heart.reset();self.greg.reset();self.null_arms.reset();self.null_skeletons.reset();self.player_null.reset();self.reaper_dragons.reset();self.enchanted_arrows.reset();self.obsidian_blocks.reset();self.blue_phase.reset();self.blue_tridents.reset();self.blue_chest.reset();self.blue_combat.reset();self.hero_life.reset();self.blue_sauces.reset();}
     fn player_changed_dimension(&self,h:&mut dyn ServerHost,e:&mut mod_api::PlayerChangedDimensionEvent<'_>){self.progression.dimension(h,e);}
  fn play_level_sound_at_entity(&self,h:mod_api::HostSide,e:&mut mod_api::PlayLevelSoundAtEntityEvent<'_>)->Flow{
  if !elite::ambient(&e.sound.to_string()){return Flow::Continue}
@@ -197,9 +198,11 @@ impl Hooks for VillageCombat {
     fn mob_effect_applicable(&self,h:&mut dyn ServerHost,e:&mut mod_api::MobEffectApplicableEvent)->Option<mod_api::EffectApplicable>{if kind_of(h,e.entity.entity()).as_deref()==Some(blue_phase::BLUE)&&e.effect.id(h)!="minecraft:glowing"&&e.effect.category(h).is_some_and(|v|v!=mod_api::EffectCategory::Beneficial){Some(mod_api::EffectApplicable::Deny)}else{None}}
     fn should_apply_effect_tick_this_tick(&self,h:&dyn mod_api::Host,e:&mut mod_api::ShouldApplyEffectTickThisTickEvent){blue_effect::should(h,e);}
     fn apply_effect_tick(&self,h:&dyn mod_api::Host,e:&mut mod_api::ApplyEffectTickEvent<'_>){blue_effect::tick(h,e);}
-    fn living_damage_pre(&self,_:&mut dyn mod_api::LevelRandomHost,event:&mut mod_api::LivingDamagePreEvent<'_>){self.blue_phase.pre(event);}
+    fn living_damage_pre(&self,_:&mut dyn mod_api::LevelRandomHost,event:&mut mod_api::LivingDamagePreEvent<'_>){self.blue_phase.pre(event);self.hero_life.pre(event);}
+    fn living_use_totem(&self,_:&mut dyn mod_api::LevelRandomHost,e:&mut mod_api::LivingUseTotemEvent<'_>)->Flow{self.hero_life.totem(e);Flow::Continue}
     fn living_death(&self,host:&mut dyn ServerHost,event:&mut mod_api::LivingDeathEvent<'_>)->Flow{
         if let Some(f)=enchant_bed::save(host,event).or_else(||additions::save(host,event)){return f}
+        if matches!(self.hero_life.death(host,event),Flow::Cancel){return Flow::Cancel}
         if matches!(self.blue_phase.death(host,event),Flow::Cancel){return Flow::Cancel}
         if matches!(self.story.death(host,event),Flow::Cancel){return Flow::Cancel}
         if matches!(self.phases.death(host,event),Flow::Cancel){return Flow::Cancel}
@@ -229,7 +232,7 @@ impl Hooks for VillageCombat {
 
     fn entity_join_level(&self, _: &mut dyn ServerHost, event: &mut EntityJoinLevelEvent<'_>) -> Flow {
         if event.loaded_from_disk && tiers::tier(event.kind)==Some(tiers::Tier::High){self.shields.schedule(event.entity,None,0);}
-        self.story.observe_load(event.kind,event.entity,event.loaded_from_disk);self.phases.join(event);self.shadow.join(event);self.ranged.join(event);self.heart.join(event);self.greg.join(event);self.null_arms.join(event);self.null_skeletons.join(event);self.player_null.join(event);self.reaper_dragons.join(event);self.enchanted_arrows.join(event);self.obsidian_blocks.join(event);self.blue_phase.join(event);self.blue_tridents.join(event);self.blue_combat.join(event);self.blue_sauces.join(event);
+        self.story.observe_load(event.kind,event.entity,event.loaded_from_disk);self.phases.join(event);self.shadow.join(event);self.ranged.join(event);self.heart.join(event);self.greg.join(event);self.null_arms.join(event);self.null_skeletons.join(event);self.player_null.join(event);self.reaper_dragons.join(event);self.enchanted_arrows.join(event);self.obsidian_blocks.join(event);self.blue_phase.join(event);self.blue_tridents.join(event);self.blue_combat.join(event);self.hero_life.join(event);self.blue_sauces.join(event);
         if !event.loaded_from_disk && (npc(event.kind)||event.kind==BBQ) {
             if let Ok(mut pending)=self.pending.lock() { if pending.len() < MAX_PENDING { pending.push_back((event.entity,event.kind.to_owned())); } }
         }
@@ -238,7 +241,7 @@ impl Hooks for VillageCombat {
     fn server_tick(&self, host: &mut dyn ServerHost, event: &mut ServerTickEvent<'_>) {
         if !matches!(event.phase, ServerTickPhase::ServerTickEnd{world_running:true}) { return; }
         let tick=event.context.tick.get();
-        self.progression.tick(host,tick);self.signals.tick(host);self.phases.tick(host,tick);self.heart.tick(host,tick);self.greg.tick(host,tick);self.null_arms.tick(host,tick);self.null_skeletons.tick(host,tick);self.player_null.tick(host,tick);self.reaper_dragons.tick(host,tick);self.enchanted_arrows.tick(host,tick);self.obsidian_blocks.tick(host,tick);self.blue_tridents.tick(host,tick);self.blue_chest.tick(host,tick,&self.blue_tridents);self.blue_phase.tick(host,tick,&self.story,&self.blue_tridents);self.blue_combat.tick(host,tick,&self.blue_tridents);self.blue_sauces.tick(host,tick,&self.blue_tridents);
+        self.progression.tick(host,tick);self.signals.tick(host);self.phases.tick(host,tick);self.heart.tick(host,tick);self.greg.tick(host,tick);self.null_arms.tick(host,tick);self.null_skeletons.tick(host,tick);self.player_null.tick(host,tick);self.reaper_dragons.tick(host,tick);self.enchanted_arrows.tick(host,tick);self.obsidian_blocks.tick(host,tick);self.blue_tridents.tick(host,tick);self.blue_chest.tick(host,tick,&self.blue_tridents);self.blue_phase.tick(host,tick,&self.story,&self.blue_tridents);self.blue_combat.tick(host,tick,&self.blue_tridents);self.hero_life.tick(host,tick);self.blue_sauces.tick(host,tick,&self.blue_tridents);
         encounters::tick(host,tick,self.progression.current());
         invasion::tick(host,tick,self.progression.current(),&self.greg);
         self.extras.tick(host,tick);self.fx.tick(host,tick);self.eggs.tick(host,tick);self.elite.tick(host,tick);
@@ -259,6 +262,7 @@ impl Hooks for VillageCombat {
             if weapon!="minecraft:air"{if let Some(stack)=make_stack(host,weapon){let _=living.set_equipment(host,EquipmentSlot::MainHand,Some(stack));}}else{let _=living.set_equipment(host,EquipmentSlot::MainHand,None);}
             if let Some(stack)=hat.and_then(|id|make_stack(host,id)){let _=living.set_equipment(host,EquipmentSlot::Head,Some(stack));}
             for (slot,id) in other_equipment(&expected){ if let Some(stack)=make_stack(host,id){let _=living.set_equipment(host,slot,Some(stack));} }
+            hero_life::seed(host,entity,&expected);
             ranged_npc::seed(host,entity,&expected);
             if let Some(mob)=host.mob(entity){ let _=mob.set_can_pick_up_loot(host,true); }
             self.skills.voice(host,entity,&expected,skills::Voice::Spawn);
@@ -314,6 +318,7 @@ impl Hooks for VillageCombat {
                 // Scripted transition is advanced separately; no ordinary AI while
                 // an entity has been immobilised or is riding another entity.
                 if tick%10==0 && ((kind=="annoying_villagers_nclr:blue_demon"&&self.blue_phase.active(host,*entity))||self.story.observe(host,*entity,kind,&nearby)){continue;}
+                if hero_life::hero(kind){self.hero_life.observe(host,*entity);if self.hero_life.transforming(host,*entity){continue;}}
                 self.null_arms.observe(host,*entity,kind);
                 if self.heart.observe(host,*entity,kind,tick)||self.phases.observe(host,*entity,kind)||self.greg.observe(host,*entity,kind){continue;}
                 ranged_npc::observe(host,*entity,kind,&nearby,tick);

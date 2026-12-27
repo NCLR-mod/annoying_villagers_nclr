@@ -56,7 +56,7 @@ struct Wave{owner:u32,owner_uuid:u128,level:LevelRef,pos:[f64;3],step:u8,next:u6
 struct Runtime{
     tick:u64,voices:HashMap<u32,u64>,window:u64,voice_count:u8,
     hurt:VecDeque<(u32,Voice)>,transforms:VecDeque<Transform>,
-    awakens:HashMap<u128,u64>,boss_cd:HashMap<u128,u64>,barrages:Vec<Barrage>,waves:Vec<Wave>,
+    boss_cd:HashMap<u128,u64>,barrages:Vec<Barrage>,waves:Vec<Wave>,
 }
 #[derive(Default)]
 pub struct Skills{pub vacuum:super::vacuum_slice::Vacuum,state:Mutex<Runtime>,particle_keys:Mutex<Option<(ParticleKey,ParticleKey,ParticleKey)>>}
@@ -103,7 +103,7 @@ pub(crate) fn safe_target(host:&dyn ServerHost,other:EntityRef)->bool{
     }
     true
 }
-fn buff(host:&mut dyn ServerHost,ent:EntityRef){
+pub(crate) fn buff(host:&mut dyn ServerHost,ent:EntityRef){
     let Some(living)=host.living(ent)else{return};
     for (name,amp) in [("minecraft:speed",2),("minecraft:jump_boost",2),("minecraft:regeneration",1),("minecraft:resistance",2),("minecraft:strength",2)]{
         if let Some(key)=host.effect_key(name){let _=living.add_effect(host,&ActiveEffect::new(key,25,amp,false,false,true));}
@@ -124,7 +124,7 @@ pub(crate) fn awakening_model(host:&mut dyn ServerHost,ent:EntityRef,on:bool){
     let mut patch=Compound::new();patch.insert("minecraft:custom_model_data".into(),Tag::Compound(data));
     if stack.apply_components(&patch).is_ok(){let _=l.set_equipment(host,EquipmentSlot::MainHand,Some(stack));}
 }
-fn clear_buff(host:&mut dyn ServerHost,ent:EntityRef){
+pub(crate) fn clear_buff(host:&mut dyn ServerHost,ent:EntityRef){
     if let (Some(l),Ok(id))=(host.living(ent),Identifier::parse(SPEED_ID)){
         let _=l.remove_attribute_modifier(host,"minecraft:attack_speed",&id);
     }
@@ -206,16 +206,11 @@ impl Skills{
         let HostSide::Server(host)=side else{return Flow::Continue};
         if e.click.hand!=Hand::Main{return Flow::Continue}
         let id=e.click.stack.item().id(host);
-        if !matches!(id.as_str(),SWORD|OBSIDIAN|OBSIDIAN_WEAPON|GLAIVE|HAMMER){return Flow::Continue}
+        if !matches!(id.as_str(),OBSIDIAN|OBSIDIAN_WEAPON|GLAIVE|HAMMER){return Flow::Continue}
         let Some(player)=host.players().server_players().into_iter().find(|p|p.uuid()==e.click.player)else{return Flow::Continue};
         let ent=player.entity();
         if player.has_item_cooldown(host,&id)==Some(true){return Flow::Continue}
         let success=match id.as_str(){
-            SWORD=>{
-                if let Ok(mut s)=self.state.lock(){let end=s.tick+600;s.awakens.insert(player.uuid(),end);}else{return Flow::Continue}
-                let _=player.set_item_cooldown(host,SWORD,3000);
-                buff(host,ent);awakening_model(host,ent,true);sound(host,ent,"heavy_attack_legendary_sword",0.8);true
-            },
             GLAIVE=>{if self.vacuum.shoot(host,ent,None){let _=player.set_item_cooldown(host,GLAIVE,600);sound(host,ent,"blade_clash",0.7);true}else{false}},
             HAMMER=>{if ent.is_shift_key_down(host)==Some(true){if self.start_wave(host,ent){if let Some(l)=host.living(ent){let _=l.hurt_and_break(host,EquipmentSlot::MainHand,1);}let _=player.set_item_cooldown(host,HAMMER,1200);true}else{false}}else{if let Some(t)=super::blades::strike(host,player,5.){super::ground_stuck::apply(host,t,0);}let _=player.set_item_cooldown(host,HAMMER,300);true}},
             _=>{
@@ -261,10 +256,9 @@ impl Skills{
 
     }
     pub fn tick(&self,host:&mut dyn ServerHost,now:u64){
-        let (hurt,transforms,awakened,shots,waves)=if let Ok(mut s)=self.state.lock(){
+        let (hurt,transforms,shots,waves)=if let Ok(mut s)=self.state.lock(){
             s.tick=now;let n=s.hurt.len().min(12);let h=s.hurt.drain(..n).collect::<Vec<_>>();
             let n=s.transforms.len().min(2);let t=s.transforms.drain(..n).collect::<Vec<_>>();
-            s.awakens.retain(|_,until|*until>now);
             let mut shots=Vec::new();
             let mut budget=4u8;
             // Rotate scheduling priority so simultaneous boss casts do not
@@ -275,7 +269,7 @@ impl Skills{
             let mut waves=Vec::new();
             for w in &mut s.waves{if w.next<=now&&w.step<4{waves.push(*w);w.step+=1;w.next=now+2;}}
             s.waves.retain(|w|w.step<4);
-            (h,t,s.awakens.clone(),shots,waves)
+            (h,t,shots,waves)
         }else{return};
         for(id,mode)in hurt{if let Some(ent)=host.entity(id){if let Some(k)=kind(host,ent){self.voice(host,ent,&k,mode);}}}
         for t in transforms{
@@ -322,14 +316,7 @@ impl Skills{
                 }
             }
         }
-        if now%10!=0{return}
-        // Refresh only while awakened and holding the sword; expire the transient modifier
-        // when switching away, reconnecting or ending the state.
-        for p in host.players().server_players().into_iter().take(16){
-            let ent=p.entity();
-            if awakened.contains_key(&p.uuid())&&stack_is(host,ent,EquipmentSlot::MainHand,SWORD){buff(host,ent);awakening_model(host,ent,true)}
-            else {awakening_model(host,ent,false);if host.living(ent).and_then(|l|l.attribute_modifiers(host,"minecraft:attack_speed")).is_some_and(|m|m.iter().any(|v|v.id.to_string()==SPEED_ID)){clear_buff(host,ent)}}
-        }
+
     }
 }
 

@@ -139,7 +139,7 @@ fn shield(id: &str) -> bool {
     )
 }
 fn desired_bonuses(weapon: &str, off: &str, armor: &[&str]) -> [f64; 4] {
-    let attack = match weapon {
+    let attack = if super::native_stats::ATTACK.contains(&weapon){0.}else{match weapon {
         "annoying_villagers_nclr:legendary_sword" => 2.0,
         "annoying_villagers_nclr:blue_demon_trident" => 1.0,
         "annoying_villagers_nclr:shadow_obsidian_sword"
@@ -154,11 +154,11 @@ fn desired_bonuses(weapon: &str, off: &str, armor: &[&str]) -> [f64; 4] {
             1.0
         }
         _ => 0.0,
-    };
+    }};
     let pieces = armor
         .iter()
         .enumerate()
-        .filter(|(i, id)| id.starts_with(NS) && super::armor::armor_asset(id, *i).is_some())
+        .filter(|(i, id)| id.starts_with(NS) && !super::native_stats::ARMOR.contains(id) && super::armor::armor_asset(id, *i).is_some())
         .count() as f64;
     let defense = pieces * 1.5;
     let speed = if weapon == "annoying_villagers_nclr:blue_demon_trident"
@@ -406,7 +406,7 @@ mod tests {
                 "",
                 &["", "annoying_villagers_nclr:blue_demon_chestplate", "", ""]
             ),
-            [1., 1.5, 0.08, 2.]
+            [0., 0., 0.08, 0.]
         );
         assert_eq!(
             desired_bonuses(
@@ -419,7 +419,7 @@ mod tests {
                     "annoying_villagers_nclr:ruby_boots"
                 ]
             ),
-            [2., 6., 0., 8.]
+            [0., 6., 0., 8.]
         );
         assert_eq!(
             desired_bonuses("", "", &["", "minecraft:diamond_chestplate", "", ""]),
@@ -429,14 +429,14 @@ mod tests {
     #[test]
     fn weapon_and_shield_coverage() {
         for w in WEAPONS {
-            assert!(desired_bonuses(&format!("{NS}{w}"), "", &[])[0] >= 1.0);
+            let id=format!("{NS}{w}");let a=desired_bonuses(&id,"",&[])[0];if super::super::native_stats::ATTACK.contains(&id.as_str()){assert_eq!(a,0.);}else{assert!(a>=1.);}
         }
         let a = "annoying_villagers_nclr:gem_shield";
         let b = "annoying_villagers_nclr:ender_aegis";
         assert_eq!(desired_bonuses(a, b, &[]), [0., 1., 0., 0.]);
         assert_eq!(
             desired_bonuses("annoying_villagers_nclr:null_weapon", a, &[]),
-            [1., 1., 0., 0.]
+            [0., 1., 0., 0.]
         );
         assert_eq!(
             desired_bonuses(

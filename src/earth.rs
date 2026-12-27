@@ -9,6 +9,7 @@ const SHADOW:&str="annoying_villagers_nclr:shadow_obsidian_sword";
 pub const WALL:&str="annoying_villagers_nclr:rising_wall_block";
 pub const FLOAT:&str="annoying_villagers_nclr:floating_look_block";
 pub const SHOT:&str="annoying_villagers_nclr:block_projectile";
+pub const SHOCK:&str="annoying_villagers_nclr:shockwave_block";
 const MAX:usize=96;
 const RISE:i64=10;
 const FLOAT_RISE:i64=16;
@@ -51,7 +52,7 @@ fn place(h:&mut dyn ServerHost,p:PlayerRef,l:LevelRef,q:[i32;3],stack:&ItemStack
  if !safe_place(h,p,l,q,stack,pillar){return false}let Some(key)=h.block_key(kind)else{return false};let Ok(state)=BlockState::of(&h.block_states(),key,&[])else{return false};
  p.place_block(h,l,q,state,true).is_ok()
 }
-#[derive(Clone)]enum Mode{Wall{pos:[i32;3],delay:i64,stack:ItemStack},Float{pos:[i32;3]},Shot{v:V,shadow:bool,stack:Option<ItemStack>}}
+#[derive(Clone)]enum Mode{Wall{pos:[i32;3],delay:i64,stack:ItemStack},Float{pos:[i32;3]},Shot{v:V,shadow:bool,stack:Option<ItemStack>},Shock{pos:[i32;3],y:f64,vy:f64,seen:std::collections::HashSet<u128>}}
 #[derive(Clone)]struct Body{uuid:u128,owner:u128,level:LevelRef,start:i64,material:usize,mode:Mode}
 #[derive(Clone)]struct Ult{owner:u128,level:LevelRef,start:i64,shot:bool,mask:u8,stack:ItemStack}
 #[derive(Default)]struct State{bodies:HashMap<u32,Body>,queue:VecDeque<u32>,ults:Vec<Ult>}
@@ -62,7 +63,7 @@ fn straight(stack:&mut ItemStack,end:Option<i64>)->bool{let mut a=data(stack);if
 impl Earth{
  pub fn reset(&self){if let Ok(mut s)=self.state.lock(){*s=State::default()}}
  pub fn register(&self,r:&mut dyn Registrar){if let Ok(mut k)=self.dust.lock(){*k=Some(r.particle_key("minecraft:cloud"));}}
- pub fn join(&self,e:&EntityJoinLevelEvent<'_>){if matches!(e.kind,WALL|FLOAT|SHOT){if let Ok(mut s)=self.state.lock(){if s.queue.len()<MAX*2{s.queue.push_back(e.entity)}}}}
+ pub fn join(&self,e:&EntityJoinLevelEvent<'_>){if matches!(e.kind,WALL|FLOAT|SHOT|SHOCK){if let Ok(mut s)=self.state.lock(){if s.queue.len()<MAX*2{s.queue.push_back(e.entity)}}}}
  fn spawn(&self,h:&mut dyn ServerHost,o:EntityRef,k:&str,at:V,material:usize,mode:Mode)->bool{
   if !self.state.lock().is_ok_and(|s|s.bodies.len()<MAX)||material>=TEXTURES.len(){return false}
   let (Some(l),Some(owner))=(o.level(h),o.uuid(h))else{return false};let Some(start)=l.game_time(h)else{return false};
@@ -107,6 +108,16 @@ impl Earth{
   if !e.vanilla_critical{return}let Some(p)=h.players().acting_player()else{return};let Some(i)=p.selected_slot(h)else{return};
   let (Some(now),Some(mut stack))=(p.level(h).and_then(|l|l.game_time(h)),h.living(p.entity()).and_then(|l|l.equipment(h,EquipmentSlot::MainHand)).filter(|s|s.item().id(h)==SHADOW))else{return};if straight(&mut stack,Some(now+20)){let _=p.update_inventory_slot(h,i as u32,stack);}
  }
+ pub fn shock_ring(&self,h:&mut dyn ServerHost,o:EntityRef,center:[i32;3],radius:i32){
+  let Some(l)=o.level(h)else{return};let inner=(f64::from(radius)-0.5).powi(2);let outer=(f64::from(radius)+0.5).powi(2);
+  for dx in -radius..=radius{for dz in -radius..=radius{
+   let n=f64::from(dx*dx+dz*dz);if n<inner||n>outer{continue}
+   let ray=[f64::from(center[0]+dx)+0.5,f64::from(center[1])+1.,f64::from(center[2]+dz)+0.5];
+   let Some(hit)=l.clip(h,ray,add(ray,[0.,-9.,0.]),ClipBlock::Collider,ClipFluid::None).filter(|x|!x.miss)else{continue};
+   let pos=hit.block;let mat=l.block(h,pos).and_then(|b|material(&b.id(h))).unwrap_or(3);
+   let at=add(centre(pos),[0.,-0.02,0.]);let _=self.spawn(h,o,SHOCK,at,mat,Mode::Shock{pos,y:-0.02,vy:(2.*0.04*(1./3.+0.02_f64)).sqrt(),seen:std::collections::HashSet::new()});
+  }}
+ }
  pub fn attack(&self,h:&mut dyn ServerHost,event:&AttackEntityEvent<'_>)->Flow{
   if event.kind!=FLOAT{return Flow::Continue}
   let Some(p)=h.players().acting_player().filter(|p|matches!(p.game_mode(h),Some(GameMode::Survival|GameMode::Adventure|GameMode::Creative)))else{return Flow::Cancel};let o=p.entity();
@@ -137,7 +148,8 @@ impl Earth{
   self.tick_ults(h);
   if tick%20==0{for p in h.players().server_players().into_iter().take(16){let Some(now)=p.level(h).and_then(|l|l.game_time(h))else{continue};for (i,mut s) in p.inventory_slots(h).unwrap_or_default(){if s.item().id(h)==SHADOW&&matches!(data(&s).get(&STRAIGHT_END.into()),Some(Tag::Long(n))if *n<=now)&&straight(&mut s,None){let _=p.update_inventory_slot(h,i,s);}}}}
   let (bodies,queue)=match self.state.lock(){Ok(mut s)=>{let n=s.queue.len().min(16);(s.bodies.clone(),s.queue.drain(..n).collect::<Vec<_>>())},Err(_)=>return};
-  for id in queue{if let Some(e)=h.entity(id).filter(|e|super::kind_of(h,*e).is_some_and(|k|matches!(k.as_str(),WALL|FLOAT|SHOT))){if !bodies.get(&id).is_some_and(|b|e.known_uuid(h)==Some(b.uuid)){let _=e.discard(h);}}}
+  for id in queue{if let Some(e)=h.entity(id).filter(|e|super::kind_of(h,*e).is_some_and(|k|matches!(k.as_str(),WALL|FLOAT|SHOT|SHOCK))){if !bodies.get(&id).is_some_and(|b|e.known_uuid(h)==Some(b.uuid)){let _=e.discard(h);}}}
+  let mut shock_hits=std::collections::HashSet::new();let mut budget=48;
   for (id,mut b) in bodies{
    let entity=h.entity(id).filter(|e|e.known_uuid(h)==Some(b.uuid)&&e.level(h)==Some(b.level));
    let keep=entity.and_then(|e|{let now=b.level.game_time(h)?;let age=now-b.start;if age<0||age>HARD{return None}
@@ -149,6 +161,19 @@ impl Earth{
      Mode::Float{pos}=>{let y=if age<=FLOAT_RISE{2.25*ease(age as f64/FLOAT_RISE as f64)}else if age<FLOAT_RISE+LIFT{2.25+(age as f64*0.18).sin()*0.08}else{(2.25-(age-FLOAT_RISE-LIFT)as f64*0.09).max(0.)};
       if age>=FLOAT_RISE+LIFT&&y<=0.01{return None}let at=add(centre(*pos),[0.,y,0.]);if !b.level.is_loaded(h,at.map(|x|x.floor()as i32))||!e.teleport_to(h,at,None){return None}
      },
+     Mode::Shock{pos,y,vy,seen}=>{
+      if age>=10{return None}*vy=(*vy-0.04)*0.98;*y=(*y+*vy).clamp(-0.02,1./3.);if *y>=1./3.&&*vy>0.{*vy=0.}
+      let at=add(centre(*pos),[0.,*y,0.]);if !e.teleport_to(h,at,None){return None}
+      if budget>0{if let Some(es)=b.level.entities_in(h,[at[0]-0.55,at[1],at[2]-0.55],[at[0]+0.55,at[1]+0.98,at[2]+0.55]){
+       for t in es.into_iter().take(8){if budget==0{break}if t.id()==o.id()||!super::skills::safe_target(h,t)||super::friends(h,o,t){continue}let Some(u)=t.uuid(h)else{continue};
+        if !seen.insert(u)||!shock_hits.insert((b.owner,u)){continue}budget-=1;
+        let damage_type=if super::kind_of(h,o).as_deref()==Some("minecraft:player"){"minecraft:player_attack"}else{"minecraft:mob_attack"};
+        if t.hurt(h,damage_type,2.,Some(e),Some(o))==Some(true){
+         if super::kind_of(h,t).as_deref()==Some("minecraft:player"){super::story::effect(h,t,"minecraft:nausea",40,0);super::story::effect(h,t,"minecraft:slowness",40,0);}else{stun.knockdown(h,t,false);}
+         if let Some(q)=t.position(h){let dx=q[0]-at[0];let dz=q[2]-at[2];let d=dx.hypot(dz).max(0.001);let _=t.push(h,[0.6*dx/d,0.15,0.6*dz/d]);}
+        }
+       }
+      }}},
      Mode::Shot{v,shadow,stack}=>{if age>=60{return None}let at=e.position(h)?;let centre=add(at,[0.,0.5,0.]);let end=add(centre,*v);if !b.level.is_loaded(h,end.map(|x|x.floor()as i32)){return None}
       let hit=b.level.clip(h,centre,end,ClipBlock::Collider,ClipFluid::None)?;
       let target=b.level.ray_trace_entities(h,centre,hit.location,0.35,Some(e)).and_then(|v|v.into_iter().filter(|t|t.entity.id()!=o.id()&&super::skills::safe_target(h,t.entity)&&!super::friends(h,o,t.entity)).min_by(|a,b|a.distance.total_cmp(&b.distance)));

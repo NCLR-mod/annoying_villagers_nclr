@@ -147,6 +147,7 @@ impl SkinRenderers {
         event.renderers.register(super::earth::WALL.to_string(),Arc::new(EarthRenderer(false)));
         event.renderers.register(super::earth::FLOAT.to_string(),Arc::new(EarthRenderer(false)));
         event.renderers.register(super::earth::SHOT.to_string(),Arc::new(EarthRenderer(true)));
+        event.renderers.register(super::earth::SHOCK.to_string(),Arc::new(EarthRenderer(false)));
         event.renderers.register(super::null_skeletons::KIND.to_string(),Arc::new(NullSkeletonRenderer{held:Arc::clone(&self.held)}));
         for id in super::null_weapons::KINDS{
             event.renderers.register(id.to_string(),Arc::new(FloatingNullTool{held:Arc::clone(&self.held)}));

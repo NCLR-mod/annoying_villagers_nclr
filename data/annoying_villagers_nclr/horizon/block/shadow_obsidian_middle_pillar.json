@@ -6,7 +6,7 @@
     "light": 0,
     "requires_tool": true,
     "occludes": false,
-    "push_reaction": "BLOCK"
+    "push_reaction": "IMMOVEABLE"
   },
   "shapes": {
     "default": [

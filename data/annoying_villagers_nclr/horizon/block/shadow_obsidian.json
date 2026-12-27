@@ -6,6 +6,6 @@
     "light": 4,
     "requires_tool": true,
     "occludes": false,
-    "push_reaction": "BLOCK"
+    "push_reaction": "IMMOVEABLE"
   }
 }

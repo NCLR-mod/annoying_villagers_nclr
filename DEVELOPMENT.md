@@ -101,3 +101,12 @@
 - 原版 [AVNpcRangedBowAttackGoal.java](https://github.com/PlaIsMe/AnnoyingLib/blob/annoyingvillagers-26.1.2/src/main/java/com/pla/annoyingvillagers/entity/goal/AVNpcRangedBowAttackGoal.java) 与 [AVNpc.java](https://github.com/PlaIsMe/AnnoyingLib/blob/annoyingvillagers-26.1.2/src/main/java/com/pla/annoyingvillagers/clazz/AVNpc.java)：6 格内换近战，14 格射击，20 tick 拉弓+20 tick 攻击间隔，连续两发以后 35% 概率主动换近战，100–299 tick 换弓冷却，遮挡 60 tick 放弃，箭矢速度 1.6 并按距离抬高弹道，消耗真实库存。原代码库存临时换弓保存两手，固定 SDK 没有通用 AVNpc 库存接口。当前兼容实现只给空副手的指定新 NPC 一把实际弓和 8–16 发有限箭袋；已持弓的老 NPC 可拾取真正普通箭，已占副手的盾/珍珠/手持武器不覆盖。箭袋上限 24 持久化，消耗与拾取写失败回退，死亡时纳入正常掉落去重；不无限补箭或可回收复制的箭。
 - `ranged_npc.rs`：在合法目标和清晰射线路径时拉弓、实际生成 vanilla 箭并设置 UUID 所有者、base damage/火焰/拾取禁止，难度相关随机误差、弹道抬高，避开盟友及创/旁观玩家，遮挡/受伤低血/着火/6 格近战切换；最多 16 名远程 NPC 同时排程、每 tick 3 发。精确 SDK 的 `spawn_projectile_from_rotation` 仅支持投掷物，故按固定引擎 arrow NBT 及 `ProjectileRef` 使用真正 vanilla 箭，不虚构弓发射 API。加载的箭可恢复实体命中过滤，追加自定义客户端双臂拉弓姿态（副手弓时仅在视觉上隐藏主手武器），保留实际装备。原版完整临时库存交换、横向走位、Punch、专属附魔箭及工具采集尚未移植。
 - 根据精确 SDK 的 `known_uuid` 可能缺失语义，新生成的 NPC 在可写 host 中主动分配 UUID；蓝魔、献祭分身、暗影 display 与射击目标使用真实 UUID 分配，避免未分配 UUID 导致无法启用技能。57/57 单元测试、WASM cargo check、674 JSON 检查通过，待实机。
+
+## 0.7.0-preview.4 完整 HMOD（03:07）
+源码 commit `3e26f7ddf37b8eb2d0bd21f454bb4d70117bba39`，包含有限弓箭、真实箭矢及 UUID 新生实体修复。官方优化 WASM 编译 1m28s，build/check/fits（同固定 SDK）均通过，13,770,294 字节、1042 个成员 CRC 验证通过，WASM 17,440,194 字节、SHA512 `53b0c1f2381cc88eb22ffe4281874de8367b0e6afff30f64136598f778af15ceea0b4147d084559957bc6679b10c49a5fda9655aecdd6ac31ce1ac559ae38824` 匹配 manifest，HMOD SHA256 `1f3c92dbf07330ba7f4127edf9cfd1a5951fbb1b6686585f1e6008797a5962c8`。独立 verified-0.7.0-preview.4 留存，未公开发布，待实机。
+
+## 心相试炼扩展（独立玩法候选）
+- [抖音公开标题](https://www.douyin.com/video/7401122872334372147) 提到完成心相试炼获得战神之刃及重击奖励；[哔哩哔哩公开标题](https://www.bilibili.com/video/BV1Wa4y1C7WS/) 另提战神之刃制作及双刀技能。前者视频不能直接播放、后者属于整合包，不能确认具体网易原版关卡、合成、动画或数值。此次采用独立玩法适配、现有授权资源，不宣称网易版复刻。
+- 新增「心相试炼印记」配方：回响碎片、钻石、末影珍珠、紫水晶碎片；高级阶段主世界生存/冒险在开阔地使用一次，依次挑战低级 HIM、普通 HIM、完整暗影 HIM 三轮（2/2/1 名，最终 Boss 包含已实现的献祭与黑曜石）。十分钟存档游戏时间、合法安全已加载落点、附近数量与全局成员上限；作用范围内有行动栏挑战进度。完成奖励使用现有传奇之剑与重击之剑各一把，同存档每玩家仅领奖一次。非照搬网易素材，不新增第三方受限资源。
+- `heart_trial.rs` 用正式世界保存文件序列化版本、玩家 UUID/nonce、轮次、期限、成员 UUID 和领奖位；实际未取消死亡才计数。临时准备/扣费失败不免费生成，部分生成严格清理后再尝试，未知或损坏记录不覆写，不把卸载当作击败；断线、超时、管理员移除及重载处理，无永久悬挂或已领奖重复发放。意外崩溃在奖励持久化标记与发放之间可能导致未发奖励（采取防止复制的 fail-closed 设计），具体设备行为需测试。公开标题未说明精确试炼细节，三波与合成是 NCLR 独立设计。
+- 59/59 Rust 单测通过、WASM cargo check 通过，677 个 JSON 检查通过。尚未在 NCLR 设备验证，下一候选正式 HMOD。

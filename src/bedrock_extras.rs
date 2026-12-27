@@ -5,6 +5,7 @@ pub const COPPER_SCOUT:&str="annoying_villagers_nclr:bedrock_copper_scout";
 pub const IRON_SCOUT:&str="annoying_villagers_nclr:bedrock_iron_scout";
 pub const ARCHER:&str="annoying_villagers_nclr:bedrock_green_archer";
 pub const AXE_GOLEM:&str="annoying_villagers_nclr:bedrock_axe_golem";
+const CAPTIVE:&str="annoying_villagers_nclr:captive";
 const OWNER:&str="av_bedrock_archer_captive_v1_";
 pub fn guard(k:&str)->bool{matches!(k,COPPER_SCOUT|IRON_SCOUT|ARCHER|AXE_GOLEM)}
 pub fn scout(k:&str)->bool{matches!(k,COPPER_SCOUT|IRON_SCOUT)}
@@ -12,6 +13,7 @@ fn owner_tag(uuid:u128)->String{format!("{OWNER}{uuid:032x}")}
 fn parse_owner(tag:&str)->Option<u128>{let s=tag.strip_prefix(OWNER)?;if s.len()!=32{return None}u128::from_str_radix(s,16).ok().filter(|u|*u!=0)}
 fn owner(h:&dyn Host,e:EntityRef)->Option<u128>{let tags=e.tags(h)?;let mut owners=tags.iter().filter_map(|t|parse_owner(t));let u=owners.next()?;owners.next().is_none().then_some(u)}
 pub fn captive(h:&dyn Host,e:EntityRef)->bool{owner(h,e).is_some()}
+pub fn ensure_effect(h:&mut dyn ServerHost,e:EntityRef){if let (Some(l),Some(k))=(h.living(e),h.effect_key(CAPTIVE)){if l.effect(h,k).is_none(){let _=l.add_effect(h,&ActiveEffect::new(k,-1,0,false,false,false));}}}
 fn can_capture(hp:f32,max:f32)->bool{hp.is_finite()&&max.is_finite()&&max>0.&&hp>0.&&hp<=max*0.25}
 fn offer(sneak:bool)->(u32,&'static str,u32){if sneak{(3,super::enchanted_arrows::ITEM,4)}else{(1,"minecraft:arrow",8)}}
 pub fn squad_member(index:usize)->&'static str{if index==1{ARCHER}else{"annoying_villagers_nclr:green_villager_knight"}}
@@ -69,6 +71,7 @@ pub fn interact(side:&mut HostSide,event:&EntityInteractEvent<'_>,ranged:&super:
         if sneaking&&id.is_none(){
             if !m.set_no_ai(h,false){announce(h,p,"解除俘虏失败");return result}
             if !e.remove_tag(h,&owner_tag(u)){let _=m.set_no_ai(h,true);return result}
+            if let Some(k)=h.effect_key(CAPTIVE){let _=l.remove_effect(h,k);}
             announce(h,p,"已释放绿村骑弓兵；其原阵营敌对关系已恢复");return result
         }
         if id.as_deref()==Some("minecraft:emerald"){
@@ -90,7 +93,7 @@ pub fn interact(side:&mut HostSide,event:&EntityInteractEvent<'_>,ranged:&super:
     if h.transaction(|h,tx|if source.extract(h,tx,&res,1)==1{Ok(())}else{Err(())}).is_err(){
         let _=e.remove_tag(h,&marker);let _=m.set_no_ai(h,false);return result
     }
-    let _=m.set_target(h,None);let _=m.stop(h);let _=m.set_persistence_required(h);
+    ensure_effect(h,e);let _=m.set_target(h,None);let _=m.stop(h);let _=m.set_persistence_required(h);
     let _=e.set_velocity(h,[0.;3]);
     announce(h,p,"已俘虏绿村骑弓兵。手持绿宝石交互可交易；空手潜行释放");
     result

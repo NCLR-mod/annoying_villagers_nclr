@@ -67,6 +67,7 @@ const TYPES: &[(&str, &str, Option<&str>, bool)] = &[
     ("chris", "chris", Some("chris_dead"), false),
     ("infected_player_npc", "steve_dead", Some("steve_dead"), false),
     ("infected_chris", "chris_dead", Some("chris_dead"), false),
+    ("infected_the_most_moist_burrit0","steve_dead",Some("steve_dead"),false),
     ("jev", "jev", Some("jev_dead"), true),
     ("herobrine_clone", "boss_skin/herobrine", None, false),
     (

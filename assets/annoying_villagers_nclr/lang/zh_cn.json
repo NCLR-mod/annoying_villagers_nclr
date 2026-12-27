@@ -329,5 +329,7 @@
   "entity.annoying_villagers_nclr.bedrock_green_archer": "绿村骑弓兵",
   "item.annoying_villagers_nclr.bedrock_green_archer_spawn_egg": "绿村骑弓兵刷怪蛋",
   "entity.annoying_villagers_nclr.bedrock_axe_golem": "战斧铁傀儡",
-  "item.annoying_villagers_nclr.bedrock_axe_golem_spawn_egg": "战斧铁傀儡刷怪蛋"
+  "item.annoying_villagers_nclr.bedrock_axe_golem_spawn_egg": "战斧铁傀儡刷怪蛋",
+  "entity.annoying_villagers_nclr.infected_the_most_moist_burrit0": "被附身的 TheMostMoistBurrit0",
+  "effect.annoying_villagers_nclr.captive": "俘虏"
 }

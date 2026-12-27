@@ -5,7 +5,7 @@ S=json.loads((ROOT/"tools/arsenal_source_specs.json").read_text())["specs"]
 A=ROOT/"assets/annoying_villagers_nclr"; D=ROOT/"data/annoying_villagers_nclr"
 for name,s in S.items():
     d=json.loads((D/"horizon/item"/(name+".json")).read_text())
-    c=d["components"]
+    c=d.get("components",{})
     if "damage" in s:
         assert c["minecraft:max_damage"]==s["durability"],name
         assert c["minecraft:enchantable"]["value"]==s["enchantability"],name

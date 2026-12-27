@@ -25,6 +25,7 @@ mod reaper_dragons;
 mod enchanted_arrows;
 mod npc_bow;
 mod obsidian_blocks;
+mod enchant_bed;
 mod elite;
 mod commanded;
 mod blades;
@@ -185,7 +186,7 @@ impl Hooks for VillageCombat {
  }
  fn living_incoming_damage(&self,h:&mut dyn mod_api::LevelRandomHost,e:&mut mod_api::LivingIncomingDamageEvent<'_>)->Flow{if matches!(self.enchanted_arrows.defend(e),Flow::Cancel)||matches!(self.phases.defend(e),Flow::Cancel)||matches!(self.greg.defend(e),Flow::Cancel)||matches!(self.null_arms.defend(h,e),Flow::Cancel)||matches!(self.null_skeletons.defend(h,e),Flow::Cancel)||matches!(self.reaper_dragons.defend(e),Flow::Cancel)||matches!(self.shadow.defend(h,e),Flow::Cancel){Flow::Cancel}else{self.elite.defend(e)}}
 
-    fn register(&self,registrar:&mut dyn mod_api::Registrar,_:&mod_api::RegistrationContext){self.obsidian_blocks.register(registrar);self.enchanted_arrows.register(registrar);self.reaper_dragons.register(registrar);self.reinforcements.register(registrar);self.phases.register(registrar);self.greg.register(registrar);self.fx.register(registrar);self.eggs.register(registrar);self.blades.register(registrar);self.skins.poses.register(registrar);self.skills.register(registrar);self.story.register(registrar);}
+    fn register(&self,registrar:&mut dyn mod_api::Registrar,_:&mod_api::RegistrationContext){enchant_bed::register(registrar);self.obsidian_blocks.register(registrar);self.enchanted_arrows.register(registrar);self.reaper_dragons.register(registrar);self.reinforcements.register(registrar);self.phases.register(registrar);self.greg.register(registrar);self.fx.register(registrar);self.eggs.register(registrar);self.blades.register(registrar);self.skins.poses.register(registrar);self.skills.register(registrar);self.story.register(registrar);}
     fn living_damage_post(&self,_:&mut dyn mod_api::LevelRandomHost,event:&mut mod_api::LivingDamagePostEvent<'_>){self.extras.hit(event);self.fx.hit(event);self.blades.hit(event);self.skills.damage_post(event);self.phases.hit(event);self.greg.hit(event);self.player_null.hit(event);}
     fn living_death(&self,host:&mut dyn ServerHost,event:&mut mod_api::LivingDeathEvent<'_>)->Flow{
         if let Some(f)=additions::save(host,event){return f}
@@ -205,7 +206,7 @@ impl Hooks for VillageCombat {
     fn entity_interact(&self,_:mod_api::HostSide,event:&mut mod_api::EntityInteractEvent<'_>)->Option<mod_api::InteractionResult>{
         (matches!(event.kind,IRON|BBQ)||null_weapons::is_weapon(event.kind)).then_some(mod_api::InteractionResult::Consume)
     }
-    fn right_click_block(&self,side:mod_api::HostSide,event:&mut mod_api::RightClickBlockEvent<'_>)->Flow{self.signals.click(side,event)}
+    fn right_click_block(&self,mut side:mod_api::HostSide,event:&mut mod_api::RightClickBlockEvent<'_>)->Flow{if let Some(flow)=enchant_bed::place(&mut side,event){flow}else{self.signals.click(side,event)}}
     fn hears_projectile_impacts(&self,_:&dyn mod_api::Host,event:&mut mod_api::HearsProjectileImpactsEvent){if self.eggs.watching()||self.story.hears()||self.shadow.hears()||self.ranged.hears()||self.reaper_dragons.hears()||self.enchanted_arrows.hears()||self.obsidian_blocks.hears(){event.hears=true;}}
     fn entity_shoot_bow(&self,host:&mut dyn ServerHost,event:&mut mod_api::EntityShootBowEvent<'_>){self.enchanted_arrows.shoot(host,event);}
     fn projectile_impact(&self,host:&mut dyn ServerHost,event:&mut mod_api::ProjectileImpactEvent<'_>)->Flow{self.eggs.impact(event);self.story.impact(host,event);self.reaper_dragons.impact(host,event);self.enchanted_arrows.impact(host,event);self.obsidian_blocks.impact(host,event);if matches!(self.shadow.impact(host,event),Flow::Cancel){Flow::Cancel}else{self.ranged.impact(host,event)}}

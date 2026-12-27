@@ -177,16 +177,6 @@ pub fn use_weapon(side: &mut HostSide, ev: &mut RightClickItemEvent<'_>) -> Opti
     }
     let id = ev.click.stack.item().id(h);
     let k = id.strip_prefix("annoying_villagers_nclr:")?;
-    if k == "enchant_bed_item" {
-        let p = h
-            .players()
-            .server_players()
-            .into_iter()
-            .find(|p| p.uuid() == ev.click.player)?;
-        bind(h, p);
-        *ev.cancellation_result = InteractionResult::SuccessServer;
-        return Some(Flow::Cancel);
-    }
     let (reach, damage, cd, launch) = match k {
         "red_steel_axe_spear_long" => (6., 6., 36, 0.14),
         "red_steel_axe_spear_middle" => (5., 7., 32, 0.18),
@@ -234,29 +224,8 @@ pub fn use_weapon(side: &mut HostSide, ev: &mut RightClickItemEvent<'_>) -> Opti
     Some(Flow::Cancel)
 }
 const BED: &str = "av_bed@";
-fn bind(h: &mut dyn ServerHost, p: PlayerRef) {
-    let e = p.entity();
-    let (Some(l), Some(pos), Some(dim)) = (e.level(h), e.position(h), p.dimension(h)) else {
-        return;
-    };
-    if !super::story::safe_spot(h, l, pos) {
-        let _ = p.action_bar(h, Text::literal("请站在平坦地面上绑定附魔床"));
-        return;
-    }
-    let tag = format!("{BED}{dim}@{:.3}@{:.3}@{:.3}", pos[0], pos[1], pos[2]);
-    let old = e.tags(h).unwrap_or_default();
-    if old.contains(&tag) || e.add_tag(h, &tag) {
-        for t in old {
-            if t.starts_with(BED) && t != tag {
-                e.remove_tag(h, &t);
-            }
-        }
-        let _ = p.action_bar(
-            h,
-            Text::literal("附魔床已绑定 · 同维度已加载区域内保护一次"),
-        );
-    }
-}
+// Existing preview saves may already have a legacy one-use protection marker.
+// The actual placed Enchant Bed no longer creates that approximate marker.
 pub fn save(h: &mut dyn ServerHost, ev: &LivingDeathEvent<'_>) -> Option<Flow> {
     if ev.kind != "minecraft:player" {
         return None;

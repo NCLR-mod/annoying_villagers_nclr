@@ -1,0 +1,42 @@
+# 烦人的村民 NCLR 持续移植记录
+
+## 目标与边界
+- 仓库：`NCLR-mod/annoying_villagers_nclr`（初始提交作者 youdaow，基线 `6707b6798cf9a13fcf2ed6c086e0d8c1cbbcae0b`，0.6.5）。不得混用另一个 `annoyingvillagers` 仓库。
+- 保持模组 ID、已有物品/实体 ID 与用户提供的已授权资源，继续实现玩法；仅参考公开且合法可取得的源代码、视频玩法与文档。新的第三方模型、贴图、音效需单独核实许可，不从网易客户端提取受限制内容。
+- 使用项目原有精确 SDK `c666da0ce8ba97d5542e9d321d40f9df10455e29` 与 Rust `1.99.1`；不手写假 API 或伪造 HMOD 哈希。需持续完成编译、静态检查和真实 NCLR 实机验证（目前云电脑无 iOS NCLR）。
+
+## 已完成的本地候选改动（未发布）
+- `combat_schedule.rs`：全局战斗预算按玩家区域轮转；同一原始实体窗口停留足够轮次，避免双层调度相位共振；NPC 独立 UUID 攻击冷却与 Steve 每第三次攻击的连击，保留 8/96/16 级扫描边界。
+- `lib.rs` / `tactics.rs`：共享选敌规则、重新验证原生 AI 当前目标、和平保护创/旁观玩家（创/旁观不会成为选敌目标）、队友过滤、不对 NoAI 或乘骑中的生物执行普通战斗；修复 `vessel_target_goal` 中真实玩家错误被选为高优先级目标。注意阵营设定本身保留，仍需实机验证。
+- `skills.rs`：延迟黑曜石弹幕、Null 召唤、冲击波和其随从追踪绑定实体 UUID，限制跨维度/死亡/换 ID 后的误触发；死神 HIM 技能在正确近距离才消耗冷却。
+- `reinforcements.rs`：新增独立生存玩法“村民红色信号弹”，烟花火箭 + 红色染料 + 绿宝石合成。右键在安全开阔地最多召集 3 名绿村骑，60 秒冷却，附近绿村骑数量封顶 6；遵守和平难度、未加载区块、液体和落点碰撞限制。保留原有 Guard 阵营，不宣称是友方召唤物。
+- `encounters.rs`：检查固定版 Horizon 引擎源表后确认村民模板继承 Misc 类别，而自然生成跳过 Misc。因此不依赖无效的村侦 biome modifier，改为主世界生存/冒险中的可控事件：每 90 秒一次全局最多两名巡逻/旅行 NPC，遵守 spawn_mobs / spawn_monsters、难度、全局及附近实体上限、加载区块、地面与天空条件、距所有玩家至少 12 格。不更改现有实体模板或存档 ID。`herobrine_scouts.json` 保留低级 HIM 的原生 biome modifier；实际自然刷怪仍需实机验证。
+- `.gitignore`：忽略精确 SDK 本地恢复缓存。
+
+## 验证记录
+- SDK 官方发布页的 `api-source.tar.xz` SHA256 通过核对：`725a849b938782003ed4aa41f798774c0f17f75ed858acec49ef8ebf14115b04`。Rust 安装并核验 `1.99.1 (58cf8f9c3 2026-10-13)`。
+- 首轮全量单测：32/33，旧有 `tactics::vessel_target_goal` 失败（实际人体被列入高优先级，不符项目测试）；修复后 34/34。加入红色信号弹：36/36；新增可控巡逻事件：38/38 单测通过（`cargo +1.99.1 test --locked --lib`）。测试验证算法和 SDK API 编译，非游戏运行验证。
+- 原始资源静态 JSON 检查：666 个 JSON 文件可解析。更新后 `python tools/check_resources.py` 验证 670 个 JSON 以及本地物品注册、创造栏、配方、实体及模型引用，无缺失（原版资源路径不在此脚本检查范围）。
+- WASM 目标 `cargo +1.99.1 check --locked --target wasm32-unknown-unknown --features horizon-mod-api/wasm-guest` 最新全量源码已通过；固定源码构建官方 cargo-horizon-mod CLI/HMOD 打包仍在进行；在官方打包成功前不更新旧 `horizon-mod.toml` 中 0.6.5 的 WASM SHA512 或宣称新 HMOD 已生成。
+
+## 参考与许可证（2026-12-28）
+- 原作者 mod 文件 [2.0.9](https://www.curseforge.com/minecraft/mc-mods/annoying-villagers/files/10240656) 说明项目拆分出 Herobrine Vessels。主页旧 Source 链接目前重定向 AnnoyingLib。
+- [AnnoyingLib](https://github.com/PlaIsMe/AnnoyingLib)、[HerobrineVessels](https://github.com/PlaIsMe/HerobrineVessels)、[SmartNpc](https://github.com/PlaIsMe/SmartNpc)、[EpicFight_AnnoyingVillagers](https://github.com/PlaIsMe/EpicFight_AnnoyingVillagers)：作者公开仓库及 GPL 声明；已阅读具体 Java 目标类/实体注册的相关内容，包括 AVNpc、ObsidianMachineGunGoal、ShadowHerobrineShootDarkObGoal、ShadowHerobrineSummonDarkObGoal、HerobrineVesselsModEntities。NOTICE 明确部分素材另有第三方许可，不能据 GPL 自动认定所有素材可再使用。
+- [基岩版重置版 1.2.97 公开视频介绍](https://www.bilibili.com/video/BV1xm421G7yZ/)：描述红色信号弹召唤绿村骑、不同侦察装备、弓兵、灾厄令牌等。红色信号弹为独立适配的玩法，并非复刻原资产或网易代码。B 站播放页面云浏览器 412 自动验证失败，不宣称观看了完整视频。
+- [网易版生存视频页面](https://www.douyin.com/video/7714691563251001003)、[网易版更好的武器包介绍](https://www.bilibili.com/video/BV1CF4m1T7X8/) 和 [心相试炼/战神之刃视频介绍](https://www.douyin.com/video/7401122872334372147)：仅索引/文字简介已查，具体数值、动画、掉落与玩法细节待进一步可访问证据。抖音真实页面标题已验证，但播放器显示 Unable to play media / 00:00，未实际看完视频。
+- [官方固定 SDK](https://github.com/horizon-rust/horizon/releases/tag/sdk-c666da0ce8ba97d5542e9d321d40f9df10455e29)，[SDK 项目文档](https://github.com/horizon-rust/horizon/blob/main/docs/modding/src/reference/sdk/03-in-a-project.md)。`BiomeModifiersRegistrar` 的精确 SDK 注释证实 `data/<ns>/neoforge/biome_modifier/` 可增加自然生成数据；仍须引擎设备验证。
+
+## 高完成度后续对照矩阵（按优先级，均未承诺已实现）
+| 项目 | 当前 | 后续验收 |
+| --- | --- | --- |
+| 稳定基础、资源引用、HMOD | Rust 单测通过，当前 WASM/HMOD 未验证 | 固定 SDK 编译/打包及检查成功，保存 SHA512，可安装客户端 |
+| 五阵营、生存世界生态 | 已有玩家 NPC 和袭击者数据；新增可控村侦/旅行者巡逻事件与低级分身刷怪候选 | 在新生存存档观察自然刷怪、队伍协同、难度适配、控制实体数量 |
+| 红信号弹与村骑队伍 | 新增基础召集玩法（编译检查通过，待实机） | 配方、创造栏、冷却、数量、未失败吞道具、区块与难度行为实测；继续研究弓兵、分工与俘虏/交易 |
+| 玩家 NPC 的真实生存行为 | 当前低/中/高级战斗 AI 已有；无完整探索或打猎/采集生态证明 | 依据原作者代码确认拾取、食物、装备升级、盾牌、弓箭行为，逐步实现安全的有限目标，不破坏玩家世界 |
+| HIM 和 Null 的完整阶段 | 现有 15 个 Boss/分身、部分技能 | 逐角色从公开源码提取技能触发、冷却、动画时序以及阶段条件，优先影黑曜石弹幕/召唤、Null 独特武器、传送者、Greg、精英分身 |
+| 蓝恶魔、史蒂夫、Alex/Jev | 阶段、三叉戟、电场、钩枪已有兼容实现 | 完整投掷回收、觉醒/阶段、连击/格挡、协同、退出/重进恢复、错误状态复位 |
+| 网易/基岩额外内容 | 已查证部分玩法介绍；新增红信号弹 | 再核实灾厄令牌、心相试炼、更多武器/队伍及独立原创实现，避免未授权的资产或源码 |
+| 战斗反馈、特效、角色模型 | 使用已有 3D/平面贴图和姿态适配，非精确骨骼动画 | 与原演示中的技能时序和可读反馈对照，使用现有许可素材与 SDK 的真实渲染 API；实机 FPS、无卡顿 |
+| 持久与多人 | 部分装备/阶段已有标签与持久数据 | 保存/重读、死亡、区块卸载、UUID 重用、多人并行、创造/旁观保护 |
+
+后续每轮先检查 `git status` 和现有改动，运行可行测试；按矩阵选择一个高价值缺口真正实现，不仅做研究。当前用户明确只允许 Dot 专属额度，不独立启动 Codex/Work，不擅自合并或发布主分支。

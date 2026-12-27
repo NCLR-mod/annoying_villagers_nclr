@@ -3,3 +3,6 @@
 *.wasm
 *.hmod
 /relinked.wasm
+
+# Exact-build SDK is restored locally, not committed.
+/.horizon/

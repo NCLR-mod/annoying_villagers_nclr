@@ -6,6 +6,9 @@ mod fx;
 mod bars;
 mod poison;
 mod combat_rules;
+mod combat_schedule;
+mod reinforcements;
+mod encounters;
 mod elite;
 mod commanded;
 mod blades;
@@ -53,6 +56,31 @@ fn team(kind: &str) -> Option<Team> {
         HUMAN | "annoying_villagers_nclr:steve" | "annoying_villagers_nclr:alex" | "annoying_villagers_nclr:chris" | "annoying_villagers_nclr:jev" => Some(Team::Players), _=>None }
 }
 fn friends(h:&dyn ServerHost,a:EntityRef,b:EntityRef)->bool{tactics::allied(kind_of(h,a),kind_of(h,b))}
+// One eligibility policy for selecting new enemies and abandoning old native AI targets.
+fn enemy_candidate(side:Team,tier:Option<tiers::Tier>,faction:Option<Team>,vanilla_enemy:bool,retaliated:bool,is_player:bool,player_attackable:bool,d2:f64)->bool {
+    if !d2.is_finite() || (is_player&&!player_attackable) {return false;}
+    if let Some(t)=tier {
+        return tiers::willing(t,faction,vanilla_enemy,retaliated,is_player,player_attackable,d2);
+    }
+    match side {
+        Team::Guard|Team::Players => faction.is_some_and(|b|hostile(side,b)) || (faction.is_none()&&vanilla_enemy),
+        Team::Raider|Team::Herobrine|Team::Special => faction.is_some_and(|b|hostile(side,b)) || (is_player&&player_attackable),
+    }
+}
+#[test]
+fn faction_enemy_policy_keeps_creative_and_allies_safe() {
+    for side in [Team::Guard,Team::Players,Team::Raider,Team::Herobrine,Team::Special] {
+        assert!(!enemy_candidate(side,None,Some(Team::Players),false,true,true,false,9.));
+        assert!(!enemy_candidate(side,None,Some(side),false,true,false,false,9.));
+    }
+    assert!(enemy_candidate(Team::Guard,None,None,true,false,false,false,9.));
+    assert!(!enemy_candidate(Team::Herobrine,None,None,true,false,false,false,9.));
+    assert!(enemy_candidate(Team::Herobrine,None,Some(Team::Guard),false,false,false,false,9.));
+    assert!(enemy_candidate(Team::Raider,None,Some(Team::Players),false,false,true,true,9.));
+    assert!(!enemy_candidate(Team::Players,Some(tiers::Tier::High),Some(Team::Players),false,true,true,true,9.));
+    assert!(!enemy_candidate(Team::Guard,None,Some(Team::Raider),false,false,false,false,f64::NAN));
+}
+
 fn loadout(kind:&str)->(&'static str,Option<&'static str>){
     if skills::is_boss(kind){
         return match kind{
@@ -122,7 +150,7 @@ fn kind_of(host: &dyn mod_api::Host, ent: EntityRef) -> Option<String> { ent.kin
 fn make_stack(host: &dyn mod_api::Host, id: &str) -> Option<ItemStack> { host.item_key(&Identifier::parse(id).ok()?).map(ItemStack::of) }
 
 #[derive(Default)]
-struct VillageCombat { extras:additions::Extras, fx:fx::Fx, eggs:poison::Eggs, elite:elite::Elite, blades:blades::Blades, shields:tactics::Shields, pending: Mutex<VecDeque<(u32, String)>>, skins: render::SkinRenderers, skills: skills::Skills, story: story::Story, equipment: equipment::Equipment }
+struct VillageCombat { reinforcements:reinforcements::Reinforcements, melee:combat_schedule::MeleeCadence, extras:additions::Extras, fx:fx::Fx, eggs:poison::Eggs, elite:elite::Elite, blades:blades::Blades, shields:tactics::Shields, pending: Mutex<VecDeque<(u32, String)>>, skins: render::SkinRenderers, skills: skills::Skills, story: story::Story, equipment: equipment::Equipment }
 
 #[mod_api::horizon_mod]
 impl Hooks for VillageCombat {
@@ -138,7 +166,7 @@ impl Hooks for VillageCombat {
  }
  fn living_incoming_damage(&self,_:&mut dyn mod_api::LevelRandomHost,e:&mut mod_api::LivingIncomingDamageEvent<'_>)->Flow{self.elite.defend(e)}
 
-    fn register(&self,registrar:&mut dyn mod_api::Registrar,_:&mod_api::RegistrationContext){self.fx.register(registrar);self.eggs.register(registrar);self.blades.register(registrar);self.skins.poses.register(registrar);self.skills.register(registrar);self.story.register(registrar);}
+    fn register(&self,registrar:&mut dyn mod_api::Registrar,_:&mod_api::RegistrationContext){self.reinforcements.register(registrar);self.fx.register(registrar);self.eggs.register(registrar);self.blades.register(registrar);self.skins.poses.register(registrar);self.skills.register(registrar);self.story.register(registrar);}
     fn living_damage_post(&self,_:&mut dyn mod_api::LevelRandomHost,event:&mut mod_api::LivingDamagePostEvent<'_>){self.extras.hit(event);self.fx.hit(event);self.blades.hit(event);self.skills.damage_post(event);}
     fn living_death(&self,host:&mut dyn ServerHost,event:&mut mod_api::LivingDeathEvent<'_>)->Flow{
         if let Some(f)=additions::save(host,event){return f}
@@ -149,7 +177,7 @@ impl Hooks for VillageCombat {
     }
     fn get_equipment_drop_chance(&self,host:&mut dyn ServerHost,event:&mut mod_api::GetEquipmentDropChanceEvent<'_>){self.equipment.drop_chance(host,event)}
     fn living_drops(&self,host:&mut dyn ServerHost,event:&mut mod_api::LivingDropsEvent<'_>)->Flow{self.equipment.drops(host,event)}
-    fn right_click_item(&self,mut side:mod_api::HostSide,event:&mut mod_api::RightClickItemEvent<'_>)->Flow{if let Some(flow)=additions::use_weapon(&mut side,event).or_else(||self.eggs.click(&mut side,event)).or_else(||self.blades.click(&mut side,event)).or_else(||self.story.click(&mut side,event)){flow}else{self.skills.click(side,event)}}
+    fn right_click_item(&self,mut side:mod_api::HostSide,event:&mut mod_api::RightClickItemEvent<'_>)->Flow{if let Some(flow)=self.reinforcements.click(&mut side,event).or_else(||additions::use_weapon(&mut side,event)).or_else(||self.eggs.click(&mut side,event)).or_else(||self.blades.click(&mut side,event)).or_else(||self.story.click(&mut side,event)){flow}else{self.skills.click(side,event)}}
     fn hears_projectile_impacts(&self,_:&dyn mod_api::Host,event:&mut mod_api::HearsProjectileImpactsEvent){if self.eggs.watching()||self.story.hears(){event.hears=true;}}
     fn projectile_impact(&self,host:&mut dyn ServerHost,event:&mut mod_api::ProjectileImpactEvent<'_>)->Flow{self.eggs.impact(event);self.story.impact(host,event);Flow::Continue}
 
@@ -167,6 +195,7 @@ impl Hooks for VillageCombat {
     fn server_tick(&self, host: &mut dyn ServerHost, event: &mut ServerTickEvent<'_>) {
         if !matches!(event.phase, ServerTickPhase::ServerTickEnd{world_running:true}) { return; }
         let tick=event.context.tick.get();
+        encounters::tick(host,tick);
         self.extras.tick(host,tick);self.fx.tick(host,tick);self.eggs.tick(host,tick);self.elite.tick(host,tick);
         let commanded=self.blades.orders.tick(host,tick);
         self.blades.tick(host,tick);self.shields.tick(host,tick);
@@ -187,8 +216,16 @@ impl Hooks for VillageCombat {
         }
         if tick % 5 != 0 { return; }
         // Inspect a bounded neighbourhood around each non-spectating online player.
-        let players=host.players().server_players();
+        let mut players=host.players().server_players();
+        // Use one epoch for both the five-tick defensive pass and the ten-tick
+        // offensive pass. Advancing twice per attack scan would starve half
+        // the candidates when the list is a multiple of the budget.
+        let epoch=tick/10;
+        players.sort_by_key(|p|p.uuid());
         let attackable_players:HashSet<_>=players.iter().filter(|p|matches!(p.game_mode(host),Some(GameMode::Survival|GameMode::Adventure))).map(|p|p.entity().id()).collect();
+        players.retain(|p| !matches!(p.game_mode(host),Some(GameMode::Spectator)|None));
+        let (player_start,scan_epoch,fighter_epoch)=combat_schedule::region_phase(epoch,players.len(),MAX_SCAN,MAX_FIGHTERS);
+        if !players.is_empty(){players.rotate_left(player_start);}
         let mut bars=bars::View::default();
         let mut updated=HashSet::new();
         for player in players.into_iter().take(MAX_PLAYERS) {
@@ -196,7 +233,9 @@ impl Hooks for VillageCombat {
             let Some(level)=player.level(host) else {continue};
             let Some(pos)=player.entity().position(host) else {continue};
             let radius=28.0;
-            let Some(entities)=level.entities_in(host,[pos[0]-radius,pos[1]-14.0,pos[2]-radius],[pos[0]+radius,pos[1]+14.0,pos[2]+radius]) else{continue};
+            let Some(mut entities)=level.entities_in(host,[pos[0]-radius,pos[1]-14.0,pos[2]-radius],[pos[0]+radius,pos[1]+14.0,pos[2]+radius]) else{continue};
+            entities.sort_by_key(|e|e.id());
+            combat_schedule::rotate_window(&mut entities,scan_epoch,MAX_SCAN);
             let nearby: Vec<_>=entities.into_iter().take(MAX_SCAN).filter_map(|e|{
                 if e.is_alive(host)!=Some(true) {return None;}
                 let p=e.position(host)?; let k=kind_of(host,e)?; Some((e,p,k))
@@ -211,16 +250,22 @@ impl Hooks for VillageCombat {
                     alarms.push((a.id(),*pos,faction));
                 }
             }
-            for (entity,at,kind) in &nearby {
+            let mut fighters:Vec<_>=nearby.iter().filter(|(e,_,k)|(npc(k)||k==BBQ)&&!commanded.contains(&e.id())).collect();
+            fighters.sort_by_key(|(e,_,_)|e.id());
+            combat_schedule::rotate_window(&mut fighters,fighter_epoch,MAX_FIGHTERS);
+            for (entity,at,kind) in fighters {
+                if updated.len()>=MAX_FIGHTERS {break;}
                 if kind=="annoying_villagers_nclr:bbq"{if tick%10==0&&updated.insert(entity.id()){additions::rescue(host,*entity,*at,&nearby)}continue}
                 if kind==HUMAN{continue}
                 if commanded.contains(&entity.id()){continue}
                 let Some(side)=team(kind) else{continue};
-                if updated.len()>=MAX_FIGHTERS {break;}
                 if !updated.insert(entity.id()) {continue;}
                 let Some(mob)=host.mob(*entity) else{continue};
+                // Scripted transition is advanced separately; no ordinary AI while
+                // an entity has been immobilised or is riding another entity.
+                if tick%10==0 && ((kind=="annoying_villagers_nclr:blue_demon"&&self.story.phase_tracked(host,*entity))||self.story.observe(host,*entity,kind,&nearby)){continue;}
+                if mob.no_ai(host)==Some(true)||entity.is_passenger(host)==Some(true){continue;}
                 if (kind!=IRON&&self.elite.intercept(host,*entity,kind,&shots,tick,&self.shields))||tick%10!=0{continue}
-                if (kind=="annoying_villagers_nclr:blue_demon"&&self.story.phase_tracked(host,*entity))||self.story.observe(host,*entity,kind,&nearby){continue;}
                 if kind=="annoying_villagers_nclr:blue_demon"{if entity.vehicle(host).is_some(){continue}if entity.is_in_water(host)==Some(true){story::effect(host,*entity,"minecraft:dolphins_grace",30,0);story::effect(host,*entity,"minecraft:water_breathing",30,0);}}
                 let mut target=None;
                 let retaliate=host.living(*entity).and_then(|l|l.last_attacker(host)).or_else(||story::Story::partner(host,*entity,&nearby).and_then(|p|host.living(p)).and_then(|l|l.last_attacker(host))).map(|e|e.id());
@@ -231,31 +276,30 @@ impl Hooks for VillageCombat {
                     if other.id()==entity.id() {continue;}
                     let d=dist2(*at,*op);
                     if d>400.0{continue}
-                    let enemy=if let Some(t)=tier{
-                        let faction=team(okind);
-                        let hostile=t!=tiers::Tier::Low&&faction.is_none()&&okind!="minecraft:player"&&host.entity_type_is_enemy(okind);
-                        tiers::willing(t,faction,hostile,retaliate==Some(other.id()),okind=="minecraft:player",attackable_players.contains(&other.id()),d)
-                    }else{match side {
-                        Team::Guard | Team::Players => team(okind).is_some_and(|b|hostile(side,b)) || (team(okind).is_none() && host.entity_type_is_enemy(okind)),
-                        Team::Raider | Team::Special | Team::Herobrine => team(okind).is_some_and(|b|hostile(side,b)) || (okind=="minecraft:player" && attackable_players.contains(&other.id())),
-                        
-
-                    }};
-                    if !enemy || (okind=="minecraft:player"&&!attackable_players.contains(&other.id())){continue}
+                    let faction=team(okind);
+                    let vanilla_enemy=faction.is_none()&&okind!=HUMAN&&host.entity_type_is_enemy(okind);
+                    if !enemy_candidate(side,tier,faction,vanilla_enemy,retaliate==Some(other.id()),okind==HUMAN,attackable_players.contains(&other.id()),d){continue;}
                     let assist=tactics::support(side,tier)&&alarms.iter().any(|(a,pos,f)|*f==side&&*a==other.id()&&dist2(*pos,*at)<=144.0);
                     let score=2*tactics::rank(side,tier,retaliate==Some(other.id()),assist)+tactics::vessel_priority(side,okind);
                     if (score>rank || (score==rank && d<best)) && host.living(*other).is_some(){
                         rank=score;best=d;target=Some((*other,*op));
                     }
                 }
-                if matches!(side,Team::Raider|Team::Herobrine|Team::Special)&&mob.target(host).and_then(|l|kind_of(host,l.entity())).is_some_and(|k|team(&k).is_some_and(|t|!hostile(side,t))){
-                    let _=mob.set_target(host,None);
+                if matches!(side,Team::Raider|Team::Herobrine|Team::Special){
+                    if let Some(current)=mob.target(host).map(|l|l.entity()){
+                        let valid=current.id()!=entity.id()&&current.level(host)==Some(level)&&current.is_alive(host)==Some(true)
+                            &&kind_of(host,current).zip(current.position(host)).is_some_and(|(k,p)|{
+                                let f=team(&k);let d=dist2(*at,p);
+                                d<=2304.&&enemy_candidate(side,tier,f,f.is_none()&&k!=HUMAN&&host.entity_type_is_enemy(&k),retaliate==Some(current.id()),k==HUMAN,attackable_players.contains(&current.id()),d)
+                            });
+                        if !valid{let _=mob.set_target(host,None);let _=mob.stop(host);}
+                    }
                 }
                 if target.is_none()&&elite::veteran(kind){
                     if let Some(other)=mob.target(host).map(|l|l.entity()).or_else(||retaliate.and_then(|id|host.entity(id))){
                         if let (Some(op),Some(ok))=(other.position(host),kind_of(host,other)){
                             let d=dist2(*at,op);
-                            if d>400.&&combat_rules::pearl(d)&&other.level(host)==Some(level)&&other.is_alive(host)==Some(true)&&team(&ok).is_none_or(|b|hostile(side,b))&&(ok!="minecraft:player"||attackable_players.contains(&other.id())){
+                            if d>400.&&combat_rules::pearl(d)&&other.level(host)==Some(level)&&other.is_alive(host)==Some(true)&&enemy_candidate(side,tier,team(&ok),team(&ok).is_none()&&ok!=HUMAN&&host.entity_type_is_enemy(&ok),retaliate==Some(other.id()),ok==HUMAN,attackable_players.contains(&other.id()),d){
                                 self.elite.act(host,*entity,kind,other,d,tick);
                             }
                         }
@@ -274,10 +318,10 @@ impl Hooks for VillageCombat {
                         let visible=level.clip(host,[at[0],at[1]+1.3,at[2]],[op[0],op[1]+1.1,op[2]],ClipBlock::Collider,ClipFluid::None).is_some_and(|hit|hit.miss);
                         if visible && tier.is_some_and(|t|tactics::fight(host,*entity,t,*at,op,best,tick,&self.shields)){continue}
                         if best > 2.8*2.8 || !visible { let _=mob.move_to(host,if visible{additions::flank(kind,*at,op,&nearby)}else{op},tiers::tier(kind).map(tiers::speed).unwrap_or(1.12)); }
-                        else if tick % tiers::tier(kind).map(tiers::delay).unwrap_or(if kind==IRON{30}else{20})==0 {
+                        else if let Some(combo_beat)=entity.known_uuid(host).and_then(|uuid|self.melee.admit(uuid,tick,tiers::tier(kind).map(tiers::delay).unwrap_or(if kind==IRON{30}else{20}))) {
                             if let Some(living)=host.living(*entity) {let _=living.swing(host,Hand::Main,true);}
                             poses::send(host,*entity,poses::STRIKE);
-                            let combo=kind=="annoying_villagers_nclr:steve"&&tick%60==0; if other.hurt(host,"minecraft:mob_attack",if combo{12.}else{strike_damage(kind)},Some(*entity),Some(*entity))==Some(true)&&(kind==IRON||combo){let _=other.set_velocity(host,[0.,if combo{0.32}else{0.52},0.]);}
+                            let combo=kind=="annoying_villagers_nclr:steve"&&combo_beat; if other.hurt(host,"minecraft:mob_attack",if combo{12.}else{strike_damage(kind)},Some(*entity),Some(*entity))==Some(true)&&(kind==IRON||combo){let _=other.set_velocity(host,[0.,if combo{0.32}else{0.52},0.]);}
                         }
                     }
                 }

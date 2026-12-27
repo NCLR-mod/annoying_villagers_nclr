@@ -206,6 +206,7 @@ pub fn is_shield(id: &str) -> bool {
 // FactionTargetGoal in 2.0.9 adds these targets alongside existing goals.
 pub fn vessel_priority(side: Team, kind: &str) -> u8 {
     if side == Team::Herobrine
+        && kind != super::HUMAN
         && (matches!(team(kind),Some(Team::Guard|Team::Players))
             || matches!(
                 kind,

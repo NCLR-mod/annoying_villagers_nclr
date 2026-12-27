@@ -52,18 +52,18 @@ struct Zone{owner:u32,uuid:u128,level:LevelRef,expires:u64}
 #[derive(Clone,Copy)]
 struct Transform{level:LevelRef,pos:[f64;3],attacker:i32}
 #[derive(Clone,Copy)]
-struct Barrage{owner:u32,target:u32,next:u64,left:u8}
+struct Barrage{owner:u32,owner_uuid:u128,target:u32,target_uuid:u128,next:u64,left:u8}
 #[derive(Clone,Copy)]
-struct Summon{owner:u32,target:u32,due:u64}
+struct Summon{owner:u32,owner_uuid:u128,target:u32,target_uuid:u128,due:u64}
 #[derive(Clone,Copy)]
-struct Minion{owner:u32,id:u32,uuid:u128,expires:u64}
+struct Minion{owner:u32,owner_uuid:u128,id:u32,uuid:u128,expires:u64}
 #[derive(Clone,Copy)]
-struct Wave{owner:u32,level:LevelRef,pos:[f64;3],step:u8,next:u64}
+struct Wave{owner:u32,owner_uuid:u128,level:LevelRef,pos:[f64;3],step:u8,next:u64}
 #[derive(Default)]
 struct Runtime{
     tick:u64,voices:HashMap<u32,u64>,window:u64,voice_count:u8,
     hurt:VecDeque<(u32,Voice)>,transforms:VecDeque<Transform>,
-    zones:Vec<Zone>,awakens:HashMap<u128,u64>,boss_cd:HashMap<u32,u64>,barrages:Vec<Barrage>,summons:Vec<Summon>,minions:Vec<Minion>,waves:Vec<Wave>,
+    zones:Vec<Zone>,awakens:HashMap<u128,u64>,boss_cd:HashMap<u128,u64>,barrages:Vec<Barrage>,summons:Vec<Summon>,minions:Vec<Minion>,waves:Vec<Wave>,
 }
 #[derive(Default)]
 pub struct Skills{state:Mutex<Runtime>,particle_keys:Mutex<Option<(ParticleKey,ParticleKey,ParticleKey)>>}
@@ -75,6 +75,7 @@ fn skill_range_ready(kind:&str,distance2:f64)->bool {
         "annoying_villagers_nclr:blue_demon" => distance2<=25.0,
         "annoying_villagers_nclr:shadow_herobrine"|"annoying_villagers_nclr:shadow_herobrine_clone"|"annoying_villagers_nclr:low_shadow_herobrine_clone"|"annoying_villagers_nclr:glaive_herobrine" => (16.0..=256.0).contains(&distance2),
         "annoying_villagers_nclr:sledgehammer_herobrine"=>distance2<=256.0,
+        "annoying_villagers_nclr:reaper_herobrine"=>distance2<=16.0,
         "annoying_villagers_nclr:transporter_herobrine_clone"|"annoying_villagers_nclr:herobrine_greg"=>distance2>64.0,
         _=>true,
     }
@@ -133,7 +134,7 @@ fn fire_glaive(host:&mut dyn ServerHost,owner:EntityRef)->bool{
     fire_projectile(host,owner,"annoying_villagers_nclr:glaive_slice_projectile",0.0,1.6,0.0)
 }
 fn aim_and_fire(host:&mut dyn ServerHost,entity:EntityRef,target:EntityRef,glaive:bool)->bool{
-    if entity.level(host)!=target.level(host)||target.is_alive(host)!=Some(true){return false}
+    if entity.is_alive(host)!=Some(true)||entity.level(host)!=target.level(host)||!safe_target(host,target)||super::friends(host,entity,target){return false}
     if let (Some(from),Some(to))=(entity.position(host),target.position(host)){
         let dx=to[0]-from[0];let dz=to[2]-from[2];let dy=to[1]-from[1];
         let yaw=(-dx.atan2(dz)).to_degrees() as f32;
@@ -198,10 +199,10 @@ impl Skills{
         admitted
     }
     fn start_wave(&self,host:&mut dyn ServerHost,owner:EntityRef)->bool{
-        let (Some(level),Some(pos))=(owner.level(host),owner.position(host))else{return false};
+        let (Some(level),Some(pos),Some(owner_uuid))=(owner.level(host),owner.position(host),owner.known_uuid(host))else{return false};
         let admitted=if let Ok(mut s)=self.state.lock(){
             if s.waves.len()>=6||s.waves.iter().any(|w|w.owner==owner.id()){false}
-            else{let next=s.tick+1;s.waves.push(Wave{owner:owner.id(),level,pos,step:0,next});true}
+            else{let next=s.tick+1;s.waves.push(Wave{owner:owner.id(),owner_uuid,level,pos,step:0,next});true}
         }else{false};
         if admitted{sound(host,owner,"obsidian_hit",0.85);}
         admitted
@@ -239,22 +240,23 @@ impl Skills{
         // Zombie templates can burn in sunlight; these story NPCs do not inherit that trait.
         if entity.fire_ticks(host).unwrap_or(0)>0{let _=entity.set_remaining_fire_ticks(host,0);}
         // Distant targets must not consume the nearby electric-field cooldown.
-        if !skill_range_ready(kind,distance2){return}
+        if !skill_range_ready(kind,distance2)||!safe_target(host,target)||super::friends(host,entity,target){return}
+        let (Some(owner_uuid),Some(target_uuid))=(entity.known_uuid(host),target.known_uuid(host))else{return};
         let admitted=if let Ok(mut s)=self.state.lock(){
             let now=s.tick;
-            if s.boss_cd.get(&entity.id()).is_some_and(|t|*t>now){false}
+            if s.boss_cd.get(&owner_uuid).is_some_and(|t|*t>now){false}
             else{
                 if s.boss_cd.len()>512{s.boss_cd.retain(|_,v|*v>now);}
-                s.boss_cd.insert(entity.id(),now+if kind=="annoying_villagers_nclr:blue_demon"{1200}else if kind=="annoying_villagers_nclr:null"{600+(now+entity.id() as u64)%601}else if kind=="annoying_villagers_nclr:glaive_herobrine"{600}else if kind=="annoying_villagers_nclr:sledgehammer_herobrine"{1200}else{100});true
+                s.boss_cd.insert(owner_uuid,now+if kind=="annoying_villagers_nclr:blue_demon"{1200}else if kind=="annoying_villagers_nclr:null"{600+(now+entity.id() as u64)%601}else if kind=="annoying_villagers_nclr:glaive_herobrine"{600}else if kind=="annoying_villagers_nclr:sledgehammer_herobrine"{1200}else{100});true
             }
         }else{false};
         if !admitted{return}
         if kind=="annoying_villagers_nclr:blue_demon" {
-            if distance2<=25.0 && !self.start_zone(host,entity){if let Ok(mut s)=self.state.lock(){s.boss_cd.remove(&entity.id());}}
+            if distance2<=25.0 && !self.start_zone(host,entity){if let Ok(mut s)=self.state.lock(){s.boss_cd.remove(&owner_uuid);}}
         }else if matches!(kind,"annoying_villagers_nclr:shadow_herobrine"|"annoying_villagers_nclr:shadow_herobrine_clone"|"annoying_villagers_nclr:low_shadow_herobrine_clone")&&distance2>=16.&&distance2<=256. {
             let admitted=if let Ok(mut s)=self.state.lock(){
                 if s.barrages.len()>=8||s.barrages.iter().any(|b|b.owner==entity.id()){false}
-                else{let next=s.tick+1;s.barrages.push(Barrage{owner:entity.id(),target:target.id(),next,left:4});true}
+                else{let next=s.tick+1;s.barrages.push(Barrage{owner:entity.id(),owner_uuid,target:target.id(),target_uuid,next,left:4});true}
             }else{false};
             if admitted{sound(host,entity,"shadow_herobrine_say_obsidian_machine_gun",0.85);}
         }else if kind=="annoying_villagers_nclr:glaive_herobrine"&&distance2>=16.0&&distance2<=256.0{
@@ -267,7 +269,7 @@ impl Skills{
         }else if kind=="annoying_villagers_nclr:null" {
             let admitted=if let Ok(mut s)=self.state.lock(){
                 if s.summons.len()+s.minions.len()>=12||s.summons.iter().any(|a|a.owner==entity.id())||s.minions.iter().filter(|a|a.owner==entity.id()).count()>=2{false}
-                else{let due=s.tick+30;s.summons.push(Summon{owner:entity.id(),target:target.id(),due});true}
+                else{let due=s.tick+30;s.summons.push(Summon{owner:entity.id(),owner_uuid,target:target.id(),target_uuid,due});true}
             }else{false};
             if admitted{sound(host,entity,"null_say",0.75);if let (Some(l),Some(p))=(entity.level(host),entity.position(host)){self.particles(host,l,p,"minecraft:portal",18,[0.6,0.7,0.6]);}}
         }else if matches!(kind,"annoying_villagers_nclr:transporter_herobrine_clone"|"annoying_villagers_nclr:herobrine_greg")&&distance2>64. {
@@ -309,11 +311,11 @@ impl Skills{
                 }}
             }
         }
-        for b in shots{if let (Some(owner),Some(target))=(host.entity(b.owner),host.entity(b.target)){
+        for b in shots{if let (Some(owner),Some(target))=(host.entity(b.owner).filter(|e|e.known_uuid(host)==Some(b.owner_uuid)),host.entity(b.target).filter(|e|e.known_uuid(host)==Some(b.target_uuid))){
             let _=aim_and_fire(host,owner,target,false);
         }}
         for w in waves{
-            let Some(owner)=host.entity(w.owner)else{continue};
+            let Some(owner)=host.entity(w.owner).filter(|e|e.known_uuid(host)==Some(w.owner_uuid))else{continue};
             if owner.level(host)!=Some(w.level)||owner.is_alive(host)!=Some(true){continue}
             let r=4.0*(f64::from(w.step)+1.0);
             let p=w.pos;
@@ -343,8 +345,10 @@ impl Skills{
             }
         }
         for task in summons{
-            let Some(owner)=host.entity(task.owner)else{continue};
+            let Some(owner)=host.entity(task.owner).filter(|e|e.known_uuid(host)==Some(task.owner_uuid))else{continue};
             if owner.is_alive(host)!=Some(true)||kind(host,owner).as_deref()!=Some("annoying_villagers_nclr:null"){continue}
+            let Some(target)=host.entity(task.target).filter(|e|e.known_uuid(host)==Some(task.target_uuid))else{continue};
+            if !safe_target(host,target)||super::friends(host,owner,target)||target.level(host)!=owner.level(host){continue}
             let (Some(level),Some(p))=(owner.level(host),owner.position(host))else{continue};
             for dx in [2.0,-2.0,3.0]{
                 let q=[p[0]+dx,p[1],p[2]];
@@ -356,8 +360,9 @@ impl Skills{
                         for (id,v) in [("minecraft:max_health",30.),("minecraft:movement_speed",0.35),("minecraft:armor",10.),("minecraft:follow_range",24.)]{let _=l.set_attribute_base(host,id,v);}
                         let _=l.set_health(host,30.0);
                     }
-                    if let (Some(mob),Some(target))=(host.mob(minion),host.entity(task.target)){if let Some(l)=host.living(target){let _=mob.set_target(host,Some(l));}}
-                    if let Some(uuid)=minion.uuid(host){if let Ok(mut s)=self.state.lock(){s.minions.push(Minion{owner:task.owner,id:minion.id(),uuid,expires:now+600});}}
+                    if let Some(mob)=host.mob(minion){if let Some(l)=host.living(target){let _=mob.set_target(host,Some(l));}}
+                    let tracked=if let Some(uuid)=minion.known_uuid(host){if let Ok(mut s)=self.state.lock(){if s.minions.len()<12{s.minions.push(Minion{owner:task.owner,owner_uuid:task.owner_uuid,id:minion.id(),uuid,expires:now+600});true}else{false}}else{false}}else{false};
+                    if !tracked{let _=minion.discard(host);continue}
                     self.particles(host,level,q,"minecraft:portal",20,[0.3,0.6,0.3]);break
                 }
             }
@@ -367,8 +372,8 @@ impl Skills{
         if !minions.is_empty(){
             let mut remove=Vec::new();
             for m in minions{
-                let owner=host.entity(m.owner).is_some_and(|e|e.is_alive(host)==Some(true));
-                let ent=host.entity(m.id).filter(|e|e.uuid(host)==Some(m.uuid));
+                let owner=host.entity(m.owner).is_some_and(|e|e.known_uuid(host)==Some(m.owner_uuid)&&e.is_alive(host)==Some(true));
+                let ent=host.entity(m.id).filter(|e|e.known_uuid(host)==Some(m.uuid));
                 if ent.is_none()||!owner||m.expires<=now{
                     if let Some(e)=ent{if kind(host,e).as_deref()==Some("minecraft:wither_skeleton"){let _=e.discard(host);}}
                     remove.push(m.id);
@@ -411,6 +416,8 @@ mod cooldown_range_tests {
         assert!(skill_range_ready("annoying_villagers_nclr:glaive_herobrine",256.0));
         assert!(!skill_range_ready("annoying_villagers_nclr:glaive_herobrine",256.01));
         assert!(!skill_range_ready("annoying_villagers_nclr:sledgehammer_herobrine",257.0));
+        assert!(skill_range_ready("annoying_villagers_nclr:reaper_herobrine",16.0));
+        assert!(!skill_range_ready("annoying_villagers_nclr:reaper_herobrine",16.01));
         assert!(!skill_range_ready("annoying_villagers_nclr:herobrine_greg",64.0));
         assert!(skill_range_ready("annoying_villagers_nclr:herobrine_greg",64.01));
     }

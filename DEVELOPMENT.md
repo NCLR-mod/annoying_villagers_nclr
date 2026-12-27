@@ -132,3 +132,4 @@
 
 ## 0.7.0-preview.7 完整 HMOD（03:21）
 源码 commit `e39e197148f90c0276ce7019709c05053a580cca`，加入灾厄令牌及所有此前迭代；官方优化编译 48.70 秒，完整 build/check/fits 均成功；13,805,328 字节、1050 ZIP 成员 CRC 全通过，WASM 17,509,104 字节，SHA512 `b98cb3bd9af9bb24bbde3e6ce3f1636614b3dfd3a85eaf403dc8e174d39f7b55d1b4c91a95faa24249bc57fd0b7b1f53db77966c24120be854f4ad824e0de2bd` 与 manifest 一致；HMOD SHA256 `b2a7b9ed1839e3e06695e1b23d1acf94ac18060760c5fe8e9717d097c8a9fe89`。保存独立 verified-0.7.0-preview.7，61 单测、680 JSON 检查。实机未测试；此版不包含后续 Null 二形态骷髅门控的小改动。
+- 后续实现重点：原版 NullWeapon 属于 Monster，不是纯视觉物；它在首次生成时分配五种真实武器，最大生命属性 100，生命取武器耐久，拥有独立释放目标与旋转攻击，随机旋转间隔 180–500 tick、持续 100 tick；主人离场/死亡时清理，并防止重复 UUID 关联、武器掉落复制。SDK 已确认 `EntityRef::set_no_gravity`、声明宽高、真实 mob health 与自定义 EntityRenderer 存在。优先用独立五个可受击、真实带已有武器的支持模板实体，并用自定义渲染隐藏模板外观；显式禁止野生生成，UUID/角色 tag 关联宿主，受控悬浮运动和有限攻击预算。不要用装饰 display 冒充可受击武器。如果确切五武器行为还无法一次做完，先完成实际持久实体、轨迹与近战行为再补独立释放和玩家召唤。

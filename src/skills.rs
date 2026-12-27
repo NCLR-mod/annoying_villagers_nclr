@@ -256,7 +256,7 @@ impl Skills{
         if !is_boss(kind)&&kind!="annoying_villagers_nclr:blue_demon"{return}
         // Zombie templates can burn in sunlight; these story NPCs do not inherit that trait.
         if entity.fire_ticks(host).unwrap_or(0)>0{let _=entity.set_remaining_fire_ticks(host,0);}
-        if kind=="annoying_villagers_nclr:null"{return;} // dedicated persistent skeleton controller
+        if matches!(kind,"annoying_villagers_nclr:null"|"annoying_villagers_nclr:reaper_herobrine"){return;} // dedicated persistent summon controllers
         // Distant targets must not consume the nearby electric-field cooldown.
         if !skill_range_ready(kind,distance2)||!safe_target(host,target)||super::friends(host,entity,target){return}
         let (Some(owner_uuid),Some(target_uuid))=(entity.known_uuid(host),target.known_uuid(host))else{return};
@@ -283,7 +283,7 @@ impl Skills{
             let _=self.start_wave(host,entity);
         }else if kind=="annoying_villagers_nclr:aegis_herobrine"{super::story::effect(host,entity,"minecraft:resistance",35,0);
         }else if kind=="annoying_villagers_nclr:swordsman_herobrine"{super::story::effect(host,entity,"minecraft:speed",45,0);if distance2<=36.{let _=aim_and_fire(host,entity,target,true);}
-        }else if kind=="annoying_villagers_nclr:reaper_herobrine"&&distance2<=16.{super::story::effect(host,target,"minecraft:wither",45,0);if let (Some(l),Some(p))=(entity.level(host),target.position(host)){self.particles(host,l,p,"minecraft:portal",12,[0.5,0.8,0.5]);}
+
         }else if matches!(kind,"annoying_villagers_nclr:transporter_herobrine_clone"|"annoying_villagers_nclr:herobrine_greg")&&distance2>64. {
             // Collision-checked short blink; no destructive block edits or chunk requests.
             if let (Some(level),Some(p))=(entity.level(host),target.position(host)){

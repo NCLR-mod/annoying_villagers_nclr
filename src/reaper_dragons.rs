@@ -1,0 +1,172 @@
+//! Reaper's three role-bound dragons use one 3.0.7 entity ID and real HP.
+//! NCLR 0.2 has no dragon-living template or vanilla EndCrystal spawn; use a
+//! controlled living body plus an attackable custom crystal passenger. No
+//! block-destroying meteor explosions, no forced chunks, no decorative HP.
+use mod_api::*;
+use std::{collections::{HashMap,VecDeque},sync::Mutex};
+pub const REAPER:&str="annoying_villagers_nclr:reaper_herobrine";
+pub const DRAGON:&str="annoying_villagers_nclr:herobrine_dragon";
+pub const CRYSTAL:&str="annoying_villagers_nclr:reaper_dragon_crystal";
+const METEOR:&str="annoying_villagers_nclr:dragon_meteorite_projectile";
+const MEMBER:&str="av_reaper_dragon_owner_v1_";
+const CLAIM:&str="av_reaper_dragon_slot_v1_";
+const CROWN:&str="av_reaper_crystal_dragon_v1_";
+const DELAY:&str="av_reaper_dragon_cooldown_v1_";
+const INIT:&str="av_reaper_thunder_initial_v1";
+const MAX_OWNERS:usize=6;
+const ROLES:[&str;3]=["雷龙","陨石龙","治疗龙"];
+#[derive(Clone,Copy,Debug,PartialEq,Eq)]
+struct Link{id:u32,uuid:u128}
+fn link(h:&mut dyn ServerHost,e:EntityRef)->Option<Link>{Some(Link{id:e.id(),uuid:e.uuid(h)?})}
+fn resolve(h:&dyn ServerHost,l:Link)->Option<EntityRef>{h.entity(l.id).filter(|e|e.known_uuid(h)==Some(l.uuid))}
+fn uuid(s:&str)->Option<u128>{(s.len()==32).then_some(())?;let v=u128::from_str_radix(s,16).ok()?;(v!=0).then_some(v)}
+fn parse(s:&str,prefix:&str)->Option<(usize,u128)>{let (r,u)=s.strip_prefix(prefix)?.split_once('_')?;let r=r.parse::<usize>().ok()?;(r<3).then_some((r,uuid(u)?))}
+fn claims(h:&dyn Host,e:EntityRef)->[Option<u128>;3]{let mut r=[None;3];for (i,u) in e.tags(h).unwrap_or_default().iter().filter_map(|t|parse(t,CLAIM)){r[i]=Some(u);}r}
+fn member(h:&dyn Host,e:EntityRef)->Option<(usize,u128)>{e.tags(h)?.iter().find_map(|t|parse(t,MEMBER))}
+fn tagged(h:&mut dyn ServerHost,e:EntityRef,prefix:&str,value:Option<String>,role:Option<usize>)->bool{
+    let Some(tags)=e.tags(h)else{return false;};if let Some(v)=value.as_ref(){if !tags.contains(v)&&!e.add_tag(h,v){return false;}}
+    let mut ok=true;for t in tags.iter().filter(|s|s.starts_with(prefix)&&value.as_ref()!=Some(*s)&&role.is_none_or(|r|parse(s,prefix).is_some_and(|(i,_)|i==r))){ok&=e.remove_tag(h,t);}ok
+}
+fn set_claim(h:&mut dyn ServerHost,e:EntityRef,r:usize,u:Option<u128>)->bool{tagged(h,e,CLAIM,u.map(|u|format!("{CLAIM}{r}_{u:032x}")),Some(r))}
+fn ready(h:&dyn Host,e:EntityRef)->i64{e.tags(h).unwrap_or_default().iter().filter_map(|s|s.strip_prefix(DELAY)?.parse().ok()).max().unwrap_or(0)}
+fn cooldown(form:u8,now:i64,id:u128)->i64{let (a,b)=if form==2{(2400,2400)}else{(4800,2400)};now+a+((now as u64^id as u64)%b)as i64}
+fn candidate(form:u8,low:bool,init:bool,slots:[Option<u128>;3])->Option<usize>{
+    if !init&&slots[0].is_none(){return Some(0);}
+    if form==2{return slots.iter().position(Option::is_none);}
+    let r=usize::from(low);slots[r].is_none().then_some(r)
+}
+fn valid(h:&dyn ServerHost,owner:EntityRef,target:EntityRef)->bool{owner.level(h)==target.level(h)&&super::skills::safe_target(h,target)&&!super::friends(h,owner,target)&&!super::kind_of(h,target).is_some_and(|k|super::null_weapons::is_weapon(&k))&&owner.position(h).zip(target.position(h)).is_some_and(|(a,b)|super::dist2(a,b)<=56.*56.)}
+fn scythe_bonus(h:&dyn ServerHost,owner:EntityRef)->f32{
+    h.living(owner).and_then(|l|l.equipment(h,EquipmentSlot::MainHand)).filter(|s|s.item().id(h)=="annoying_villagers_nclr:ender_slayer_scythe").and_then(|s|s.enchantments().iter().find(|(id,_)|id=="minecraft:sharpness").map(|(_,n)|*n)).filter(|n|*n>0).map(|n|0.5+0.5*n.min(10)as f32).unwrap_or(0.)
+}
+fn clear(h:&dyn ServerHost,l:LevelRef,p:[f64;3])->bool{
+    l.is_loaded(h,p.map(|v|v.floor()as i32))&&l.has_collisions(h,[p[0]-1.375,p[1],p[2]-1.375,p[0]+1.375,p[1]+2.75,p[2]+1.375])==Some(false)
+}
+fn spawn_pos(h:&dyn ServerHost,e:EntityRef)->Option<[f64;3]>{let (l,p)=(e.level(h)?,e.position(h)?);for y in [2.,5.,8.,12.]{for (x,z) in [(3.0,0.),(-3.,0.),(0.,3.),(0.,-3.),(0.,0.)]{let q=[p[0]+x,p[1]+y,p[2]+z];if clear(h,l,q){return Some(q);}}}None}
+fn fly(h:&mut dyn ServerHost,e:EntityRef,l:LevelRef,p:[f64;3],speed:f64){
+    if !clear(h,l,p){return;}let Some(a)=e.position(h)else{return;};let d:[f64;3]=std::array::from_fn(|i|p[i]-a[i]);let n=d.iter().map(|v|v*v).sum::<f64>().sqrt();if !n.is_finite()||n<0.04{return;}
+    let next=d.map(|v|v*(speed/n).min(1.));let q=std::array::from_fn(|i|a[i]+next[i]);if !clear(h,l,q){return;}
+    let _=e.move_self(h,next);let _=e.set_velocity(h,[0.;3]);let yaw=(-d[0].atan2(d[2])).to_degrees()as f32;let pitch=(-d[1].atan2(d[0].hypot(d[2]))).to_degrees()as f32;let _=e.set_rotation(h,yaw,pitch.clamp(-45.,45.));
+}
+fn orbit(at:[f64;3],r:usize,n:i64,u:u128)->[f64;3]{let a=(n.rem_euclid(4000)as f64)*0.025+r as f64*std::f64::consts::TAU/3.+(u%628)as f64*0.01;[at[0]+a.cos()*10.,at[1]+12.+(a*1.7).sin()*2.,at[2]+a.sin()*10.]}
+fn body(h:&mut dyn ServerHost,e:EntityRef){if let Some(m)=h.mob(e){if m.no_ai(h)!=Some(true){let _=m.set_no_ai(h,true);}let _=m.set_persistence_required(h);let _=m.set_can_pick_up_loot(h,false);let _=m.set_target(h,None);}if e.no_gravity(h)!=Some(true){let _=e.set_no_gravity(h,true);}}
+fn owned(h:&dyn ServerHost,owner:u128,r:usize,id:u128)->Option<EntityRef>{h.entity_by_uuid(EntityUuid(id)).filter(|e|super::kind_of(h,*e).as_deref()==Some(DRAGON)&&member(h,*e)==Some((r,owner))&&e.is_alive(h)==Some(true))}
+fn crystal(h:&dyn ServerHost,dragon:EntityRef)->Option<EntityRef>{let id=dragon.known_uuid(h)?;dragon.passengers(h)?.into_iter().find(|&e|super::kind_of(h,e).as_deref()==Some(CRYSTAL)&&e.is_alive(h)==Some(true)&&e.tags(h).is_some_and(|t|t.iter().any(|s|s.strip_prefix(CROWN).and_then(uuid)==Some(id))))}
+fn mount_crystal(h:&mut dyn ServerHost,d:EntityRef)->bool{
+    if crystal(h,d).is_some()||d.passengers(h).is_some_and(|p|!p.is_empty()){return false;}let (Some(l),Some(p),Some(u))=(d.level(h),d.position(h),d.known_uuid(h))else{return false;};
+    let Some(e)=l.spawn_mob(h,CRYSTAL,[p[0],p[1]+2.8,p[2]],SpawnReason::MobSummoned)else{return false;};
+    let Some((r,owner))=member(h,d)else{let _=e.discard(h);return false;};if !e.add_tag(h,&format!("{CROWN}{u:032x}"))||!e.add_tag(h,&format!("{MEMBER}{r}_{owner:032x}")){let _=e.discard(h);return false;}body(h,e);if !e.start_riding(h,d,true){let _=e.discard(h);return false;}true
+}
+fn retire_actor(h:&mut dyn ServerHost,e:EntityRef){for p in e.passengers(h).unwrap_or_default(){if super::kind_of(h,p).as_deref()==Some(CRYSTAL){let _=p.discard(h);}else{let _=p.stop_riding(h);}}let _=e.discard(h);}
+#[derive(Clone,Copy,Default)]
+struct Slot{uuid:Option<u128>,entity_id:Option<u32>,missing:i64,rise:i64,beam:i64,attack:i64}
+#[derive(Clone,Copy)]
+struct Owner{link:Link,slots:[Slot;3],target:Option<Link>,pending:Option<(usize,i64)>,next:i64,init:bool,mount_at:i64,recall:i64}
+#[derive(Default)]
+struct Runtime{owners:HashMap<u128,Owner>,queue:VecDeque<u32>,actors:HashMap<u128,Link>,tick:u64,meteor_hits:VecDeque<(LevelRef,[f64;3],Link,Link)>}
+#[derive(Default)]
+pub struct ReaperDragons{state:Mutex<Runtime>,particles:Mutex<Option<[ParticleKey;3]>>}
+impl ReaperDragons{
+    pub fn reset(&self){if let Ok(mut s)=self.state.lock(){*s=Runtime::default();}}
+    pub fn register(&self,r:&mut dyn Registrar){if let Ok(mut p)=self.particles.lock(){*p=Some([r.particle_key("minecraft:electric_spark"),r.particle_key("minecraft:portal"),r.particle_key("minecraft:explosion")]);}}
+    fn particles(&self,h:&mut dyn ServerHost,l:LevelRef,kind:usize,at:[f64;3],count:i32){if let Some(p)=self.particles.lock().ok().and_then(|v|v.as_ref().map(|v|v[kind])){let _=l.send_particles(h,&ParticleOptions::simple(p),None,at,[0.25,0.25,0.25],0.03,count);}}
+    pub fn hears(&self)->bool{self.state.lock().is_ok_and(|s|s.owners.values().any(|o|o.slots[1].uuid.is_some())||!s.meteor_hits.is_empty())}
+    pub fn join(&self,e:&EntityJoinLevelEvent<'_>){if matches!(e.kind,REAPER|DRAGON|CRYSTAL){if let Ok(mut s)=self.state.lock(){if s.queue.len()<128{s.queue.push_back(e.entity);}}}}
+    fn track(&self,h:&mut dyn ServerHost,e:EntityRef){if let Some(l)=link(h,e){if let Ok(mut s)=self.state.lock(){if s.actors.len()<MAX_OWNERS*12||s.actors.contains_key(&l.uuid){s.actors.insert(l.uuid,l);}}}}
+    fn clean_actors(&self,h:&mut dyn ServerHost){
+        let actors=self.state.lock().map(|s|s.actors.clone()).unwrap_or_default();let mut keep=HashMap::new();
+        for (id,l) in actors{let Some(e)=resolve(h,l)else{continue;};if e.is_alive(h)!=Some(true){continue;}
+            let Some((r,u))=member(h,e)else{retire_actor(h,e);continue;};
+            let dragon=if super::kind_of(h,e).as_deref()==Some(CRYSTAL){e.tags(h).and_then(|tags|tags.iter().find_map(|t|uuid(t.strip_prefix(CROWN)?)))}else{Some(id)};
+            if dragon.is_none()||super::null_weapons::retired(h,u)||h.entity_by_uuid(EntityUuid(u)).is_some_and(|o|claims(h,o)[r]!=dragon){retire_actor(h,e);continue;}
+            keep.insert(id,l);
+        }
+        if let Ok(mut s)=self.state.lock(){s.actors=keep;}
+    }
+    fn observe(&self,h:&mut dyn ServerHost,e:EntityRef){
+        match super::kind_of(h,e).as_deref(){
+            Some(REAPER)=>{let Some(l)=link(h,e)else{return;};let claims=claims(h,e);let Some(now)=e.level(h).and_then(|l|l.game_time(h))else{return;};let init=e.tags(h).is_some_and(|t|t.iter().any(|s|s==INIT));let next=ready(h,e);if let Ok(mut s)=self.state.lock(){if let Some(o)=s.owners.get_mut(&l.uuid){o.link=l;}else if s.owners.len()<MAX_OWNERS{s.owners.insert(l.uuid,Owner{link:l,slots:claims.map(|u|Slot{uuid:u,missing:now+200,..Slot::default()}),target:None,pending:None,next,init,mount_at:now,recall:0});}}},
+            Some(DRAGON)=>{self.track(h,e);let Some((r,u))=member(h,e)else{retire_actor(h,e);return;};if super::null_weapons::retired(h,u){retire_actor(h,e);return;}body(h,e);if let Some(o)=h.entity_by_uuid(EntityUuid(u)).filter(|e|super::kind_of(h,*e).as_deref()==Some(REAPER)){if claims(h,o)[r]!=e.known_uuid(h){retire_actor(h,e);}}},
+            Some(CRYSTAL)=>{self.track(h,e);let dragon=e.tags(h).and_then(|t|t.iter().find_map(|s|uuid(s.strip_prefix(CROWN)?)));if dragon.is_none(){let _=e.discard(h);return;}if let Some((r,u))=member(h,e){if r!=2||super::null_weapons::retired(h,u)||h.entity_by_uuid(EntityUuid(u)).is_some_and(|o|claims(h,o)[2]!=dragon){let _=e.discard(h);return;}}else{let _=e.discard(h);return;}body(h,e);if let Some(d)=dragon.and_then(|u|h.entity_by_uuid(EntityUuid(u))){if super::kind_of(h,d).as_deref()!=Some(DRAGON)||member(h,d).is_none_or(|(r,_)|r!=2){let _=e.discard(h);}else if e.vehicle(h)!=Some(d)&&d.passengers(h).is_some_and(|p|p.is_empty()){let _=e.start_riding(h,d,true);}}},
+            _=>{}
+        }
+    }
+    pub fn engage(&self,h:&mut dyn ServerHost,e:EntityRef,t:EntityRef)->bool{
+        if !valid(h,e,t){return false;}self.observe(h,e);let (Some(u),Some(t))=(e.known_uuid(h),link(h,t))else{return false;};let active=self.state.lock().map(|mut s|{if let Some(o)=s.owners.get_mut(&u){o.target=Some(t);o.pending.is_some()||o.recall>0}else{false}}).unwrap_or(false);
+        active||e.vehicle(h).is_some_and(|v|super::kind_of(h,v).as_deref()==Some(DRAGON))
+    }
+    pub fn death(&self,h:&mut dyn ServerHost,event:&LivingDeathEvent<'_>){
+        let Some(e)=h.entity(event.entity)else{return;};
+        if event.kind==REAPER{if let Some(u)=e.known_uuid(h){let _=super::null_weapons::retire(h,u);for (r,id) in claims(h,e).into_iter().enumerate(){if let Some(d)=id.and_then(|id|owned(h,u,r,id)){retire_actor(h,d);}}}return;}
+        if event.kind==DRAGON{let Some((r,u))=member(h,e)else{return;};let Some(o)=h.entity_by_uuid(EntityUuid(u))else{return;};if claims(h,o)[r]!=e.known_uuid(h){return;}if let Some(now)=o.level(h).and_then(|l|l.game_time(h)){let until=cooldown(super::boss_phase::form(h,o),now,u);let _=tagged(h,o,DELAY,Some(format!("{DELAY}{until}")),None);let _=set_claim(h,o,r,None);if let Ok(mut s)=self.state.lock(){if let Some(v)=s.owners.get_mut(&u){v.slots[r]=Slot::default();v.next=until;}}}for p in e.passengers(h).unwrap_or_default(){if super::kind_of(h,p).as_deref()==Some(CRYSTAL){let _=p.discard(h);}}}
+    }
+    pub fn defend(&self,e:&mut LivingIncomingDamageEvent<'_>)->Flow{
+        if e.kind==REAPER&&matches!(e.source.damage_type,"minecraft:fall"|"minecraft:cactus"|"minecraft:wither"|"minecraft:drown"|"minecraft:wither_skull"|"minecraft:dragon_breath"){return Flow::Cancel;}
+        if e.kind==DRAGON&&matches!(e.source.damage_type,"minecraft:fall"|"minecraft:on_fire"|"minecraft:in_fire"){return Flow::Cancel;}
+        if e.kind==CRYSTAL&&matches!(e.source.damage_type,"minecraft:fall"|"minecraft:on_fire"|"minecraft:in_fire"|"minecraft:in_wall"){return Flow::Cancel;}
+        if e.kind==DRAGON&&e.source.causing>0&&self.state.lock().is_ok_and(|s|s.owners.values().any(|o|o.link.id==e.source.causing as u32&&o.slots.iter().any(|slot|slot.entity_id==Some(e.entity as u32)))){return Flow::Cancel;}
+        Flow::Continue
+    }
+    fn create(&self,h:&mut dyn ServerHost,o:EntityRef,u:u128,r:usize,now:i64)->Option<Slot>{
+        let l=o.level(h)?;let pos=spawn_pos(h,o)?;if !super::encounters::enabled(h,l){return None;}
+        let d=l.spawn_mob(h,DRAGON,pos,SpawnReason::MobSummoned)?;let Some(id)=d.uuid(h)else{retire_actor(h,d);return None;};
+        if !d.add_tag(h,&format!("{MEMBER}{r}_{u:032x}"))||!set_claim(h,o,r,Some(id)){retire_actor(h,d);return None;}
+        body(h,d);let _=d.set_custom_name(h,Some(Text::literal(format!("Herobrine · {}",ROLES[r]))));let _=d.set_custom_name_visible(h,true);if let Some(l)=h.living(d){let _=l.set_health(h,150.);}
+        if r==2{let _=mount_crystal(h,d);}self.particles(h,l,1,pos,30);let _=d.play_sound(h,"minecraft:entity.ender_dragon.growl",1.5,0.8);Some(Slot{uuid:Some(id),entity_id:Some(d.id()),rise:now+120,missing:now+200,attack:now+140,..Slot::default()})
+    }
+    fn ray_beam(&self,h:&mut dyn ServerHost,owner:EntityRef,d:EntityRef,t:EntityRef){
+        if !valid(h,owner,t){return;}let (Some(l),Some(a),Some(b))=(d.level(h),d.eye_position(h),t.eye_position(h))else{return;};
+        let Some(hit)=l.clip(h,a,b,ClipBlock::Collider,ClipFluid::None)else{return;};let end=hit.location;
+        if let Some(key)=self.particles.lock().ok().and_then(|p|p.as_ref().map(|v|v[0])){let ps:Vec<_>=(1..=10).map(|i|std::array::from_fn(|j|a[j]+(end[j]-a[j])*i as f64/10.)).collect();let _=l.send_particles_at(h,&ParticleOptions::simple(key),None,&ps,[0.06;3],0.01,1);}
+        let delta:[f64;3]=std::array::from_fn(|i|b[i]-a[i]);let _=d.set_rotation(h,(-delta[0].atan2(delta[2])).to_degrees()as f32,(-delta[1].atan2(delta[0].hypot(delta[2]))).to_degrees()as f32);
+        if let Some(hits)=l.ray_trace_entities(h,a,end,0.45,Some(d)){for hit in hits.into_iter().filter(|x|x.entity.id()!=d.id()).take(4){if valid(h,owner,hit.entity){let amount=2.+scythe_bonus(h,owner);let _=hit.entity.hurt(h,"minecraft:indirect_magic",amount,Some(d),Some(owner));}}}
+    }
+    fn meteor(&self,h:&mut dyn ServerHost,d:EntityRef,t:EntityRef)->bool{
+        let (Some(a),Some(b),Some(l),Ok(kind),Some(ammo))=(d.eye_position(h),t.eye_position(h),h.living(d),Identifier::parse(METEOR),super::make_stack(h,METEOR))else{return false;};let delta:[f64;3]=std::array::from_fn(|i|b[i]-a[i]);let yaw=(-delta[0].atan2(delta[2])).to_degrees()as f32;let pitch=(-delta[1].atan2(delta[0].hypot(delta[2]))).to_degrees()as f32;let _=d.set_rotation(h,yaw,pitch);h.spawn_projectile_from_rotation(l,&kind,&ammo,0.,1.6,0.).is_some()
+    }
+    pub fn impact(&self,h:&mut dyn ServerHost,e:&ProjectileImpactEvent<'_>)->Flow{
+        if e.kind!=METEOR{return Flow::Continue;}let Some(d)=h.entity(e.owner)else{return Flow::Continue;};let Some((r,u))=member(h,d)else{return Flow::Continue;};if r!=1{return Flow::Continue;}let Some(o)=h.entity_by_uuid(EntityUuid(u)).filter(|o|o.is_alive(h)==Some(true))else{return Flow::Continue;};
+        if let Some(t)=e.entity.and_then(|id|h.entity(id)){if super::friends(h,o,t){return Flow::Cancel;}}let at=if e.entity.is_none(){std::array::from_fn(|i|e.at[i]+0.18*f64::from(e.face[i]))}else{e.at};
+        if let (Some(l),Some(owner),Some(dragon))=(d.level(h),link(h,o),link(h,d)){if let Ok(mut s)=self.state.lock(){if s.meteor_hits.len()<16{s.meteor_hits.push_back((l,at,owner,dragon));}}}Flow::Continue
+    }
+    pub fn tick(&self,h:&mut dyn ServerHost,tick:u64){
+        let (queue,meteors)=self.state.lock().map(|mut s|{s.tick=tick;let n=s.queue.len().min(8);let m=s.meteor_hits.len().min(2);(s.queue.drain(..n).collect::<Vec<_>>(),s.meteor_hits.drain(..m).collect::<Vec<_>>())}).unwrap_or_default();
+        for id in queue{if let Some(e)=h.entity(id){self.observe(h,e);}}
+        if tick%20==0{self.clean_actors(h);}
+        for (l,at,owner,d) in meteors{let (Some(o),Some(d))=(resolve(h,owner),resolve(h,d))else{continue;};if o.level(h)!=Some(l)||d.level(h)!=Some(l)||!l.is_loaded(h,at.map(|v|v.floor()as i32)){continue;}self.particles(h,l,2,at,8);let _=l.play_sound(h,"minecraft:entity.generic.explode",at,SoundSource::Hostile,1.5,0.7);if let Some(es)=l.entities_in(h,at.map(|v|v-3.),at.map(|v|v+3.)){for t in es.into_iter().take(16){if valid(h,o,t)&&t.position(h).is_some_and(|p|super::dist2(at,p)<=9.)&&t.eye_position(h).is_some_and(|p|l.clip(h,at,p,ClipBlock::Collider,ClipFluid::None).is_some_and(|x|x.miss)){let amount=12.+scythe_bonus(h,o);let _=t.hurt(h,"minecraft:indirect_magic",amount,Some(d),Some(o));}}}}
+        if tick%5!=0{return;}
+        let owners=self.state.lock().map(|s|s.owners.clone()).unwrap_or_default();let mut saved=HashMap::new();let mut created=false;
+        for (u,mut o) in owners{
+            if super::null_weapons::retired(h,u){for (r,s) in o.slots.iter().enumerate(){if let Some(d)=s.uuid.and_then(|id|owned(h,u,r,id)){retire_actor(h,d);}}continue;}let Some(e)=resolve(h,o.link)else{continue;};if e.is_alive(h)!=Some(true){continue;}let (Some(l),Some(at),Some(now))=(e.level(h),e.position(h),e.level(h).and_then(|l|l.game_time(h)))else{continue;};let form=super::boss_phase::form(h,e);let target=o.target.and_then(|t|resolve(h,t)).filter(|&t|valid(h,e,t));if target.is_none(){o.target=None;}
+            let can_act=form!=1&&h.mob(e).is_some_and(|m|m.no_ai(h)!=Some(true));let actual=claims(h,e);
+            for r in 0..3{o.slots[r].uuid=actual[r];if let Some(id)=actual[r]{if let Some(d)=owned(h,u,r,id){o.slots[r].missing=now+200;o.slots[r].entity_id=Some(d.id());if d.level(h)!=Some(l){retire_actor(h,d);let _=set_claim(h,e,r,None);o.slots[r]=Slot::default();}}else if now>=o.slots[r].missing{if set_claim(h,e,r,None){o.slots[r]=Slot::default();o.next=cooldown(form,now,u);let _=tagged(h,e,DELAY,Some(format!("{DELAY}{}",o.next)),None);}}}}
+            if !can_act&&o.pending.is_some(){o.pending=None;}
+            if let Some((r,due))=o.pending{if now>=due&&!created&&can_act{if let Some(slot)=self.create(h,e,u,r,now){o.slots[r]=slot;created=true;if r==0{let _=e.add_tag(h,INIT);o.init=true;}}o.pending=None;}}
+            if can_act&&o.pending.is_none()&&now>=o.next{let low=h.living(e).is_some_and(|x|x.health(h).zip(x.max_health(h)).is_some_and(|(hp,max)|hp<=max/2.));if let Some(r)=candidate(form,low,o.init,o.slots.map(|s|s.uuid)){o.pending=Some((r,now+22));o.next=now+60;let _=e.play_sound(h,"minecraft:entity.ender_dragon.growl",1.2,1.);self.particles(h,l,1,at,16);if let Some(m)=h.mob(e){let _=m.stop(h);}}}
+            if form!=2{if e.vehicle(h).is_some_and(|v|super::kind_of(h,v).as_deref()==Some(DRAGON)){let _=e.stop_riding(h);}o.recall=0;}
+            else if can_act&&target.is_some()&&o.pending.is_none()&&now>=o.mount_at&&o.recall==0{
+                if e.vehicle(h).is_some(){let _=e.stop_riding(h);o.mount_at=now+1200+((now as u64^u as u64)%2401)as i64;}
+                else if (0..2).any(|r|o.slots[r].uuid.and_then(|id|owned(h,u,r,id)).is_some()){o.recall=now+120;o.mount_at=now+1200+((now as u64^u as u64)%2401)as i64;}
+            }
+            if o.recall>0&&now>=o.recall{o.recall=0;}
+            let recalled=if o.recall>0{(0..2).find(|&r|o.slots[r].uuid.and_then(|id|owned(h,u,r,id)).is_some())}else{None};
+            let healer=o.slots[2].uuid.and_then(|id|owned(h,u,2,id));let healing=healer.and_then(|d|crystal(h,d));
+            for r in 0..3{let slot=&mut o.slots[r];let Some(d)=slot.uuid.and_then(|id|owned(h,u,r,id))else{continue;};
+                if d.position(h).is_some_and(|p|!clear(h,l,p)){if let Some(q)=spawn_pos(h,e){let _=d.teleport_to(h,q,None);}}
+                if recalled==Some(r){let q=[at[0]+3.,at[1]+0.1,at[2]];fly(h,d,l,q,0.9);if d.position(h).is_some_and(|p|super::dist2(at,p)<25.)&&e.start_riding(h,d,true){o.recall=0;}continue;}
+                let riding=e.vehicle(h)==Some(d);let dest=if slot.rise>now{[at[0]+3.,at[1]+15.,at[2]]}else if riding{target.and_then(|t|t.position(h)).map(|p|orbit(p,r,now,u)).or_else(||d.position(h)).unwrap_or(at)}else{orbit(at,r,now,u)};
+                if slot.beam<=now{fly(h,d,l,dest,if slot.rise>now{0.65}else{1.2});}
+                if r!=2&&healing.is_some_and(|c|c.position(h).zip(d.position(h)).is_some_and(|(a,b)|super::dist2(a,b)<=1024.))&&tick%10==0{if let Some(lv)=h.living(d){let _=lv.heal(h,1.);}}
+                if r==2&&form==2&&healing.is_none()&&can_act&&target.is_some()&&now>=slot.attack{if mount_crystal(h,d){slot.attack=now+600;}}
+                if slot.rise>now||!can_act||target.is_none(){continue;}let t=target.unwrap();
+                if r==0&&slot.beam>now{self.ray_beam(h,e,d,t);}
+                if now>=slot.attack&&r<2{if r==0{slot.beam=now+100;slot.attack=now+320;let _=d.play_sound(h,"minecraft:entity.ender_dragon.shoot",1.5,0.8);}else if self.meteor(h,d,t){slot.attack=now+280;let _=d.play_sound(h,"minecraft:entity.ender_dragon.shoot",1.5,1.);}}
+            }
+            saved.insert(u,o);
+        }
+        if let Ok(mut s)=self.state.lock(){s.owners=saved;}
+    }
+}
+#[cfg(test)]mod tests{use super::*;
+#[test]fn stage_summon_order(){assert_eq!(candidate(0,true,false,[None;3]),Some(0));assert_eq!(candidate(0,false,true,[Some(1),None,None]),None);assert_eq!(candidate(0,true,true,[Some(1),None,None]),Some(1));assert_eq!(candidate(2,false,true,[Some(1),Some(2),None]),Some(2));}
+#[test]fn native_recovery_windows(){for n in 0..2400{assert!((4800..7200).contains(&(cooldown(0,n,19)-n)));assert!((2400..4800).contains(&(cooldown(2,n,19)-n)));}}}

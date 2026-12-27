@@ -226,5 +226,8 @@
   "entity.annoying_villagers_nclr.null_pickaxe": "Null · 悬浮镐",
   "entity.annoying_villagers_nclr.null_shovel": "Null · 悬浮锹",
   "entity.annoying_villagers_nclr.null_hoe": "Null · 悬浮锄",
-  "entity.annoying_villagers_nclr.null_skeleton": "Null 骷髅"
+  "entity.annoying_villagers_nclr.null_skeleton": "Null 骷髅",
+  "entity.annoying_villagers_nclr.herobrine_dragon": "Herobrine 龙",
+  "entity.annoying_villagers_nclr.reaper_dragon_crystal": "治疗龙水晶",
+  "item.annoying_villagers_nclr.dragon_meteorite_projectile": "龙陨石"
 }

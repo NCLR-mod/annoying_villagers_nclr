@@ -111,7 +111,7 @@ pub fn tick(h:&mut dyn ServerHost,tick:u64,stage:Stage,escape:&super::greg_escap
             if super::skills::is_boss(&kind){
                 // An expiry tag follows the actual member through reloads. Unloaded chunks
                 // are not forced open, and unrelated existing mobs are never discarded.
-                if e.tags(h).is_some_and(|tags|tags.iter().any(|s|s.strip_prefix(MEMBER).and_then(|v|v.parse::<i64>().ok()).is_some_and(|expiry|expiry<=now))){let uuid=if kind==super::null_weapons::NULL{e.known_uuid(h)}else{None};if e.discard(h){if let Some(uuid)=uuid{let _=super::null_weapons::retire(h,uuid);}}local-=1;continue;}
+                if e.tags(h).is_some_and(|tags|tags.iter().any(|s|s.strip_prefix(MEMBER).and_then(|v|v.parse::<i64>().ok()).is_some_and(|expiry|expiry<=now))){let uuid=if matches!(kind.as_str(),super::null_weapons::NULL|super::reaper_dragons::REAPER){e.known_uuid(h)}else{None};if e.discard(h){if let Some(uuid)=uuid{let _=super::null_weapons::retire(h,uuid);}}local-=1;continue;}
             }
             if kind==GREG&&visited.insert(e.id()){if !escape.recall_if_due(h,e,now){gregs.push(e);}}
         }

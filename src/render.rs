@@ -127,6 +127,8 @@ impl SkinRenderers {
                 .renderers
                 .register(format!("{NS}{id}"), Arc::new(Companion(g)));
         }
+        event.renderers.register(super::reaper_dragons::DRAGON.to_string(),Arc::new(DragonRenderer(false)));
+        event.renderers.register(super::reaper_dragons::CRYSTAL.to_string(),Arc::new(DragonRenderer(true)));
         event.renderers.register(super::null_skeletons::KIND.to_string(),Arc::new(NullSkeletonRenderer{held:Arc::clone(&self.held)}));
         for id in super::null_weapons::KINDS{
             event.renderers.register(id.to_string(),Arc::new(FloatingNullTool{held:Arc::clone(&self.held)}));
@@ -709,6 +711,40 @@ mod armor_uv_tests {
     }
 }
 
+// SDK-native segmented dragon silhouette, with vanilla dark-block palette.
+// No unlicensed upstream mesh or texture is copied; source Rig poses remain a gap.
+struct DragonRenderer(bool);
+impl EntityRenderer for DragonRenderer{
+    fn submit(&self,e:&EntityRenderState,d:&mut dyn BlockEntityDrawContext)->Result<(),String>{
+        let Some(l)=e.living else{return Ok(());};let tint=if l.has_red_overlay{0xff8888}else{0xffffff};
+        let block=|d:&mut dyn BlockEntityDrawContext,lo:[f32;3],hi:[f32;3],tex:&str|d.cube(lo,hi,std::array::from_fn(|_|Some(CubeFace::new(tex))),tint);
+        d.push();d.rotate_about([0.,1.,0.],-l.body_rot,[0.;3]);d.scale([(l.scale*l.age_scale).clamp(0.05,8.);3]);
+        if self.0{
+            d.translate([0.,0.35,0.]);d.rotate_about([0.,1.,0.],e.age*3.4,[0.;3]);
+            let _=block(d,[-4.,-4.,-4.],[4.,4.,4.],"minecraft:block/amethyst_block");
+            d.rotate_about([1.,0.,1.],45.,[0.;3]);let _=block(d,[-6.,-6.,-6.],[6.,6.,6.],"minecraft:block/purple_stained_glass");d.pop();return Ok(());
+        }
+        if l.death_time>0.{d.rotate_about([0.,0.,1.],(l.death_time/20.).clamp(0.,1.).sqrt()*90.,[0.,0.85,0.]);}
+        let dark="minecraft:block/obsidian";let membrane="minecraft:block/black_concrete";let joint="minecraft:block/polished_blackstone";
+        let _=block(d,[-14.,8.,-21.],[14.,31.,22.],dark);
+        let _=block(d,[-10.,14.,17.],[10.,30.,33.],joint);
+        d.push();d.rotate_about([1.,0.,0.],l.x_rot.clamp(-40.,40.),[0.,1.5,1.8]);
+        let _=block(d,[-13.,13.,28.],[13.,34.,52.],dark);
+        let _=block(d,[-12.,12.,49.],[12.,24.,64.],joint);
+        for s in [-1.0_f32,1.]{let x=s*8.;let _=block(d,[x-2.,26.,51.],[x+2.,29.,53.],"minecraft:block/purple_concrete");let _=block(d,[s*8.-2.,33.,29.],[s*8.+2.,44.,37.],joint);}
+        d.pop();
+        // Articulated segmented tail instead of a flat entity billboard.
+        for i in 0..4{let z=-22.-i as f32*15.;let w=8.-i as f32*1.4;let sway=(e.age*0.1+i as f32*0.8).sin()*4.;let _=block(d,[-w+sway,15.-i as f32,z-17.],[w+sway,26.-i as f32,z],dark);}
+        for sign in [-1.0_f32,1.]{
+            let x=sign*12.;d.push();let flap=(e.age*0.38).sin()*26.;d.rotate_about([0.,0.,1.],sign*(flap+10.),[x/16.,1.65,0.]);
+            let pair=|a:f32,b:f32|{let a=a*sign;let b=b*sign;(a.min(b),a.max(b))};
+            for (a,b,z0,z1) in [(12.,35.,-10.,20.),(33.,55.,-24.,14.),(53.,68.,-36.,4.)]{let (x0,x1)=pair(a,b);let _=block(d,[x0,25.,z0],[x1,28.,z1],membrane);let _=block(d,[x0,27.,z1-3.],[x1,31.,z1],joint);}
+            d.pop();
+            for z in [-14.,15.]{let _=block(d,[x-4.,2.,z-5.],[x+4.,15.,z+5.],joint);let _=block(d,[x-5.,0.,z-4.],[x+5.,5.,z+9.],dark);}
+        }
+        d.pop();Ok(())
+    }
+}
 struct NullSkeletonRenderer{held:Held}
 impl EntityRenderer for NullSkeletonRenderer{
     fn submit(&self,e:&EntityRenderState,d:&mut dyn BlockEntityDrawContext)->Result<(),String>{

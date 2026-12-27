@@ -226,5 +226,8 @@
   "entity.annoying_villagers_nclr.null_pickaxe": "Null · Floating Pickaxe",
   "entity.annoying_villagers_nclr.null_shovel": "Null · Floating Shovel",
   "entity.annoying_villagers_nclr.null_hoe": "Null · Floating Hoe",
-  "entity.annoying_villagers_nclr.null_skeleton": "Null Skeleton"
+  "entity.annoying_villagers_nclr.null_skeleton": "Null Skeleton",
+  "entity.annoying_villagers_nclr.herobrine_dragon": "Herobrine Dragon",
+  "entity.annoying_villagers_nclr.reaper_dragon_crystal": "Healing Dragon Crystal",
+  "item.annoying_villagers_nclr.dragon_meteorite_projectile": "Dragon Meteorite"
 }

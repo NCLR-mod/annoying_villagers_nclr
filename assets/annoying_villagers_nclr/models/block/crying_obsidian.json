@@ -1,0 +1,6 @@
+{
+  "parent": "minecraft:block/cube_all",
+  "textures": {
+    "all": "annoying_villagers_nclr:block/crying_obsidian"
+  }
+}

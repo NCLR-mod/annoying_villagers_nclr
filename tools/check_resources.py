@@ -30,6 +30,7 @@ def file_for(value, directory, suffix, source, description):
 
 items = DATA / "horizon/item"
 entities = DATA / "horizon/entity_type"
+blocks = DATA / "horizon/block"
 # Exact SDK c666da0ce8ba97d5542e9d321d40f9df10455e29 package content.rs.
 TEMPLATES = {"minecraft:" + name for name in ["snowball", "cat", "drowned", "parrot", "skeleton", "villager", "wandering_trader", "wolf", "zombie"]}
 for path, doc in parsed.items():
@@ -42,7 +43,12 @@ for path, doc in parsed.items():
             errors.append(f"{path.relative_to(ROOT)}: incomplete entity box")
     if path.is_relative_to(DATA / "horizon/creative_tab"):
         for item in doc.get("items", []):
-            file_for(item, items, ".json", path, "creative item")
+            key = local_id(item)
+            block = blocks / (key + ".json") if key is not None else None
+            if block is not None and block in parsed and parsed[block].get("item",True):
+                require(ASSETS / "items" / (key + ".json"), path, "block item display")
+            else:
+                file_for(item, items, ".json", path, "creative item")
     if path.is_relative_to(DATA / "recipe"):
         result = doc.get("result")
         if isinstance(result, dict):

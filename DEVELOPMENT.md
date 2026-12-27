@@ -182,3 +182,11 @@
 ## NPC 备用弓与实际近战武器保管（候选）
 - 原版 `AVNpcRangedBowAttackGoal` 支持库存换弓并恢复主副手；之前仅空副手给弓，持盾/珍珠NPC无法远程作战。现在指定新生成 NPC 若副手有真实物品，通过 SDK 带codec的实体持久附件保存一把真实备用弓和有限双箭袋；副手不动，远程战斗用实际备用弓替换主手，将原主手真实 `to_saved_nbt` 组件+来源标识存入journal，完毕恢复原武器。实际箭发射后通过 native `hurt_and_break` 损耗弓耐久，弓破损不凭空恢复。
 - `READY/PREPARE/ACTIVE/RESTORE` 四态保存顺序和主人弓标记区分未写装备/已写装备、死亡时只贡献未佩戴的真实备用弓或被暂存的源近战武器。原装备写入不支持事务，所有装备边界数据写失败保留日志；读档通过 join 恢复，若装备遭外部修改导致归属不确定则拒绝覆盖或赠送怀疑重复的弓，不能声称绝对原子。备用弓不以普通掉落物模拟库存，当前仅 designated 新生成携带，现有天然拾取弓可照常使用；普通NPC任意背包、盾牌/食物/珍珠完整换装、原版全装备升降级尚未完成。
+
+## 0.7.0-preview.14 完整 HMOD（04:18）
+`6040d9d496b24e5069313ade12b6f33921899aa0`，74 单测、697 JSON，官方 HMOD build/check/fits、ZIP CRC、manifest WASM 哈希通过；1073 ZIP 成员，WASM 17,778,014 字节，SHA512 `29c2412715ad7d0e7b80e24645611397e9cb760b35d5be4bd013a06989fd0efd6f73c68e03a6e481d4124c1b8bd3cbe5368807dc24f3c1edd33513b436d1854f`；13,933,243字节，SHA256 `ae281f0ae613d9c345f0f883b8016e744d70ce803bbfcef1fe3293b9662ff869`。用户已收整包与中文日志。未在真实游戏中验证。
+
+## 真实临时黑曜石方块（04:22 候选）
+- 核查 Java 3.0.7 [`HerobrineObsidianBlock.java`](https://github.com/PlaIsMe/AnnoyingLib/blob/annoyingvillagers-26.1.2/src/main/java/com/pla/annoyingvillagers/clazz/HerobrineObsidianBlock.java) 与六类独立方块（普通、哭泣、暗影、短/中/长柱）：原版基础 `LIFE_TICKS=25`，主人UUID、玩家来源和液体还原、每tick实体重叠伤害1、减速/击退，各类特有碰撞外观。使用用户原有三个黑曜石纹理、新增六同名实际 block 注册/模型/物品和精英创造栏入口，短中长柱按核查所得碰撞盒分段建模，目前统一默认朝向，不冒充原版全部方向和动态实体模型。
+- 原生 BlockPart 在放置时安排25 tick scheduled tick，回调只删除当前同名临时块，非破坏式到期不掉物。玩家与有归属的真实黑曜石投射物可生成到确认为空气的格，禁止替换玩家建筑、液体或强制加载；运行态短暂持有真实 owner UUID，保持阵营和玩家安全，有限重叠伤害、减速；源无敌帧等特殊规则和精细击退待实机验证。当前未实现原版液体恢复（不替换液体）、重载后未追踪的到期方块仅清除不伤人、朝向检测、大型地裂/末地火/附魔床。
+- 下一步：正式 HMOD 验证新块声明、BlockPart 是否被 WASM 订阅、创造栏自动方块物品。附魔床 3.0.7 原版 `block/EnchantBedBlock.java` 确认实体方块右键消耗1经验等级（需≥2）、设置原生强制重生点、提供持续 enchant_bed_effect；`item/EnchantBedItem.java` 是实际放置该专属方块，不是旧候选的手持远程绑点。继续核查 effect 的死亡逻辑，然后实现独立 block、放置物品与真实重生点，迁移旧标签时保留用户原有保护而不要伪造额外效果。

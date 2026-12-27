@@ -39,6 +39,12 @@
     "annoying_villagers_nclr:broken_diamond_helmet",
     "annoying_villagers_nclr:broken_diamond_chestplate",
     "annoying_villagers_nclr:broken_diamond_leggings",
-    "annoying_villagers_nclr:broken_diamond_boots"
+    "annoying_villagers_nclr:broken_diamond_boots",
+    "annoying_villagers_nclr:obsidian",
+    "annoying_villagers_nclr:crying_obsidian",
+    "annoying_villagers_nclr:shadow_obsidian",
+    "annoying_villagers_nclr:shadow_obsidian_short_pillar",
+    "annoying_villagers_nclr:shadow_obsidian_middle_pillar",
+    "annoying_villagers_nclr:shadow_obsidian_long_pillar"
   ]
 }

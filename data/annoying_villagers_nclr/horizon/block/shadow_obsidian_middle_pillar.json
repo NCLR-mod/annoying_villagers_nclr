@@ -1,0 +1,39 @@
+{
+  "template": "minecraft:obsidian",
+  "properties": {
+    "hardness": 3,
+    "explosion_resistance": 50,
+    "light": 0,
+    "requires_tool": true,
+    "occludes": false,
+    "push_reaction": "BLOCK"
+  },
+  "shapes": {
+    "default": [
+      [
+        0.375,
+        0.0,
+        -0.5625,
+        0.625,
+        0.25,
+        0.4375
+      ],
+      [
+        0.5,
+        0.0,
+        -0.0625,
+        0.75,
+        0.25,
+        0.9375
+      ],
+      [
+        0.3125,
+        0.25,
+        0.6875,
+        0.5625,
+        0.5,
+        1.6875
+      ]
+    ]
+  }
+}

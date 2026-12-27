@@ -230,5 +230,11 @@
   "entity.annoying_villagers_nclr.herobrine_dragon": "Herobrine 龙",
   "entity.annoying_villagers_nclr.reaper_dragon_crystal": "治疗龙水晶",
   "item.annoying_villagers_nclr.dragon_meteorite_projectile": "龙陨石",
-  "item.annoying_villagers_nclr.enchanted_arrow": "附魔箭"
+  "item.annoying_villagers_nclr.enchanted_arrow": "附魔箭",
+  "block.annoying_villagers_nclr.obsidian": "黑曜石（临时）",
+  "block.annoying_villagers_nclr.crying_obsidian": "哭泣黑曜石（临时）",
+  "block.annoying_villagers_nclr.shadow_obsidian": "暗影黑曜石",
+  "block.annoying_villagers_nclr.shadow_obsidian_short_pillar": "短黑曜石柱",
+  "block.annoying_villagers_nclr.shadow_obsidian_middle_pillar": "中黑曜石柱",
+  "block.annoying_villagers_nclr.shadow_obsidian_long_pillar": "长黑曜石柱"
 }

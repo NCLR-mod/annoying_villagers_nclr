@@ -1,3 +1,1 @@
-{
-  "template": "minecraft:shield"
-}
+{"template":"minecraft:shield","max_stack_size":1,"components":{"minecraft:max_damage":1561,"minecraft:damage_resistant":{"types":"#minecraft:is_fire"},"minecraft:attribute_modifiers":[{"type":"minecraft:attack_damage","id":"minecraft:base_attack_damage","amount":7.0,"operation":"add_value","slot":"mainhand"},{"type":"minecraft:attack_speed","id":"minecraft:base_attack_speed","amount":-2.8,"operation":"add_value","slot":"mainhand"}]}}

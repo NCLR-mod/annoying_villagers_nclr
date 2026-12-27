@@ -244,5 +244,8 @@
   "tooltip.annoying_villagers_nclr.blue_controls": "Hold to throw; dual use on block: field, sneak: thunder/festival",
   "tooltip.annoying_villagers_nclr.blue_chest_charge": "Chest charge: %s / 100",
   "tooltip.annoying_villagers_nclr.blue_chest_active": "Lightning armour: %s s",
-  "tooltip.annoying_villagers_nclr.blue_chest_controls": "Take damage to charge; crouch again at full charge to activate for 30 s"
+  "tooltip.annoying_villagers_nclr.blue_chest_controls": "Take damage to charge; crouch again at full charge to activate for 30 s",
+  "entity.annoying_villagers_nclr.infected_player_npc": "Possessed Player",
+  "entity.annoying_villagers_nclr.infected_chris": "Possessed Chris",
+  "effect.annoying_villagers_nclr.herobrine": "Herobrine possession"
 }

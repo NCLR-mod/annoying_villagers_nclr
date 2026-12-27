@@ -31,6 +31,7 @@ fn eligible(kind: &str, item: &str) -> bool {
     if !super::npc(kind) {
         return false;
     }
+    if item=="minecraft:bow"&&super::ranged_npc::supports(kind){return true;}
     if item.starts_with(NS) {
         return true;
     }
@@ -213,6 +214,7 @@ impl Equipment {
                 }
             }
         }
+        if let Some(ammo)=super::ranged_npc::loot_ammo(host,e,event.kind){items.push(ammo);}
         if event.kind == JEV && !items.iter().any(|s| s.item().id(host) == GUN) {
             if let Some(gun) = super::make_stack(host, GUN) {
                 items.push(gun);

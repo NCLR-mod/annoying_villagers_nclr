@@ -7,6 +7,9 @@ use std::{
     sync::{Arc, Mutex},
 };
 const ID: &str = "annoying_villagers_nclr:combat_pose";
+pub const CLEAR:u8=0;
+pub const BOW_MAIN:u8=8;
+pub const BOW_OFF:u8=9;
 pub const EAT: u8 = 3;
 pub const PARRY: u8 = 4;
 pub const PEARL: u8 = 5;
@@ -15,15 +18,18 @@ pub const STRIKE: u8 = 2;
 #[derive(Default)]
 pub struct Poses(Mutex<HashMap<u32, (i64, u8)>>);
 fn decode(bytes: &[u8]) -> Option<(u32, u8)> {
-    if bytes.len() != 5 || !matches!(bytes[4], BLOCK | STRIKE | EAT | PARRY | PEARL) {
+    if bytes.len() != 5 || !matches!(bytes[4], CLEAR | BLOCK | STRIKE | EAT | PARRY | PEARL | BOW_MAIN | BOW_OFF) {
         return None;
     }
-    Some((u32::from_le_bytes(bytes[..4].try_into().ok()?), bytes[4]))
+    let id=u32::from_le_bytes(bytes[..4].try_into().ok()?);
+    (id!=0).then_some((id,bytes[4]))
 }
 fn active(start: i64, now: i64, action: u8) -> Option<(u8, i32)> {
     let elapsed = now.checked_sub(start)?;
     (0..match action {
         EAT => 32,
+        BOW_MAIN | BOW_OFF => 22,
+        CLEAR => 0,
         BLOCK | PARRY => 10,
         _ => 7,
     })
@@ -48,6 +54,7 @@ impl IPayloadHandler for Poses {
         };
         if let Ok(mut map) = self.0.lock() {
             map.retain(|_, (t, a)| active(*t, now, *a).is_some());
+            if action==CLEAR{map.remove(&id);return Ok(());}
             if map.len() < 64 || map.contains_key(&id) {
                 map.insert(id, (now, action));
             }
@@ -87,6 +94,9 @@ pub fn send(host: &mut dyn ServerHost, e: EntityRef, action: u8) {
 #[test]
 fn bounded_animation_messages() {
     assert_eq!(decode(&[1, 1, 0, 0, BLOCK]), Some((257, BLOCK)));
+    assert_eq!(decode(&[1,0,0,0,CLEAR]),Some((1,CLEAR)));
+    assert_eq!(decode(&[1,0,0,0,BOW_OFF]),Some((1,BOW_OFF)));
+    assert!(active(10,31,BOW_OFF).is_some());assert!(active(10,32,BOW_OFF).is_none());
     assert!(decode(&[0; 4]).is_none());
     assert!(decode(&[0; 5]).is_none());
     assert!(active(10, 9, BLOCK).is_none());

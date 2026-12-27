@@ -75,11 +75,11 @@ fn make_marker(h:&mut dyn ServerHost,owner:EntityRef,uuid:u128,slot:usize)->Opti
     let id=h.summon(&dim,"minecraft:item_display",at,Compound::new())?;
     let e=h.entity(id)?;
     if !e.add_tag(h,&marker_tag(uuid,slot)){let _=e.discard(h);return None;}
-    let (Some(display),Some(l))=(h.display(e),link(h,e))else{let _=e.discard(h);return None;};
+    let (Some(display),Some(uuid))=(h.display(e),e.uuid(h))else{let _=e.discard(h);return None;};
     if display.set_item(h,Some(item)).ok()!=Some(true){let _=e.discard(h);return None;}
     let _=display.set_item_context(h,ItemDisplayContext::Fixed);
     let _=display.set_transformation(h,Transformation{scale:[0.8;3],..Transformation::IDENTITY});
-    let _=display.set_teleport_duration(h,2);Some(l)
+    let _=display.set_teleport_duration(h,2);Some(Link{id:e.id(),uuid})
 }
 fn discard_marker(h:&mut dyn ServerHost,l:Link,owner:u128,slot:usize){
     if let Some(e)=resolve(h,l).filter(|e|super::kind_of(h,*e).as_deref()==Some("minecraft:item_display")&&e.tags(h).is_some_and(|t|t.iter().any(|s|parse_marker(s)==Some((owner,slot))))){let _=e.discard(h);}
@@ -113,8 +113,9 @@ impl ShadowPillars{
             }
         }
     }
-    pub fn engage(&self,h:&dyn ServerHost,owner:EntityRef,t:EntityRef)->bool{
+    pub fn engage(&self,h:&mut dyn ServerHost,owner:EntityRef,t:EntityRef)->bool{
         if !eligible(h,owner,t){return false;}
+        let _=owner.uuid(h);let _=t.uuid(h);
         let (Some(o),Some(t),Some(now))=(link(h,owner),link(h,t),owner.level(h).and_then(|l|l.game_time(h)))else{return false;};
         let form=super::boss_phase::form(h,owner);if form==1{return false;}
         let has=self.state.lock().is_ok_and(|s|s.entries.contains_key(&o.uuid));

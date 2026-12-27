@@ -49,7 +49,7 @@ pub fn spawn(h:&mut dyn ServerHost,level:LevelRef,site:[f64;3],now:i64)->bool{
     if !available(h,now){return false;}
     let Some(e)=level.spawn_mob(h,BLUE,site,SpawnReason::Event)else{return false};
     let persistent=h.mob(e).is_some_and(|m|m.set_persistence_required(h));
-    if persistent&&e.known_uuid(h).is_some_and(|id|id!=0&&save(h,Claim{active:Some(id),released:now})){return true;}
+    if persistent&&e.uuid(h).is_some_and(|id|id!=0&&save(h,Claim{active:Some(id),released:now})){return true;}
     // Never leave an untracked natural singleton if the save service refused.
     let _=e.discard(h);false
 }

@@ -209,6 +209,13 @@ impl EntityRenderStateModifier for EquipmentCapture {
                     .map(ItemStack::of);
             }
         }
+        let bow_pose=match action{
+            Some((super::poses::BOW_MAIN,_)) if hands[0].as_ref().is_some_and(|s|s.item().id(host)=="minecraft:bow")=>Some(0usize),
+            Some((super::poses::BOW_OFF,_)) if hands[1].as_ref().is_some_and(|s|s.item().id(host)=="minecraft:bow")=>Some(1usize),
+            _=>None,
+        };
+        // Hide the other held item for this visual draw pose only.
+        if let Some(i)=bow_pose{hands[1-i]=None;}
         if let Some((super::poses::STRIKE, t)) = action {
             values.set("av_strike".to_string(), Tag::Int(t));
             let heavy = hands[0].as_ref().is_some_and(|v| {
@@ -251,6 +258,7 @@ impl EntityRenderStateModifier for EquipmentCapture {
                 (1, Some((super::poses::PEARL, _))) => 7,
                 _ => pose,
             };
+            let pose=if let Some(bow)=bow_pose{if i==bow{8}else{9}}else{pose};
             values.set(format!("av_hand_{i}"), Tag::Int(pose));
         }
         if let Ok(mut cache) = self.0.lock() {
@@ -593,7 +601,12 @@ impl EntityRenderer for SkinRenderer {
                     [mid, 1.375, 0.],
                 );
             }
+            if matches!(pose,8|9){
+                draw.rotate_about([0.,1.,0.],if pose==8{if i==0{12.}else{-12.}}else if i==0{38.}else{-38.},[mid,1.375,0.]);
+            }
             let angle = match pose {
+                8 => -90. + l.x_rot * 0.5,
+                9 => -82. + l.x_rot * 0.5,
                 5 => -102. + (e.age * 0.9).sin() * 6.,
                 6 => -69.,
                 7 => -95.,

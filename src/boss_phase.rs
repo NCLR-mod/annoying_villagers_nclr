@@ -138,7 +138,7 @@ impl BossPhases{
     }
     fn forget(&self,id:u32){if let Ok(mut s)=self.state.lock(){s.bosses.remove(&id);}}
     fn begin(&self,h:&mut dyn ServerHost,e:EntityRef,kind:&str,lethal:bool)->bool{
-        let (Some(uuid),Some(l),Some(tags),Some(now))=(e.known_uuid(h),h.living(e),e.tags(h),e.level(h).and_then(|l|l.game_time(h)))else{return false;};
+        let (Some(uuid),Some(l),Some(tags),Some(now))=(e.uuid(h),h.living(e),e.tags(h),e.level(h).and_then(|l|l.game_time(h)))else{return false;};
         if tags.iter().any(|t|t==SECOND){return false;}
         if loaded(&tags).is_some(){
             if lethal&&self.track_boss(e.id(),uuid)&&l.set_health(h,1.){pose_lock(h,e);return true;}
@@ -178,7 +178,7 @@ impl BossPhases{
             let column=[(at[0]+x).floor()+0.5,at[1].floor(),(at[2]+z).floor()+0.5];
             let Some(site)=super::reinforcements::safe_column(h,level,column)else{continue;};
             let Some(clone)=level.spawn_mob(h,CLONE,site,SpawnReason::Event)else{continue;};
-            let Some(uuid)=clone.known_uuid(h)else{let _=clone.discard(h);continue;};
+            let Some(uuid)=clone.uuid(h)else{let _=clone.discard(h);continue;};
             if !clone.add_tag(h,&tag.tag())||!self.track_member(clone,uuid,tag){
                 let _=clone.discard(h);continue;
             }

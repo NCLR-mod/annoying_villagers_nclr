@@ -96,3 +96,8 @@
 
 ## 0.7.0-preview.3 完整 HMOD（02:55）
 源码 commit `12eeaa31466b249f78468c6e8903b91a64f96bf8`，首次加入七高级 HIM 献祭复活与暗影三槽悬浮短柱。官方工具完成优化 WASM 编译（2m11s）、完整打包、`check`、`fits --build c666da0ce8ba97d5542e9d321d40f9df10455e29`。13,750,382 字节，1041 ZIP 成员且 CRC 全部通过，包内包含 `src/boss_phase.rs` 与 `src/shadow_pillars.rs`；WASM 17,402,222 字节，SHA512 `56a682848d621230f974f9532c7e1a3d1b649a5dccda1238302e29e17ef63a1775fc58c28f9341c0f3080f7ed4f04fd791fc06fe595a688c5d4a447c0bf09d67` 匹配 manifest，HMOD SHA256 `1811067e714200b36e50f59ebc79c7f3a7b01380245b6542058e87b8eff29597`。保存在独立 verified-0.7.0-preview.3 文件夹，未公开发布，未实测。后续继续实现 NPC 弓箭、有限补给和装备进阶。
+
+## NPC 弓箭与有限弹药（下一版）
+- 原版 [AVNpcRangedBowAttackGoal.java](https://github.com/PlaIsMe/AnnoyingLib/blob/annoyingvillagers-26.1.2/src/main/java/com/pla/annoyingvillagers/entity/goal/AVNpcRangedBowAttackGoal.java) 与 [AVNpc.java](https://github.com/PlaIsMe/AnnoyingLib/blob/annoyingvillagers-26.1.2/src/main/java/com/pla/annoyingvillagers/clazz/AVNpc.java)：6 格内换近战，14 格射击，20 tick 拉弓+20 tick 攻击间隔，连续两发以后 35% 概率主动换近战，100–299 tick 换弓冷却，遮挡 60 tick 放弃，箭矢速度 1.6 并按距离抬高弹道，消耗真实库存。原代码库存临时换弓保存两手，固定 SDK 没有通用 AVNpc 库存接口。当前兼容实现只给空副手的指定新 NPC 一把实际弓和 8–16 发有限箭袋；已持弓的老 NPC 可拾取真正普通箭，已占副手的盾/珍珠/手持武器不覆盖。箭袋上限 24 持久化，消耗与拾取写失败回退，死亡时纳入正常掉落去重；不无限补箭或可回收复制的箭。
+- `ranged_npc.rs`：在合法目标和清晰射线路径时拉弓、实际生成 vanilla 箭并设置 UUID 所有者、base damage/火焰/拾取禁止，难度相关随机误差、弹道抬高，避开盟友及创/旁观玩家，遮挡/受伤低血/着火/6 格近战切换；最多 16 名远程 NPC 同时排程、每 tick 3 发。精确 SDK 的 `spawn_projectile_from_rotation` 仅支持投掷物，故按固定引擎 arrow NBT 及 `ProjectileRef` 使用真正 vanilla 箭，不虚构弓发射 API。加载的箭可恢复实体命中过滤，追加自定义客户端双臂拉弓姿态（副手弓时仅在视觉上隐藏主手武器），保留实际装备。原版完整临时库存交换、横向走位、Punch、专属附魔箭及工具采集尚未移植。
+- 根据精确 SDK 的 `known_uuid` 可能缺失语义，新生成的 NPC 在可写 host 中主动分配 UUID；蓝魔、献祭分身、暗影 display 与射击目标使用真实 UUID 分配，避免未分配 UUID 导致无法启用技能。57/57 单元测试、WASM cargo check、674 JSON 检查通过，待实机。

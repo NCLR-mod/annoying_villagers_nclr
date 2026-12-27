@@ -53,6 +53,7 @@ pub fn spawn(h:&mut dyn ServerHost,level:LevelRef,site:[f64;3],now:i64)->bool{
     // Never leave an untracked natural singleton if the save service refused.
     let _=e.discard(h);false
 }
+pub(crate) fn release(h:&mut dyn ServerHost,id:u128){if let (Some(now),Some(state))=(h.level("minecraft:overworld").and_then(|l|l.game_time(h)),read(h)){if state.active==Some(id){let _=save(h,Claim{active:None,released:now});}}}
 pub fn death(h:&mut dyn ServerHost,event:&LivingDeathEvent<'_>){
     if event.kind!=BLUE||event.cancelled{return;}
     let Some(entity)=h.entity(event.entity)else{return;};

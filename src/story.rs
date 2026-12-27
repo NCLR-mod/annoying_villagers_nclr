@@ -10,9 +10,6 @@ const TRIDENT:&str="annoying_villagers_nclr:blue_demon_trident";
 const HOOK:&str="annoying_villagers_nclr:hook_gun";
 const THROW:&str="annoying_villagers_nclr:trident_skill_projectile";
 const GRAPPLE:&str="annoying_villagers_nclr:hook_skill_projectile";
-const PHASE:&str="av_blue_transition";
-const SECOND:&str="av_blue_second";
-const PROGRESS:&str="av_blue_progress_";
 const PARTNER:&str="av_partner_";
 const HOOK_RESTORE:&str="av_hook_restore_";
 const MARKER:&str="av_temporary_trident_display";
@@ -29,7 +26,7 @@ struct Pull {owner:u32,uuid:u128,level:LevelRef,target:Option<(u32,u128)>,at:[f6
 struct Marker {id:u32,uuid:u128,owner:u32,owner_uuid:u128,until:u64}
 #[derive(Default)]
 struct State {
-    markers:Vec<Marker>,stale:VecDeque<u32>, blue_pending:VecDeque<u32>, blue_active:Vec<(u32,u128)>,
+    markers:Vec<Marker>,stale:VecDeque<u32>,
     now:u64, watch_until:u64, projectiles:HashMap<u32,(u128,bool,u64)>, hooks:Vec<HookAction>, queue:VecDeque<Impact>,fields:Vec<Field>,pulls:Vec<Pull>,
     throw_cd:HashMap<u128,u64>,hook_cd:HashMap<u128,u64>,
 }
@@ -111,52 +108,12 @@ impl Story{
     }
     pub fn death(&self,host:&mut dyn ServerHost,e:&LivingDeathEvent<'_>)->Flow{
         let Some(ent)=host.entity(e.entity)else{return Flow::Continue};
-        if e.kind==BLUE && (!has(host,ent,SECOND)||has(host,ent,PHASE)){
-            if let Some(l)=host.living(ent){
-                if l.set_health(host,1.0){
-                    if !has(host,ent,PHASE){
-                        if !ent.add_tag(host,PHASE){return Flow::Continue}
-                        let _=ent.add_tag(host,SECOND);let _=ent.add_tag(host,&format!("{PROGRESS}0"));
-                        sound(host,ent,"blue_demon_say_trident_festival");
-                    }
-                    if let Some(m)=host.mob(ent){let _=m.set_target(host,None);let _=m.set_no_ai(host,true);}
-                    self.queue_blue(ent.id());
-                    return Flow::Cancel
-                }
-            }
-        }
         if e.kind==JEV||e.kind==ALEX{self.restore_hook(host,ent);}
         Flow::Continue
     }
     // Called by the existing bounded NPC scan, once every ten ticks while loaded.
     // Returning true skips normal combat for a transition.
     pub fn observe(&self,host:&mut dyn ServerHost,e:EntityRef,k:&str,nearby:&[(EntityRef,[f64;3],String)])->bool{
-        if k==BLUE&&has(host,e,PHASE){
-            let Some(l)=host.living(e)else{return false};
-            let old=e.tags(host).unwrap_or_default().into_iter().find(|t|t.starts_with(PROGRESS));
-            let elapsed=old.as_deref().and_then(|t|t.strip_prefix(PROGRESS)).and_then(|t|t.parse::<u32>().ok()).unwrap_or(0).min(700);
-            let next=elapsed+10;
-            if let Some(m)=host.mob(e){let _=m.set_no_ai(host,true);let _=m.set_target(host,None);}
-            effect(host,e,"minecraft:resistance",30,4);
-            if let (Some(h),Some(max))=(l.health(host),l.max_health(host)){let _=l.set_health(host,(h+4.).min(max));}
-            if let (Some(lv),Some(p))=(e.level(host),e.position(host)){
-                self.sparks(host,lv,p,2.5);
-                // Add a finite ring of electrostatic zones in loaded space.
-                if elapsed==0 {
-                    for i in 0..10 {let a=i as f64*std::f64::consts::TAU/10.;let q=[p[0]+4.*a.cos(),p[1]+0.15,p[2]+4.*a.sin()];if lv.is_loaded(host,q.map(|v|v.floor() as i32)){self.field(host,e,lv,q,100);}}
-                }
-                if elapsed==100{sound(host,e,"blue_demon_say_phase_2_release");}
-            }
-            if next>=180{
-                if let Some(s)=stack(host,"annoying_villagers_nclr:blue_demon_chestplate"){let _=l.set_equipment(host,EquipmentSlot::Chest,Some(s));}
-                let _=e.remove_tag(host,PHASE);if let Some(t)=old{let _=e.remove_tag(host,&t);}
-                if let Some(m)=host.mob(e){let _=m.set_no_ai(host,false);}
-                return false
-            }
-            let new=format!("{PROGRESS}{next}");
-            if e.add_tag(host,&new){if let Some(t)=old{let _=e.remove_tag(host,&t);}}
-            return true
-        }
         if k==STEVE{
             let Some(l)=host.living(e)else{return false};
             if let Some(tag)=e.tags(host).unwrap_or_default().into_iter().find(|t|t.starts_with(AWAKE_TICK)){
@@ -247,18 +204,7 @@ impl Story{
         let Some(owner)=host.entity(e.owner)else{return};let Some(uuid)=owner.known_uuid(host)else{return};
         if let Ok(mut s)=self.state.lock(){if let Some((owner_uuid,hook,until))=s.projectiles.remove(&e.projectile){if owner_uuid==uuid&&until>=s.now&&s.queue.len()<32{s.queue.push_back(Impact{owner:e.owner,uuid,target:e.entity,at:e.at,face:e.face,hook});}}}
     }
-    fn queue_blue(&self,id:u32){
-        if let Ok(mut s)=self.state.lock(){
-            if s.blue_pending.len()<128&&!s.blue_pending.contains(&id)&&!s.blue_active.iter().any(|(n,_)|*n==id){s.blue_pending.push_back(id);}
-        }
-    }
-    pub fn phase_tracked(&self,host:&dyn ServerHost,e:EntityRef)->bool{
-        if !has(host,e,PHASE){return false}
-        let uuid=e.known_uuid(host);
-        self.state.lock().is_ok_and(|s|s.blue_active.iter().any(|(id,u)|*id==e.id()&&Some(*u)==uuid))
-    }
     pub fn observe_load(&self,kind:&str,id:u32,loaded:bool){
-        if kind==BLUE{self.queue_blue(id);}
 
         if loaded&&kind=="minecraft:item_display"{if let Ok(mut s)=self.state.lock(){if s.stale.len()<256{s.stale.push_back(id);}}}
     }
@@ -277,7 +223,7 @@ impl Story{
         let admitted=if let Ok(mut s)=self.state.lock(){if s.markers.len()<40{let until=s.now+100;s.markers.push(Marker{id:e.id(),uuid,owner:owner.id(),owner_uuid,until});true}else{false}}else{false};
         if !admitted{let _=e.discard(host);}
     }
-    fn field(&self,host:&mut dyn ServerHost,e:EntityRef,level:LevelRef,at:[f64;3],duration:u64){
+    pub(crate) fn field(&self,host:&mut dyn ServerHost,e:EntityRef,level:LevelRef,at:[f64;3],duration:u64){
         let Some(uuid)=e.uuid(host)else{return};
         if let Ok(mut s)=self.state.lock(){
             if s.fields.len()<40&&s.fields.iter().filter(|a|a.uuid==uuid).count()<10{
@@ -286,26 +232,6 @@ impl Story{
         }
     }
     pub fn tick(&self,host:&mut dyn ServerHost,now:u64){
-        if now%10==0{
-            let (pending,active)=if let Ok(mut s)=self.state.lock(){
-                let n=s.blue_pending.len().min(32);
-                (s.blue_pending.drain(..n).collect::<Vec<_>>(),s.blue_active.clone())
-            }else{(Vec::new(),Vec::new())};
-            for id in pending{
-                let Some(e)=host.entity(id)else{continue};
-                if kind(host,e).as_deref()!=Some(BLUE)||!has(host,e,PHASE){continue}
-                let Some(uuid)=e.known_uuid(host)else{self.queue_blue(id);continue};
-                if let Ok(mut s)=self.state.lock(){if s.blue_active.len()<128&&!s.blue_active.iter().any(|(n,u)|*n==id&&*u==uuid){s.blue_active.push((id,uuid));}}
-            }
-            let mut done=Vec::new();
-            for (id,uuid) in active{
-                let Some(e)=host.entity(id).filter(|e|e.known_uuid(host)==Some(uuid))else{done.push((id,uuid));continue};
-                if kind(host,e).as_deref()!=Some(BLUE)||!has(host,e,PHASE)||e.is_alive(host)!=Some(true){done.push((id,uuid));continue}
-                let _=self.observe(host,e,BLUE,&[]);
-                if !has(host,e,PHASE){done.push((id,uuid));}
-            }
-            if !done.is_empty(){if let Ok(mut s)=self.state.lock(){s.blue_active.retain(|x|!done.contains(x));}}
-        }
         let (hits,fields,pulls,hook_shots,hook_restores,markers,stale)=if let Ok(mut s)=self.state.lock(){
             s.now=now;s.fields.retain(|f|f.until>now);s.pulls.retain(|p|p.until>now);
             let count=s.queue.len().min(8);let h=s.queue.drain(..count).collect::<Vec<_>>();
@@ -389,16 +315,6 @@ impl Story{
 #[cfg(test)]
 mod phase_queue_tests {
     use super::*;
-
-    #[test]
-    fn phase_load_is_deduplicated_and_bounded() {
-        let story=Story::default();
-        story.observe_load(BLUE,42,true);
-        story.observe_load(BLUE,42,false);
-        assert_eq!(story.state.lock().unwrap().blue_pending.len(),1);
-        for id in 100..400 { story.observe_load(BLUE,id,true); }
-        assert_eq!(story.state.lock().unwrap().blue_pending.len(),128);
-    }
 
     #[test]
     fn only_loaded_displays_enter_stale_cleanup() {

@@ -238,5 +238,6 @@
   "block.annoying_villagers_nclr.shadow_obsidian_middle_pillar": "Middle Obsidian Pillar",
   "block.annoying_villagers_nclr.shadow_obsidian_long_pillar": "Long Obsidian Pillar",
   "block.annoying_villagers_nclr.enchant_bed": "Enchant Bed",
-  "effect.annoying_villagers_nclr.enchant_bed_effect": "Enchant Bed Blessing"
+  "effect.annoying_villagers_nclr.enchant_bed_effect": "Enchant Bed Blessing",
+  "effect.annoying_villagers_nclr.electrify": "Electrify"
 }

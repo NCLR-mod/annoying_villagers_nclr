@@ -155,6 +155,7 @@ impl SkinRenderers {
             .modifiers
             .register(format!("{NS}iron_golem_warrior"), capture.clone());
         event.modifiers.register(super::null_skeletons::KIND.to_string(),capture.clone());
+        event.modifiers.register(super::blue_sauces::BBQ.to_string(),capture.clone());
         for id in super::null_weapons::KINDS{event.modifiers.register(id.to_string(),capture.clone());}
         for &(id, ..) in TYPES {
             event
@@ -204,6 +205,7 @@ impl EntityRenderStateModifier for EquipmentCapture {
         }
         // The synchronized equipment gives distinct ready poses without a Java animation engine.
         let action = self.1.read(host, entity);
+        if let Some((a,_))=action{if (super::poses::SAUCE_BBQ..=super::poses::SAUCE_ONION).contains(&a){values.set("av_sauce_role".to_owned(),Tag::Int(i32::from(a-super::poses::SAUCE_BBQ)));}}
         if let Some((super::poses::NULL_SPIN,t))=action{values.set("av_null_spin".to_owned(),Tag::Int(t));}
         if let Some((super::poses::NULL_STRIKE,t))=action{values.set("av_null_strike".to_owned(),Tag::Int(t));}
 
@@ -796,11 +798,7 @@ impl EntityRenderer for Companion {
             "{NS}item/{}",
             if g { "iron_golem_warrior" } else { "chicken" }
         );
-        let tint = if l.has_red_overlay {
-            0xff8888
-        } else {
-            0xffffff
-        };
+        let tint = if l.has_red_overlay {0xff8888}else if !g{match e.values.get("av_sauce_role"){Some(Tag::Int(1))=>0xffd67c,Some(Tag::Int(2))=>0xb69c87,Some(Tag::Int(3))=>0xe5ffe3,_=>0xffffff}}else{0xffffff};
         let step =
             (l.walk_animation_pos * 0.666).cos() * l.walk_animation_speed.clamp(0., 1.) * 38.;
         let hit = match e.values.get("av_strike") {

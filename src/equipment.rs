@@ -181,7 +181,7 @@ fn desired_bonuses(weapon: &str, off: &str, armor: &[&str]) -> [f64; 4] {
 }
 impl Equipment {
     pub fn capture(&self, host: &mut dyn ServerHost, event: &LivingDeathEvent<'_>) {
-        if !super::npc(event.kind) {
+        if !super::npc(event.kind)||event.kind==super::blue_phase::BLUE {
             return;
         }
         let Some(e) = host.entity(event.entity) else {

@@ -239,5 +239,7 @@
   "block.annoying_villagers_nclr.shadow_obsidian_long_pillar": "长黑曜石柱",
   "block.annoying_villagers_nclr.enchant_bed": "附魔床",
   "effect.annoying_villagers_nclr.enchant_bed_effect": "附魔床祝福",
-  "effect.annoying_villagers_nclr.electrify": "电击"
+  "effect.annoying_villagers_nclr.electrify": "电击",
+  "tooltip.annoying_villagers_nclr.blue_storm": "风暴能量：%s / 100",
+  "tooltip.annoying_villagers_nclr.blue_controls": "长按投掷；双持点方块电场，潜行点方块雷击／祭典"
 }

@@ -8,7 +8,6 @@ use std::collections::{HashMap,VecDeque};
 use std::sync::Mutex;
 const NS:&str="annoying_villagers_nclr:";
 const SWORD:&str="annoying_villagers_nclr:legendary_sword";
-const TRIDENT:&str="annoying_villagers_nclr:blue_demon_trident";
 const OBSIDIAN:&str="annoying_villagers_nclr:shadow_obsidian_sword";
 const OBSIDIAN_WEAPON:&str="annoying_villagers_nclr:shadow_obsidian_weapon";
 const GLAIVE:&str="annoying_villagers_nclr:ender_glaive";
@@ -224,7 +223,7 @@ impl Skills{
         let HostSide::Server(host)=side else{return Flow::Continue};
         if e.click.hand!=Hand::Main{return Flow::Continue}
         let id=e.click.stack.item().id(host);
-        if !matches!(id.as_str(),SWORD|TRIDENT|OBSIDIAN|OBSIDIAN_WEAPON|GLAIVE|HAMMER){return Flow::Continue}
+        if !matches!(id.as_str(),SWORD|OBSIDIAN|OBSIDIAN_WEAPON|GLAIVE|HAMMER){return Flow::Continue}
         let Some(player)=host.players().server_players().into_iter().find(|p|p.uuid()==e.click.player)else{return Flow::Continue};
         let ent=player.entity();
         if player.has_item_cooldown(host,&id)==Some(true){return Flow::Continue}
@@ -233,11 +232,6 @@ impl Skills{
                 if let Ok(mut s)=self.state.lock(){let end=s.tick+600;s.awakens.insert(player.uuid(),end);}else{return Flow::Continue}
                 let _=player.set_item_cooldown(host,SWORD,3000);
                 buff(host,ent);awakening_model(host,ent,true);sound(host,ent,"heavy_attack_legendary_sword",0.8);true
-            },
-            TRIDENT=>{
-                // Original electric-field special requires two tridents.
-                if !stack_is(host,ent,EquipmentSlot::OffHand,TRIDENT){return Flow::Continue}
-                if self.start_zone(host,ent){let _=player.set_item_cooldown(host,TRIDENT,1200);true}else{false}
             },
             GLAIVE=>{if fire_glaive(host,ent){let _=player.set_item_cooldown(host,GLAIVE,600);sound(host,ent,"blade_clash",0.7);true}else{false}},
             HAMMER=>{if self.start_wave(host,ent){let _=player.set_item_cooldown(host,HAMMER,1200);true}else{false}},

@@ -69,7 +69,7 @@ impl BlueSauces{
         if !owner_has(h,e,super::blue_phase::FINAL_READY){for (r,id) in claims(h,e).into_iter().enumerate(){if let Some(a)=known(h,u,r,id){let _=a.discard(h);}}return;}
         if !e.add_tag(h,REWARDED){return;}
         let mut allies=[None;4];let mut alive=0u8;let mut held=0u8;
-        for (r,id) in claims(h,e).into_iter().enumerate(){if let Some(a)=known(h,u,r,id){if a.add_tag(h,ESCAPE){allies[r]=Some(a);alive|=1<<r;if h.living(a).and_then(|l|l.equipment(h,EquipmentSlot::MainHand)).is_some_and(|s|s.item().id(h)==TRIDENT){held|=1<<r;}}}}
+        for (r,id) in claims(h,e).into_iter().enumerate(){if let Some(a)=known(h,u,r,id){if r==3{if let Some(l)=h.living(a){if l.equipment(h,EquipmentSlot::MainHand).is_some_and(|s|super::blue_tridents::carried(&s)){let _=l.set_equipment(h,EquipmentSlot::MainHand,None);}}}if a.add_tag(h,ESCAPE){allies[r]=Some(a);alive|=1<<r;if h.living(a).and_then(|l|l.equipment(h,EquipmentSlot::MainHand)).is_some_and(|s|s.item().id(h)==TRIDENT){held|=1<<r;}}}}
         if let Some(v)=e.vehicle(h){if controlled(h,v){let _=e.stop_riding(h);}}
         let drops=e.level(h).is_some_and(|l|matches!(l.game_rule(h,"minecraft:mob_drops"),Ok(Some(GameRuleValue::Bool(true)))));
         let plan=reward(alive,held);let mut raw_t=plan.raw_tridents;let mut raw_c=u8::from(plan.chest.is_none());
@@ -82,9 +82,9 @@ impl BlueSauces{
         for a in allies.into_iter().flatten(){if let Some(m)=h.mob(a){let _=m.set_target(h,None);let _=m.stop(h);}self.fx(h,a);}
     }
     pub fn drop_chance(h:&dyn ServerHost,e:&GetEquipmentDropChanceEvent<'_>)->f32{
-        if e.kind==BBQ&&h.entity(e.entity).is_some_and(|a|escaping(h,a))&&matches!(e.stack.item().id(h).as_str(),TRIDENT|CHEST){1.}else{0.}
+        if e.kind==BBQ&&h.entity(e.entity).is_some_and(|a|escaping(h,a))&&matches!(e.stack.item().id(h).as_str(),TRIDENT|CHEST)&&!super::blue_tridents::carried(e.stack){1.}else{0.}
     }
-    pub fn tick(&self,h:&mut dyn ServerHost,tick:u64){
+    pub fn tick(&self,h:&mut dyn ServerHost,tick:u64,tridents:&super::blue_tridents::BlueTridents){
         let queue=self.state.lock().map(|mut s|{let n=s.queue.len().min(12);s.queue.drain(..n).collect::<Vec<_>>()}).unwrap_or_default();for id in queue{if let Some(e)=h.entity(id){self.observe(h,e);}}
         if tick%5!=0{return;}
         let (owners,actors)=self.state.lock().map(|s|(s.owners.clone(),s.actors.clone())).unwrap_or_default();let mut keep=HashMap::new();let mut live_actors=HashMap::new();let mut creates=0;
@@ -115,8 +115,7 @@ impl BlueSauces{
                 if matches!(r,1|2){if let Some(t)=target{let Some(q)=t.position(h)else{continue;};let d=super::dist2(p,q);let living=h.living(t);let _=m.set_target(h,living);if d>3.5{let _=m.move_to(h,q,1.2);}else if now>=slot.attack&&l.clip(h,a.eye_position(h).unwrap_or(p),t.eye_position(h).unwrap_or(q),ClipBlock::Collider,ClipFluid::None).is_some_and(|x|x.miss){
                             slot.attack=now+12;if t.hurt(h,"minecraft:mob_attack",7.,Some(a),Some(a))==Some(true){if l.with_random(h,|r|r.next_float()<0.35).unwrap_or(false){super::story::effect(h,t,"annoying_villagers_nclr:electrify",20,1);}self.fx(h,t);}
                         }continue;}}
-                // Sweet onion stays close as a support scout; actual retrieval
-                // from a real grounded trident is a separate source subsystem.
+                if r==3&&tridents.sweet_support(h,e,a){continue;}
                 let d=super::dist2(at,p);if d>144.{let _=m.move_to(h,at,1.3);}else if d<4.&&form==3{let q=[at[0]+3.0*(r as f64*1.57).cos(),at[1],at[2]+3.0*(r as f64*1.57).sin()];let _=m.move_to(h,q,1.05);}else if r!=0{let _=m.stop(h);}
             }
             keep.insert(u,b);

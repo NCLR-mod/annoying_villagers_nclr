@@ -191,14 +191,14 @@ impl Skills{
             if s.hurt.len()<MAX_QUEUE{s.hurt.push_back((e.entity as u32,Voice::Hit));}
         }
     }
-    pub fn death(&self,host:&mut dyn ServerHost,e:&LivingDeathEvent<'_>)->Flow{
+    pub fn death(&self,host:&mut dyn ServerHost,e:&LivingDeathEvent<'_>,stage:super::progression::Stage)->Flow{
         let Some(ent)=host.entity(e.entity)else{return Flow::Continue};
         self.voice(host,ent,e.kind,Voice::Death);
         if e.kind=="annoying_villagers_nclr:steve" {
             if let (Some(level),Some(pos))=(ent.level(host),ent.position(host)){
-                if matches!(level.difficulty(host),Some("hard"|"minecraft:hard")){
-                    // Original config default: 20% on HARD. Native world difficulty is the
-                    // compatibility proxy for AnnoyingLib progression difficulty.
+                if stage==super::progression::Stage::Hard{
+                    // Original configuration default: 20% on the independent
+                    // Annoying Villagers Hard progression stage.
                     let rolled=level.with_random(host,|r|r.next_int_bound(5).unwrap_or(1)).unwrap_or(1)==0;
                     if rolled{if let Ok(mut s)=self.state.lock(){if s.transforms.len()<16{s.transforms.push_back(Transform{level,pos,attacker:e.source.causing});}}}
                 }

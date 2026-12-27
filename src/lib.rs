@@ -9,6 +9,8 @@ mod combat_rules;
 mod combat_schedule;
 mod reinforcements;
 mod encounters;
+mod progression;
+mod invasion;
 mod elite;
 mod commanded;
 mod blades;
@@ -150,10 +152,13 @@ fn kind_of(host: &dyn mod_api::Host, ent: EntityRef) -> Option<String> { ent.kin
 fn make_stack(host: &dyn mod_api::Host, id: &str) -> Option<ItemStack> { host.item_key(&Identifier::parse(id).ok()?).map(ItemStack::of) }
 
 #[derive(Default)]
-struct VillageCombat { reinforcements:reinforcements::Reinforcements, melee:combat_schedule::MeleeCadence, extras:additions::Extras, fx:fx::Fx, eggs:poison::Eggs, elite:elite::Elite, blades:blades::Blades, shields:tactics::Shields, pending: Mutex<VecDeque<(u32, String)>>, skins: render::SkinRenderers, skills: skills::Skills, story: story::Story, equipment: equipment::Equipment }
+struct VillageCombat { progression:progression::Progression, reinforcements:reinforcements::Reinforcements, melee:combat_schedule::MeleeCadence, extras:additions::Extras, fx:fx::Fx, eggs:poison::Eggs, elite:elite::Elite, blades:blades::Blades, shields:tactics::Shields, pending: Mutex<VecDeque<(u32, String)>>, skins: render::SkinRenderers, skills: skills::Skills, story: story::Story, equipment: equipment::Equipment }
 
 #[mod_api::horizon_mod]
 impl Hooks for VillageCombat {
+    fn server_about_to_start(&self,_:&mut dyn ServerHost,_:&mut mod_api::ServerAboutToStartEvent){self.progression.reset();}
+    fn server_stopped(&self,_:&mut dyn ServerHost,_:&mut mod_api::ServerStoppedEvent){self.progression.reset();}
+    fn player_changed_dimension(&self,h:&mut dyn ServerHost,e:&mut mod_api::PlayerChangedDimensionEvent<'_>){self.progression.dimension(h,e);}
  fn play_level_sound_at_entity(&self,h:mod_api::HostSide,e:&mut mod_api::PlayLevelSoundAtEntityEvent<'_>)->Flow{
  if !elite::ambient(&e.sound.to_string()){return Flow::Continue}
  let skip=match h{mod_api::HostSide::Server(s)=>elite::muted(s,e.entity),mod_api::HostSide::Client(c)=>elite::muted(c,e.entity)};
@@ -171,7 +176,7 @@ impl Hooks for VillageCombat {
     fn living_death(&self,host:&mut dyn ServerHost,event:&mut mod_api::LivingDeathEvent<'_>)->Flow{
         if let Some(f)=additions::save(host,event){return f}
         if matches!(self.story.death(host,event),Flow::Cancel){return Flow::Cancel}
-        let result=self.skills.death(host,event);
+        let result=self.skills.death(host,event,self.progression.current());
         if !matches!(result,Flow::Cancel){self.equipment.capture(host,event);}
         result
     }
@@ -195,7 +200,9 @@ impl Hooks for VillageCombat {
     fn server_tick(&self, host: &mut dyn ServerHost, event: &mut ServerTickEvent<'_>) {
         if !matches!(event.phase, ServerTickPhase::ServerTickEnd{world_running:true}) { return; }
         let tick=event.context.tick.get();
-        encounters::tick(host,tick);
+        self.progression.tick(host,tick);
+        encounters::tick(host,tick,self.progression.current());
+        invasion::tick(host,tick,self.progression.current());
         self.extras.tick(host,tick);self.fx.tick(host,tick);self.eggs.tick(host,tick);self.elite.tick(host,tick);
         let commanded=self.blades.orders.tick(host,tick);
         self.blades.tick(host,tick);self.shields.tick(host,tick);

@@ -3,6 +3,7 @@
 //! skips. Keep the existing template and entity IDs rather than swapping to a
 //! zombie and changing its AI or save semantics.
 use mod_api::*;
+use super::progression::Stage;
 const INTERVAL: u64 = 20 * 90;
 const MAX_LOCAL: usize = 8;
 const MAX_QUERY: usize = 256;
@@ -12,18 +13,32 @@ const LOW: &str = "annoying_villagers_nclr:player_low";
 const MID: &str = "annoying_villagers_nclr:player_mid";
 const HIGH: &str = "annoying_villagers_nclr:player_high";
 
-fn plan(roll:u64, difficulty:&str, local:usize) -> Vec<&'static str>{
-    let level=match difficulty { "easy"|"minecraft:easy"=>1,"normal"|"minecraft:normal"=>2,"hard"|"minecraft:hard"=>3,_=>return vec![] };
+fn plan(roll:u64, stage:Stage, difficulty:&str, local:usize) -> Vec<&'static str>{
+    if !matches!(difficulty,"easy"|"minecraft:easy"|"normal"|"minecraft:normal"|"hard"|"minecraft:hard"){return vec![];}
     let room=MAX_LOCAL.saturating_sub(local);
     if room==0{return vec![];}
-    // Alternate scout expeditions and travellers. High-tier travellers stay rare;
-    // named bosses are never created by this compatibility encounter system.
-    let choices=match roll%8 {
-        0 if level==3 => vec![HIGH],
-        1 if level>=2 => vec![CAPTAIN,SCOUT],
-        2|3 if level>=2 => vec![MID],
-        4|5 => vec![LOW],
-        _ => vec![SCOUT,SCOUT],
+    // Original world progression: early iconic travellers, then scouts and
+    // lower Herobrine vessels, finally knight patrols and Greg. Heavy elite
+    // bosses are reserved for the later dedicated invasion event.
+    let choices=match (stage,roll%8) {
+        (Stage::Easy,0)=>vec!["annoying_villagers_nclr:steve"],
+        (Stage::Easy,1)=>vec!["annoying_villagers_nclr:alex"],
+        (Stage::Easy,2)=>vec!["annoying_villagers_nclr:chris"],
+        (Stage::Easy,_)=>vec![LOW],
+        (Stage::Medium,0)=>vec![CAPTAIN,SCOUT],
+        (Stage::Medium,1|2)=>vec![SCOUT,SCOUT],
+        (Stage::Medium,3)=>vec!["annoying_villagers_nclr:low_herobrine_clone"],
+        (Stage::Medium,4)=>vec!["annoying_villagers_nclr:low_shadow_herobrine_clone"],
+        (Stage::Medium,5|6)=>vec![MID],
+        (Stage::Medium,_)=>vec![LOW],
+        (Stage::Hard,0)=>vec!["annoying_villagers_nclr:herobrine_greg"],
+        (Stage::Hard,1)=>vec!["annoying_villagers_nclr:red_villager_knight","annoying_villagers_nclr:green_villager_knight"],
+        (Stage::Hard,2)=>vec!["annoying_villagers_nclr:herobrine_clone"],
+        (Stage::Hard,3)=>vec!["annoying_villagers_nclr:shadow_herobrine_clone"],
+        (Stage::Hard,4)=>vec![HIGH],
+        (Stage::Hard,5)=>vec![CAPTAIN,SCOUT],
+        (Stage::Hard,6)=>vec![MID],
+        (Stage::Hard,_)=>vec!["annoying_villagers_nclr:blue_villager_knight"],
     };
     choices.into_iter().take(room.min(2)).collect()
 }
@@ -33,11 +48,11 @@ fn columns(origin:[f64;3],rotation:usize)->Vec<[f64;3]>{
     let n=offsets.len();offsets.rotate_left(rotation%n);
     offsets.into_iter().map(|(x,z)|[origin[0]+x,origin[1],origin[2]+z]).collect()
 }
-fn enabled(h:&dyn ServerHost,l:LevelRef)->bool{
+pub(super) fn enabled(h:&dyn ServerHost,l:LevelRef)->bool{
     matches!(l.game_rule(h,"minecraft:spawn_mobs"),Ok(Some(GameRuleValue::Bool(true))))
         && matches!(l.game_rule(h,"minecraft:spawn_monsters"),Ok(Some(GameRuleValue::Bool(true))))
 }
-pub fn tick(h:&mut dyn ServerHost,tick:u64){
+pub fn tick(h:&mut dyn ServerHost,tick:u64,stage:Stage){
     if tick==0 || tick%INTERVAL!=0{return;}
     // At most one encounter per interval across all loaded dimensions and players.
     let mut players=h.players().server_players();
@@ -54,9 +69,10 @@ pub fn tick(h:&mut dyn ServerHost,tick:u64){
     if !matches!(difficulty,"easy"|"minecraft:easy"|"normal"|"minecraft:normal"|"hard"|"minecraft:hard"){return;}
     let Some(near)=level.entities_in(h,[origin[0]-48.,origin[1]-24.,origin[2]-48.],[origin[0]+48.,origin[1]+24.,origin[2]+48.])else{return};
     if near.len()>MAX_QUERY{return;}
-    let count=near.into_iter().filter(|e|e.is_alive(h)==Some(true)&&super::kind_of(h,*e).is_some_and(|k|super::npc(&k))).count();
+    let mut count=0;let mut blue_near=false;for e in near{if e.is_alive(h)!=Some(true){continue}if let Some(k)=super::kind_of(h,e){if super::npc(&k){count+=1;}if k=="annoying_villagers_nclr:blue_demon"{blue_near=true;}}}
     let roll=epoch.wrapping_mul(0x9E3779B97F4A7C15) ^ p.uuid() as u64;
-    let wanted=plan(roll,difficulty,count);
+    let storm_night=level.is_thundering(h)==Some(true)&&level.day_time(h).is_some_and(|t|(13000..23000).contains(&t.rem_euclid(24000)));
+    let wanted=if stage==Stage::Hard&&storm_night&&!blue_near&&count<MAX_LOCAL&&roll%16==0{vec!["annoying_villagers_nclr:blue_demon"]}else{plan(roll,stage,difficulty,count)};
     if wanted.is_empty(){return;}
     // Never materialize a patrol directly on anybody, including spectators or
     // creative players. Use only dry, loaded, collision-tested surface columns.
@@ -76,9 +92,10 @@ pub fn tick(h:&mut dyn ServerHost,tick:u64){
 #[cfg(test)]
 mod tests{
     use super::*;
-    #[test]fn population_difficulty_and_boss_limits(){
-        for roll in 0..8 {assert!(plan(roll,"peaceful",0).is_empty());assert!(plan(roll,"unknown",0).is_empty());assert!(plan(roll,"hard",8).is_empty());assert!(plan(roll,"normal",7).len()<=1);assert!(plan(roll,"hard",0).len()<=2);assert!(!plan(roll,"easy",0).contains(&HIGH));}
-        assert!(plan(0,"hard",0).contains(&HIGH));assert_eq!(plan(1,"normal",0),vec![CAPTAIN,SCOUT]);
+    #[test]fn population_difficulty_and_progression_limits(){
+        for stage in [Stage::Easy,Stage::Medium,Stage::Hard]{for roll in 0..8{assert!(plan(roll,stage,"peaceful",0).is_empty());assert!(plan(roll,stage,"unknown",0).is_empty());assert!(plan(roll,stage,"hard",8).is_empty());assert!(plan(roll,stage,"normal",7).len()<=1);assert!(plan(roll,stage,"hard",0).len()<=2);}}
+        for roll in 0..8{assert!(!plan(roll,Stage::Easy,"hard",0).iter().any(|k|k.contains("herobrine")||k.contains("villager_scout")));assert!(!plan(roll,Stage::Medium,"hard",0).contains(&HIGH));}
+        assert_eq!(plan(0,Stage::Medium,"normal",0),vec![CAPTAIN,SCOUT]);assert!(plan(4,Stage::Hard,"normal",0).contains(&HIGH));
     }
     #[test]fn patrol_columns_stay_away_from_player(){
         let at=[100.9,64.0,-100.9];for order in 0..8 {let points=columns(at,order);assert_eq!(points.len(),8);for p in points{assert!(super::super::dist2(at,p)>18.*18.);assert!(super::super::dist2(at,p)<24.*24.);}}

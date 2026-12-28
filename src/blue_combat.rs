@@ -110,7 +110,7 @@ impl BlueCombat{
     }
     if matches!(a.kind,Move::Spin)&&matches!(age,4|5|6|7|8|10){self.sparks(h,l,p,1.2);let _=o.play_sound(h,"minecraft:item.trident.return",0.5,1.1);}
    }
-   if a.kind==Move::SwordUlt(0)&&age>=10&&age<=20&&age%2==0{self.ring(h,o,l,p,1.+f64::from(age-10)/2.);}
+   if a.kind==Move::SwordUlt(0)&&age>=10&&age<=20&&age%2==0{if age==10{super::fracture_fx::emit(h,o,p,2.5);}self.ring(h,o,l,p,1.+f64::from(age-10)/2.);}
    if a.kind==Move::Field&&age==20{tridents.boss_fields(h,o);}
    if a.kind==Move::Thunder&&age==20{tridents.relaunch(h,o,target);}
    if a.kind==Move::Thunder&&age==80{tridents.lightning(h,o,false);}

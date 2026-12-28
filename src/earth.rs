@@ -136,7 +136,7 @@ impl Earth{
    let o=p.entity();if !super::skills::stack_is(h,o,EquipmentSlot::MainHand,SHADOW){continue}let Some(now)=a.level.game_time(h)else{continue};let age=now-a.start;
    if a.shot{if age<12{keep.push(a);continue}let (Some(mut at),Some(v))=(o.eye_position(h),o.view_vector(h))else{continue};at=add(at,scale(v,0.85));at[1]-=0.55;let _=self.spawn(h,o,SHOT,at,8,Mode::Shot{v:scale(v,2.),shadow:true,stack:Some(a.stack)});continue}
    for (i,delay) in [10,17,28].into_iter().enumerate(){let bit=1<<i;if age<delay||a.mask&bit!=0{continue}a.mask|=bit;
-    let (Some(at),Some(f))=(o.position(h),direction(o,h))else{continue};self.emit(h,a.level,add(at,scale(f,1.4)),25);
+    let (Some(at),Some(f))=(o.position(h),direction(o,h))else{continue};self.emit(h,a.level,add(at,scale(f,1.4)),25);super::fracture_fx::emit(h,o,add(at,scale(f,1.4)),1.5);
     let right=[f[2],0.,-f[0]];let eye=o.eye_position(h).unwrap_or(at);
     for (x,z) in [(0.,2.),(-1.,2.),(1.,2.),(-2.,2.),(2.,2.),(0.,3.),(-1.,3.),(1.,3.)]{
      let q=add(add(add(eye,scale(right,x)),scale(f,z)),[0.,-1.,0.]).map(|v|v.floor()as i32);let _=place(h,p,a.level,q,&a.stack,"annoying_villagers_nclr:shadow_obsidian_long_pillar",true);

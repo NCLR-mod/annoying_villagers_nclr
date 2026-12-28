@@ -199,7 +199,7 @@ impl Skills{
             if s.waves.len()>=6||s.waves.iter().any(|w|w.owner==owner.id()){false}
             else{let next=s.tick+1;s.waves.push(Wave{owner:owner.id(),owner_uuid,level,pos,step:0,next});true}
         }else{false};
-        if admitted{sound(host,owner,"obsidian_hit",0.85);}
+        if admitted{sound(host,owner,"obsidian_hit",0.85);super::fracture_fx::emit(host,owner,pos,6.0);}
         admitted
     }
     pub fn click(&self,side:HostSide,e:&mut RightClickItemEvent<'_>)->Flow{

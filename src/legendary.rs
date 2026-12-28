@@ -60,7 +60,7 @@ impl Legendary{
   let old=self.state.lock().map(|mut s|std::mem::take(&mut s.rings)).unwrap_or_default();let mut keep=Vec::new();
   for mut r in old{let Some(o)=h.entity_by_uuid(EntityUuid(r.owner)).filter(|o|o.level(h)==Some(r.level)&&o.is_alive(h)==Some(true))else{continue};let Some(now)=r.level.game_time(h)else{continue};let age=now-r.start;
    if r.npc{if let Some(m)=h.mob(o){let _=m.stop(h);let _=m.set_target(h,None);}if age==10{if let (Some(at),Some(dir))=(o.position(h),o.view_vector(h)){r.center=[(at[0]+dir[0]*1.5).floor()as i32,at[1].floor()as i32,(at[2]+dir[2]*1.5).floor()as i32];}}}
-   let delay=if r.npc{10}else{0};for i in 0..6{if age<delay+i64::from(i*2)||r.mask&(1<<i)!=0{continue}r.mask|=1<<i;earth.shock_ring(h,o,r.center,i+1);}
+   let delay=if r.npc{10}else{0};if r.mask==0&&age>=delay{super::fracture_fx::emit(h,o,r.center.map(|v|f64::from(v)+0.5),2.5);}for i in 0..6{if age<delay+i64::from(i*2)||r.mask&(1<<i)!=0{continue}r.mask|=1<<i;earth.shock_ring(h,o,r.center,i+1);}
    if age<if r.npc{40}else{10}{keep.push(r);}
   }if let Ok(mut s)=self.state.lock(){s.rings.extend(keep);if s.npc_ready.len()>128{s.npc_ready.retain(|u,_|h.entity_by_uuid(EntityUuid(*u)).is_some());}}
   if tick%10!=0{return}

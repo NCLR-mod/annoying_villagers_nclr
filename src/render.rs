@@ -156,7 +156,7 @@ impl SkinRenderers {
         event.renderers.register(super::golem_arms::KIND.to_string(),Arc::new(GolemArmsRenderer));
         event.renderers.register(super::black_fire::KIND.to_string(),Arc::new(BlackFireRenderer));
         event.renderers.register(super::vacuum_slice::KIND.to_string(),Arc::new(VacuumRenderer));
-        for key in [super::hazards::PHASE,super::hazards::AREA]{event.renderers.register(key.to_string(),Arc::new(BlackFireRenderer));}
+        for key in [super::hazards::PHASE,super::hazards::AREA]{event.renderers.register(key.to_string(),Arc::new(InvisibleHazardRenderer));}
         event.renderers.register(super::hazards::HOLE.to_string(),Arc::new(BlackHoleRenderer));
         event.renderers.register(super::transport::KIND.to_string(),Arc::new(PortalRenderer));
         event.renderers.register(super::snake::KIND.to_string(),Arc::new(SnakeRenderer));
@@ -1042,12 +1042,25 @@ impl EntityRenderer for GolemArmsRenderer{
 }
 
 // The source fire is a particle entity, not a humanoid model.
+struct InvisibleHazardRenderer;
+impl EntityRenderer for InvisibleHazardRenderer{fn submit(&self,_:&EntityRenderState,_:&mut dyn BlockEntityDrawContext)->Result<(),String>{Ok(())}}
 struct BlackFireRenderer;
-impl EntityRenderer for BlackFireRenderer{fn submit(&self,_:&EntityRenderState,_:&mut dyn BlockEntityDrawContext)->Result<(),String>{Ok(())}}
+impl EntityRenderer for BlackFireRenderer{fn submit(&self,e:&EntityRenderState,d:&mut dyn BlockEntityDrawContext)->Result<(),String>{
+    // Render the real moving/following black-fire entity, not just particles.
+    d.push();d.unlit(true);
+    for i in 0..3{d.push();d.rotate_about([0.,1.,0.],i as f32*60.+e.age*9.,[0.;3]);let height=22.+(e.age*0.65+i as f32).sin()*4.;
+      d.cube([-15.,-4.,-0.08],[15.,height,0.08],std::array::from_fn(|_|Some(CubeFace::new("annoying_villagers_nclr:block/end_fire"))),0xe09aff);
+      d.pop();}
+    d.unlit(false);d.pop();Ok(())
+}}
 
 // The user-supplied white-alpha vacuum-slice sprite, on a broad thin plane.
 struct VacuumRenderer;
-impl EntityRenderer for VacuumRenderer{fn submit(&self,e:&EntityRenderState,d:&mut dyn BlockEntityDrawContext)->Result<(),String>{if let Some(l)=e.living{d.push();d.rotate_about([0.,1.,0.],-l.body_rot,[0.;3]);d.rotate_about([1.,0.,0.],24.,[0.;3]);d.unlit(true);d.cube([-68.,-0.4,-68.],[68.,0.4,68.],std::array::from_fn(|_|Some(CubeFace::new("annoying_villagers_nclr:item/boss_skill/vacuum_slice"))),0xc7dcff);d.unlit(false);d.pop();}Ok(())}}
+impl EntityRenderer for VacuumRenderer{fn submit(&self,e:&EntityRenderState,d:&mut dyn BlockEntityDrawContext)->Result<(),String>{if let Some(l)=e.living{d.push();d.rotate_about([0.,1.,0.],-l.body_rot,[0.;3]);d.rotate_about([1.,0.,0.],24.,[0.;3]);d.unlit(true);for (i,scale,tint) in [(0,1.0,0xb6d9ff),(1,0.94,0xffffff),(2,1.025,0x65baff)]{
+        d.push();d.translate([0.,(i as f32-1.)*0.08,0.]);d.scale([scale,1.,scale]);
+        d.rotate_about([0.,1.,0.],(i as f32-1.)*2.5+(e.age*0.6).sin()*2.,[0.;3]);
+        d.cube([-68.,-0.08,-68.],[68.,0.08,68.],std::array::from_fn(|_|Some(CubeFace::new("annoying_villagers_nclr:item/boss_skill/vacuum_slice"))),tint);d.pop();}
+        d.unlit(false);d.pop();}Ok(())}}
 
 // Animated crossed planes with an original stylised gravitational lens.
 struct BlackHoleRenderer;

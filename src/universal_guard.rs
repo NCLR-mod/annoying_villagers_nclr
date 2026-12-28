@@ -28,7 +28,22 @@ fn frontal(pos:[f64;3],view:[f64;3],source:Option<[f64;3]>)->Option<bool>{
 }
 fn factor(player:bool,front:Option<bool>)->Option<f32>{if player{(front!=Some(false)).then_some(if front==Some(true){0.20}else{0.45})}else{Some(if front==Some(false){0.75}else{0.45})}}
 fn slot(hand:Hand)->EquipmentSlot{if hand==Hand::Main{EquipmentSlot::MainHand}else{EquipmentSlot::OffHand}}
-fn skill_mode(h:&dyn Host,e:EntityRef)->bool{h.living(e).and_then(|l|l.equipment(h,EquipmentSlot::OffHand)).is_some_and(|s|s.item().id(h)==MANUAL)}
+/// Main-hand weapons with an implemented active-use handler. Keep these
+/// separate from passive/ordinary weapons so shield use cannot swallow skills.
+pub fn active_skill(k:&str)->bool{
+ matches!(k.strip_prefix("annoying_villagers_nclr:"),Some(
+  "legendary_sword"|"earth_axe"|"shadow_obsidian_sword"|"shadow_obsidian_weapon"|
+  "ender_glaive"|"obsidian_sledgehammer"|"demoniac_voltage_reaver"|"ender_slayer_scythe"|
+  "diamond_attractor_sword"|"diamond_blaster_sword"|"hooked_diamond_sword"|
+  "hooked_iron_sword"|"hooked_golden_sword"|"flanker_hooked_sword"|"dnax_hooked_sword"|
+  "hacker_sword"|"black_fire_sword"|"thunder_diamond_blade"|"red_steel_axe_spear_long"|"red_steel_axe_spear_middle"|
+  "red_steel_axe_spear_short"|"red_steel_axe_forked"|"great_sword_skill"|"great_sword"|
+  "heavy_attack_legendary_sword"|"blackscratcher_top"|"blackscratcher_bottom"))
+}
+fn guard_route(k:&str,hand:Hand,manual:bool)->bool{
+ weapon(k)&&(!active_skill(k)||hand!=Hand::Main||manual)
+}
+fn manual_equipped(h:&dyn Host,e:EntityRef)->bool{h.living(e).and_then(|l|l.equipment(h,EquipmentSlot::OffHand)).is_some_and(|s|s.item().id(h)==MANUAL)}
 #[derive(Clone,Copy)]struct Guard{uuid:u128,hand:Hand,item:ItemKey}
 #[derive(Clone)]struct Impact{id:u32,kind:String,at:[f64;3],source:Option<[f64;3]>}
 #[derive(Default)]struct State{active:HashMap<u32,Guard>,hits:VecDeque<Impact>}
@@ -47,7 +62,11 @@ impl Defenses{
     let id=event.click.stack.item().id(*h);
     if id==MANUAL{*event.cancellation_result=InteractionResult::Consume;return Some(Flow::Cancel)}
     if !weapon(&id){return None}
-    let p=h.player(event.click.player)?;if skill_mode(*h,p.entity()){return None}
+    let p=h.player(event.click.player)?;
+    if !guard_route(&id,event.click.hand,manual_equipped(*h,p.entity())){
+     *event.cancellation_result=InteractionResult::SuccessServer;
+     return Some(Flow::Cancel);
+    }
     // Skip our old ability chain, but allow the engine's native raise-shield
     // path on BOTH sides. This supplies real use state and client release.
     Some(Flow::Continue)
@@ -55,8 +74,8 @@ impl Defenses{
    HostSide::Server(h)=>{
     let h=&mut **h;let id=event.click.stack.item().id(h);
     let p=h.players().acting_player().filter(|v|v.uuid()==event.click.player).or_else(||h.players().server_players().into_iter().find(|p|p.uuid()==event.click.player))?;
-    if id==MANUAL{let _=p.action_bar(h,Text::literal("主手武器右键格挡。将战斗姿态手册放在副手，恢复原有普通及潜行右键技能。"));*event.cancellation_result=InteractionResult::Consume;return Some(Flow::Cancel)}
-    if !weapon(&id)||skill_mode(h,p.entity()){return None}
+    if id==MANUAL{let _=p.action_bar(h,Text::literal("主动技能武器默认右键/潜行右键施放；副手装备战斗姿态手册后右键格挡。普通近战武器默认右键格挡。"));*event.cancellation_result=InteractionResult::Consume;return Some(Flow::Cancel)}
+    if !guard_route(&id,event.click.hand,manual_equipped(h,p.entity())){return None}
     Some(Flow::Continue)
    }
   }
@@ -65,6 +84,7 @@ impl Defenses{
   let HostSide::Server(h)=side else{return};if e.cancelled||!weapon(&e.stack.item().id(h)){return}
   let p=if let Some(id)=e.entity{h.players().server_players().into_iter().find(|p|p.entity().id()==id as u32)}else{h.players().acting_player()};
   let Some(p)=p else{return};let a=p.entity();
+  if !guard_route(&e.stack.item().id(h),e.hand,manual_equipped(h,a)){return}
   if !matches!(p.game_mode(h),Some(GameMode::Survival|GameMode::Adventure|GameMode::Creative)){return}
   if let Ok(mut s)=self.state.lock(){if s.active.len()<MAX_PLAYERS||s.active.contains_key(&a.id()){s.active.insert(a.id(),Guard{uuid:p.uuid(),hand:e.hand,item:e.stack.item()});}}
  }
@@ -108,7 +128,7 @@ impl Defenses{
   for p in h.players().server_players().into_iter().take(MAX_PLAYERS){
    let e=p.entity();let Some(l)=h.living(e)else{continue};
    let Some(g)=old.get(&e.id()).filter(|g|g.uuid==p.uuid()).copied()else{continue};
-   if e.is_alive(h)!=Some(true)||skill_mode(h,e)||l.used_item_hand(h)!=Some(g.hand)||!l.equipment(h,slot(g.hand)).is_some_and(|s|s.item()==g.item){continue}
+   if e.is_alive(h)!=Some(true)||!guard_route(&g.item.id(h),g.hand,manual_equipped(h,e))||l.used_item_hand(h)!=Some(g.hand)||!l.equipment(h,slot(g.hand)).is_some_and(|s|s.item()==g.item){continue}
    current.insert(e.id(),g);
   }
   if let Ok(mut s)=self.state.lock(){s.active=current;}
@@ -130,11 +150,24 @@ struct WeaponUse;
 #[mod_api::horizon_part]
 impl ItemPart for WeaponUse{
  fn can_perform_action(&self,_:&dyn Host,e:&mut CanPerformActionEvent<'_>){if e.ability=="shield_block"{e.can_perform=true;}}
+ fn tooltip(&self,h:&dyn ClientHost,e:&mut TooltipEvent<'_>){
+  if active_skill(&e.stack.item().id(h)){
+   e.lines.push((Text::translate("tooltip.annoying_villagers_nclr.skill_mode",vec![]),0x77d7ffff));
+  }
+ }
  fn use_duration(&self,_:&dyn Host,e:&mut UseDurationEvent<'_>){e.duration=HOLD;}
  fn use_animation(&self,_:&dyn ClientHost,e:&mut UseAnimationEvent<'_>){*e.animation=UseAnimation::Block;}
 }
 #[cfg(test)]mod tests{
  use super::*;
+ #[test]fn active_skill_weapons_route_to_skill_by_default(){
+  for k in ["annoying_villagers_nclr:legendary_sword","annoying_villagers_nclr:earth_axe","annoying_villagers_nclr:ender_glaive","annoying_villagers_nclr:black_fire_sword"]{
+   assert!(active_skill(k));assert!(!guard_route(k,Hand::Main,false));assert!(guard_route(k,Hand::Main,true));
+  }
+  assert!(guard_route("minecraft:diamond_axe",Hand::Main,false));
+  assert!(guard_route("minecraft:diamond_axe",Hand::Main,true));
+  assert!(!guard_route(crate::blue_tridents::ITEM,Hand::Main,false));
+ }
  #[test]fn front_rear_and_unblockable(){
   assert_eq!(frontal([0.;3],[0.,0.,1.],Some([0.,0.,2.])),Some(true));
   assert_eq!(frontal([0.;3],[0.,0.,1.],Some([0.,0.,-2.])),Some(false));

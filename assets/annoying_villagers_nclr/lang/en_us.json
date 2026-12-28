@@ -376,6 +376,8 @@
   "item.annoying_villagers_nclr.animation_mustard_doug_spawn_egg": "Doug · Obsidian Guard Spawn Egg",
   "entity.annoying_villagers_nclr.animation_mustard_netherite": "Mustard · Netherite Golem",
   "item.annoying_villagers_nclr.animation_mustard_netherite_spawn_egg": "Mustard · Netherite Golem Spawn Egg",
+  "message.annoying_villagers_nclr.skill_cooldown": "Skill on cooldown",
+  "tooltip.annoying_villagers_nclr.skill_mode": "Right click: active skill; sneak-right click: alternate skill (where available); offhand Combat Stance Manual: guard",
   "item.annoying_villagers_nclr.combat_stance_manual": "Combat Stance Manual",
   "subtitles.annoying_villagers_nclr.blade_clash": "Blades clash",
   "subtitles.annoying_villagers_nclr.blade_hit": "Weapon impact"

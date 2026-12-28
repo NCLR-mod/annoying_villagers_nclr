@@ -5,3 +5,5 @@
 - Hide template-specific ambient, hurt, death and footsteps for mod creatures via all four resource sound slots and emitter-specific hook. Original sword clang and mod voice cues retained.
 - HIM five tools and four material icons are native texture palette transformations; missing-texture block weapons use the original mod shadow sword model. Legendary sword display becomes 战神之刃, ID unchanged.
 - Validation must use actual NCLR V2.2.1 packaged CLI/production WASM verifier, real entity catalog and actual texture/model references. Real iOS visuals/gameplay/audio still require device testing.
+
+Official NCLR V2.2.1 package, WASM linking/API/initialization/registration verified. 125/125 native tests; 96 entity rows using the actual 82-template engine catalogue, 274 item definitions, and all 1462 resource bytes matched. HMOD SHA256 c8f8c6ef42ef31c34223122f3c65a5ef5086f1a28ffc29c1e1d7fdb8877e7cb2.

@@ -8,3 +8,7 @@ api = "0.2"
 side = "both"
 capabilities = ["registries"]
 wasm_memory_mib = 64
+
+[wasm]
+sha512 = "c2ba42f740bc335001d3bd2ed4fe1556c890cfee19ca9308e4ebcfc25e1d16a94265474feb262a2fa7c9a954b4cf663dc7c18a4410186cffaea96446171a7e3a"
+toolchain = "1.99.1 58cf8f9c35b355199727627d07ae34a4e2846d67"

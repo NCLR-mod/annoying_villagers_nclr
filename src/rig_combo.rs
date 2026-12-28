@@ -1,6 +1,6 @@
 //! Source-timed normal rig combos: exact duration and damage-window bounds from
 //! PlaIsMe/AnnoyingLib d9aadbfe (RigAnimationSpecs and RigCombatProfiles).
-//! Client pose curves are an NCLR-native adaptation, not imported keyframes.
+//! Original generated keyframes are sampled in rig_pose; curves below are compatibility fallback.
 #[repr(u8)]
 #[derive(Clone,Copy,Debug,PartialEq,Eq)]
 pub enum Style{Fist,Basic,DualBasic,Axe,Sword,DualSword,Greatsword,Greataxe,Longsword,DualLongsword,Spear,Dagger,Tachi,Legendary,Obsidian,DualObsidian,Aegis,Blue}
@@ -10,7 +10,7 @@ impl Spec{
  pub fn start(self)->u8{self.windows.iter().map(|w|w.start).min().unwrap_or(0)}
  pub fn release(self)->u8{self.windows.iter().map(|w|w.end).max().unwrap_or(self.duration)}
 }
-pub const RIGHT:u8=1;pub const LEFT:u8=2;
+pub const RIGHT:u8=1;pub const LEFT:u8=2;pub const RIGHT_FOOT:u8=4;pub const LEFT_FOOT:u8=8;
 const fn w(start:u8,end:u8,hands:u8)->Window{Window{start,end,hands}}
 const fn spec(code:u8,style:Style,index:u8,duration:u8,windows:&'static[Window])->Spec{Spec{code,style,index,duration,windows}}
 const FIST:&[Spec]=&[
@@ -135,8 +135,30 @@ const BLUE_DEMON:&[Spec]=&[
  spec(170,Style::Blue,4,27,&[w(15,25,1)]), // BLUE_DEMON_ATTACK5
  spec(171,Style::Blue,5,44,&[w(6,8,1),w(8,10,2),w(10,12,1)]), // BLUE_DEMON_ATTACK6
 ];
+// Exact source kick and non-damaging evasive movement windows. Codes are
+// stable wire identifiers; do not append these to the normal weapon sequence.
+const KICKS:&[Spec]=&[
+ spec(172,Style::Fist,0,25,&[w(5,12,RIGHT_FOOT)]), // KICK_ATTACK1
+ spec(173,Style::Fist,1,17,&[w(5,12,LEFT_FOOT)]), // KICK_ATTACK2
+ spec(174,Style::Fist,2,20,&[w(5,12,RIGHT_FOOT)]), // KICK_ATTACK3
+ spec(175,Style::Fist,3,17,&[w(5,12,LEFT_FOOT)]), // KICK_ATTACK4
+ spec(176,Style::Fist,4,28,&[w(8,9,LEFT_FOOT),w(10,11,LEFT_FOOT),w(12,13,LEFT_FOOT),w(14,15,LEFT_FOOT),w(16,17,LEFT_FOOT)]), // KICK_COMBO_ATTACK
+ spec(177,Style::Fist,5,19,&[w(2,12,RIGHT_FOOT)]), // KICK_DASH_ATTACK
+];
+const DODGES:&[Spec]=&[
+ spec(178,Style::Fist,0,13,&[]), // ROLL_BACKWARD
+ spec(179,Style::Fist,1,13,&[]), // ROLL_FORWARD
+ spec(180,Style::Fist,2,8,&[]), // STEP_BACKWARD
+ spec(181,Style::Fist,3,8,&[]), // STEP_FORWARD
+ spec(182,Style::Fist,4,8,&[]), // STEP_LEFT
+ spec(183,Style::Fist,5,8,&[]), // STEP_RIGHT
+];
+pub fn supports_kicks(style:Style)->bool{!matches!(style,Style::Legendary|Style::Obsidian|Style::DualObsidian|Style::Aegis|Style::Blue)}
+pub fn kick(code:u8)->bool{(172..=177).contains(&code)}
+pub fn dodge(code:u8)->bool{(178..=183).contains(&code)}
+pub fn damage_multiplier(code:u8)->f32{match code{176=>1.5,177=>2.5,_=>1.}}
 pub fn sequence(style:Style)->&'static[Spec]{match style{Style::Fist=>FIST,Style::Basic=>BASIC,Style::DualBasic=>DUAL_BASIC,Style::Axe=>AXE,Style::Sword=>SWORD,Style::DualSword=>DUAL_SWORD,Style::Greatsword=>GREATSWORD,Style::Greataxe=>GREATAXE,Style::Longsword=>LONGSWORD,Style::DualLongsword=>DUAL_LONGSWORD,Style::Spear=>SPEAR,Style::Dagger=>DAGGER,Style::Tachi=>TACHI,Style::Legendary=>LEGENDARY_SWORD,Style::Obsidian=>OBSIDIAN_SWORD,Style::DualObsidian=>DUAL_OBSIDIAN_SWORD,Style::Aegis=>AEGIS_HEROBRINE,Style::Blue=>BLUE_DEMON}}
-pub fn by_code(code:u8)->Option<Spec>{let n=code.checked_sub(64)?;let style=match n/6{0=>Style::Fist,1=>Style::Basic,2=>Style::DualBasic,3=>Style::Axe,4=>Style::Sword,5=>Style::DualSword,6=>Style::Greatsword,7=>Style::Greataxe,8=>Style::Longsword,9=>Style::DualLongsword,10=>Style::Spear,11=>Style::Dagger,12=>Style::Tachi,13=>Style::Legendary,14=>Style::Obsidian,15=>Style::DualObsidian,16=>Style::Aegis,17=>Style::Blue,_=>return None};sequence(style).get((n%6)as usize).copied()}
+pub fn by_code(code:u8)->Option<Spec>{if kick(code){return KICKS.get((code-172)as usize).copied()}if dodge(code){return DODGES.get((code-178)as usize).copied()}let n=code.checked_sub(64)?;let style=match n/6{0=>Style::Fist,1=>Style::Basic,2=>Style::DualBasic,3=>Style::Axe,4=>Style::Sword,5=>Style::DualSword,6=>Style::Greatsword,7=>Style::Greataxe,8=>Style::Longsword,9=>Style::DualLongsword,10=>Style::Spear,11=>Style::Dagger,12=>Style::Tachi,13=>Style::Legendary,14=>Style::Obsidian,15=>Style::DualObsidian,16=>Style::Aegis,17=>Style::Blue,_=>return None};sequence(style).get((n%6)as usize).copied()}
 pub fn next(style:Style,index:u8)->Spec{let seq=sequence(style);seq[index as usize%seq.len()]}
 
 fn base(id:&str)->Style{

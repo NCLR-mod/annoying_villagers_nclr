@@ -70,7 +70,7 @@ fn root(code:u8,tick:f32)->Option<[f32;3]>{
  let forward=start[2]-min>=max-start[2];
  let mut z=start[2];
  for i in 0..n{let(t,v)=key(at,i)?;if t>time{break}z=if forward{z.min(v[2])}else{z.max(v[2])};}
- let mut v=track(at,n,time)?;v[2]=if forward{z.min(v[2])}else{z.max(v[2])};Some(v)
+ let mut v=track(at,n,time)?;if !super::rig_combo::dodge(code){v[2]=if forward{z.min(v[2])}else{z.max(v[2])};}Some(v)
 }
 pub fn root_delta(code:u8,previous:f32,current:f32,forward:[f64;2])->Option<[f64;3]>{
  if !previous.is_finite()||!current.is_finite()||current<previous{return None}
@@ -94,6 +94,7 @@ pub fn root_delta(code:u8,previous:f32,current:f32,forward:[f64;2])->Option<[f64
   assert!(p.get(Anchor::Body).pos.iter().all(|v|v.is_finite()));
   assert!(q.get(Anchor::RightArm).rot.iter().all(|v|v.is_finite()));n+=1;
  }}assert_eq!(n,86);
+ for code in 172..=183{assert!(sample(code,0.).is_some());assert!(sample(code,8.).is_some());}
  assert!(sample(0,0.).is_none());assert!(sample(255,1.).is_none());assert!(sample(70,f32::NAN).is_none());
 }
 #[test]fn basic_attack_one_matches_source_keyframes(){

@@ -73,6 +73,15 @@ fn root_step(h:&mut dyn ServerHost,o:EntityRef,t:EntityRef,spec:Spec,age:u64){
  }
  if super::dist2(at,dst)>0.000001{let _=o.teleport_to(h,dst,None);}
 }
+fn kick_target(h:&dyn ServerHost,o:EntityRef,t:EntityRef)->bool{
+ let (Some(a),Some(b))=(o.position(h),t.position(h))else{return false};
+ super::dist2(a,b)<=2.65f64.powi(2)&&(a[1]-b[1]).abs()<1.5
+}
+fn finisher_code(roll:u64,near:bool)->Option<u8>{
+ if !near{return None}let roll=roll%100;
+ if roll<10{Some(176)}else if roll<25{Some(172+(roll%4)as u8)}else{None}
+}
+fn evade_code(roll:u64)->Option<u8>{let r=roll%100;(r<15).then_some([178,180,182,183][(r%4)as usize])}
 fn start_pose(h:&mut dyn ServerHost,o:EntityRef,t:EntityRef,spec:Spec){face(h,o,t);super::poses::send(h,o,spec.code);}
 impl Combos{
  pub fn reset(&self){if let Ok(mut m)=self.states.lock(){m.clear();}if let Ok(mut m)=self.active_ids.lock(){m.clear();}if let Ok(mut v)=self.authorized_hit.lock(){*v=None;}}
@@ -121,18 +130,20 @@ impl Combos{
     let window=s.spec.windows[i];let age=s.age(now);
     if age>=u64::from(window.start)&&age<u64::from(window.end)&&s.visual&(1<<i)==0{
      s.visual|=1<<i;
-     if let Some(l)=h.living(o){
+     if !rig_combo::kick(s.spec.code){if let Some(l)=h.living(o){
       let _=l.swing(h,if window.hands&rig_combo::RIGHT!=0{Hand::Main}else{Hand::Off},true);
       if window.hands==(rig_combo::RIGHT|rig_combo::LEFT){let _=l.swing(h,Hand::Off,true);}
      }
      super::weapon_fx::emit(h,o,super::weapon_fx::Kind::Slash);
+     }else{let _=o.play_sound(h,"minecraft:entity.player.attack.knockback",0.65,1.15);}
+
     }
-    if s.window_open(i,now)&&in_reach(h,o,t,s.sig.style){
+    if s.window_open(i,now)&&in_reach(h,o,t,s.sig.style)&&(!rig_combo::kick(s.spec.code)||kick_target(h,o,t)){
      s.attempted|=1<<i;
      // Share the actor's existing balance across the original multiple
      // contact windows. No extra damage from a merely decorative swing.
      let finisher=s.chain==NORMALS_PER_CHAIN&&s.kind=="annoying_villagers_nclr:steve";
-     let damage=if finisher{12.0}else{s.damage}/s.spec.windows.len()as f32;
+     let damage=(if finisher{12.0}else{s.damage})*rig_combo::damage_multiplier(s.spec.code)/s.spec.windows.len()as f32;
      if let Ok(mut permit)=self.authorized_hit.lock(){*permit=Some((o.id(),t.id()));}
      let hit=t.hurt(h,"minecraft:mob_attack",damage,Some(o),Some(o))==Some(true);
      if let Ok(mut permit)=self.authorized_hit.lock(){*permit=None;}
@@ -140,9 +151,21 @@ impl Combos{
     }
    }
    if s.chain_ready(now)&&in_reach(h,o,t,s.sig.style){
-    s.start_next(now);start_pose(h,o,t,s.spec);
+    s.start_next(now);
+    // Kick is an alternative third strike at close range, not an extra
+    // unavoidable hit. Source special/ultimate chances are 15%/10%.
+    if s.chain==NORMALS_PER_CHAIN{
+     let roll=((s.owner as u64).wrapping_mul(6364136223846793005)^now.wrapping_mul(1442695040888963407))%100;
+     if let Some(code)=finisher_code(roll,rig_combo::supports_kicks(s.sig.style)&&kick_target(h,o,t)){s.spec=rig_combo::by_code(code).unwrap();}
+    }
+    start_pose(h,o,t,s.spec);
    }else if s.finished(now){
-    s.active=false;s.last=now;
+    let roll=((s.owner as u64).wrapping_mul(1103515245)^now.wrapping_mul(2654435761))%100;
+    if !rig_combo::dodge(s.spec.code)&&s.chain==NORMALS_PER_CHAIN&&in_reach(h,o,t,s.sig.style)
+      &&let Some(code)=evade_code(roll){
+       s.spec=rig_combo::by_code(code).unwrap();s.start=now;s.attempted=0;s.visual=0;
+       start_pose(h,o,t,s.spec);
+    }else{s.active=false;s.last=now;}
    }
    true
   });
@@ -153,6 +176,15 @@ impl Combos{
 #[cfg(test)]
 mod tests{
  use super::*;
+ #[test]fn source_kicks_evasion_and_finisher_probabilities(){
+  let combo=rig_combo::by_code(176).unwrap();
+  assert_eq!((combo.duration,combo.windows.len(),combo.release()),(28,5,17));
+  assert!(combo.windows.iter().all(|w|w.hands==rig_combo::LEFT_FOOT&&w.end==w.start+1));
+  assert_eq!((0..100).filter(|r|finisher_code(*r,true).is_some()).count(),25);
+  assert!(finisher_code(0,false).is_none());assert!(!rig_combo::supports_kicks(Style::Legendary));assert!(rig_combo::supports_kicks(Style::Basic));assert_eq!((0..100).filter(|r|evade_code(*r).is_some()).count(),15);
+  for code in 178..=183{assert!(rig_combo::by_code(code).unwrap().windows.is_empty());}
+ }
+
  #[test]fn source_chain_is_three_attacks_with_real_contact_windows(){
   let style=Style::Basic;let spec=rig_combo::next(style,0);let mut s=State{owner:1,target_id:2,target:3,kind:"test".into(),sig:Signature{main:"minecraft:iron_sword".into(),off:String::new(),style},spec,start:100,chain:1,next_index:1,attempted:0,visual:0,active:true,last:100,damage:5.};
   assert!(!s.window_open(0,102));assert!(s.window_open(0,103));assert!(s.window_open(0,107));assert!(!s.window_open(0,108));

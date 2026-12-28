@@ -27,7 +27,7 @@ fn unit(v:V)->V{let n=len(v);if n>1e-6{mul(v,1./n)}else{[0.;3]}}
 fn yaw(v:V,a:f64)->V{let (s,c)=a.to_radians().sin_cos();[v[0]*c-v[2]*s,v[1],v[0]*s+v[2]*c]}
 fn pickaxe(id:&str)->bool{id.ends_with("_pickaxe")&&Identifier::parse_namespaced(id).is_some()}
 #[derive(Clone,Copy,Debug,PartialEq,Eq)]
-enum Mode{Grapple,Snowball,Water,FireCharge,Flint,Shield,Weapon,Food,Armor,Egg,SpawnEgg,BoneMeal,Shears,Block}
+enum Mode{Grapple,Snowball,Water,FireCharge,Flint,Shield,Weapon,Food,Armor,Egg,SpawnEgg,BoneMeal,Shears,Block,Potion}
 fn mode(id:&str)->Option<Mode>{
  if pickaxe(id){return Some(Mode::Grapple)}
  Some(match id{"minecraft:snowball"=>Mode::Snowball,"minecraft:water_bucket"=>Mode::Water,"minecraft:fire_charge"=>Mode::FireCharge,"minecraft:flint_and_steel"=>Mode::Flint,"minecraft:shield"=>Mode::Shield,"minecraft:egg"|"minecraft:blue_egg"|"minecraft:brown_egg"=>Mode::Egg,"minecraft:bone_meal"=>Mode::BoneMeal,"minecraft:shears"=>Mode::Shears,_=>return None})
@@ -43,11 +43,12 @@ fn mode_for(h:&dyn Host,s:&ItemStack)->Option<Mode>{
   ||["minecraft:weapon","minecraft:tool"].iter().any(|c|ComponentId::new(c).is_some_and(|k|r.value(h,&k).is_some()));
  if melee&&attack_modifiers(h,s).is_some(){return Some(Mode::Weapon)}
  if armor_slot(h,s).is_some(){return Some(Mode::Armor)}
+ if potion_effects(h,s).is_some(){return Some(Mode::Potion)}
  if nutrition(h,s).is_some(){return Some(Mode::Food)}
  if block_to_place(h,s).is_some(){return Some(Mode::Block)}
  None
 }
-fn number(t:Option<&Tag>)->Option<f64>{match t?{Tag::Double(v)=>Some(f64::from_bits(*v)),Tag::Float(v)=>Some(f32::from_bits(*v)as f64),Tag::Int(v)=>Some(*v as f64),Tag::Long(v)=>Some(*v as f64),_=>None}.filter(|x|x.is_finite())}
+fn number(t:Option<&Tag>)->Option<f64>{match t?{Tag::Double(v)=>Some(f64::from_bits(*v)),Tag::Float(v)=>Some(f32::from_bits(*v)as f64),Tag::Byte(v)=>Some(*v as f64),Tag::Short(v)=>Some(*v as f64),Tag::Int(v)=>Some(*v as f64),Tag::Long(v)=>Some(*v as f64),_=>None}.filter(|x|x.is_finite())}
 fn attack_modifiers(h:&dyn Host,s:&ItemStack)->Option<Vec<(String,f64)>>{
  let r=ItemResource::of(s);
  let tag=r.value(h,&ComponentId::new("minecraft:attribute_modifiers")?)?;
@@ -212,6 +213,108 @@ fn block_action(h:&mut dyn ServerHost,p:PlayerRef,k:&Hook,hit:Hit){
  };
  if !ok&&!creative&&matching_gun(h,p,k).is_some(){let _=p.update_inventory_slot(h,i,g);}
 }
+// Vanilla brewing facts from the installed NCLR 26.3 potion registry table.
+// Base names, durations and amplifiers are kept consistent with the game.
+fn vanilla_potion(id:&str)->Option<&'static [(&'static str,i32,i32)]>{
+ Some(match id.strip_prefix("minecraft:").unwrap_or(id){
+  "water"=>&[],
+  "mundane"=>&[],
+  "thick"=>&[],
+  "awkward"=>&[],
+  "night_vision"=>&[("minecraft:night_vision",3600,0)],
+  "long_night_vision"=>&[("minecraft:night_vision",9600,0)],
+  "invisibility"=>&[("minecraft:invisibility",3600,0)],
+  "long_invisibility"=>&[("minecraft:invisibility",9600,0)],
+  "leaping"=>&[("minecraft:jump_boost",3600,0)],
+  "long_leaping"=>&[("minecraft:jump_boost",9600,0)],
+  "strong_leaping"=>&[("minecraft:jump_boost",1800,1)],
+  "fire_resistance"=>&[("minecraft:fire_resistance",3600,0)],
+  "long_fire_resistance"=>&[("minecraft:fire_resistance",9600,0)],
+  "swiftness"=>&[("minecraft:speed",3600,0)],
+  "long_swiftness"=>&[("minecraft:speed",9600,0)],
+  "strong_swiftness"=>&[("minecraft:speed",1800,1)],
+  "slowness"=>&[("minecraft:slowness",1800,0)],
+  "long_slowness"=>&[("minecraft:slowness",4800,0)],
+  "strong_slowness"=>&[("minecraft:slowness",400,3)],
+  "turtle_master"=>&[("minecraft:slowness",400,3),("minecraft:resistance",400,2)],
+  "long_turtle_master"=>&[("minecraft:slowness",800,3),("minecraft:resistance",800,2)],
+  "strong_turtle_master"=>&[("minecraft:slowness",400,5),("minecraft:resistance",400,3)],
+  "water_breathing"=>&[("minecraft:water_breathing",3600,0)],
+  "long_water_breathing"=>&[("minecraft:water_breathing",9600,0)],
+  "healing"=>&[("minecraft:instant_health",1,0)],
+  "strong_healing"=>&[("minecraft:instant_health",1,1)],
+  "harming"=>&[("minecraft:instant_damage",1,0)],
+  "strong_harming"=>&[("minecraft:instant_damage",1,1)],
+  "poison"=>&[("minecraft:poison",900,0)],
+  "long_poison"=>&[("minecraft:poison",1800,0)],
+  "strong_poison"=>&[("minecraft:poison",432,1)],
+  "regeneration"=>&[("minecraft:regeneration",900,0)],
+  "long_regeneration"=>&[("minecraft:regeneration",1800,0)],
+  "strong_regeneration"=>&[("minecraft:regeneration",450,1)],
+  "strength"=>&[("minecraft:strength",3600,0)],
+  "long_strength"=>&[("minecraft:strength",9600,0)],
+  "strong_strength"=>&[("minecraft:strength",1800,1)],
+  "weakness"=>&[("minecraft:weakness",1800,0)],
+  "long_weakness"=>&[("minecraft:weakness",4800,0)],
+  "luck"=>&[("minecraft:luck",6000,0)],
+  "slow_falling"=>&[("minecraft:slow_falling",1800,0)],
+  "long_slow_falling"=>&[("minecraft:slow_falling",4800,0)],
+  "wind_charged"=>&[("minecraft:wind_charged",3600,0)],
+  "weaving"=>&[("minecraft:weaving",3600,0)],
+  "oozing"=>&[("minecraft:oozing",3600,0)],
+  "infested"=>&[("minecraft:infested",3600,0)],
+ _=>return None,
+ })
+}
+#[derive(Clone,Debug,PartialEq)]
+struct PotionEffect{id:String,ticks:i32,amp:i32,ambient:bool,particles:bool,icon:bool}
+fn potion_effects(h:&dyn Host,s:&ItemStack)->Option<Vec<PotionEffect>>{
+ let r=ItemResource::of(s);let item=s.item().id(h);
+ let data=r.value(h,&ComponentId::new("minecraft:potion_contents")?);
+ let (potion,custom)=match data{
+  Some(Tag::String(id))=>(Some(id.to_string_lossy()),None),
+  Some(Tag::Compound(c))=>{
+   let potion=match c.get(&"potion".into()){Some(Tag::String(id))=>Some(id.to_string_lossy()),None=>None,_=>return None};
+   let custom=match c.get(&"custom_effects".into()){Some(Tag::List(v))=>Some(v.clone()),None=>None,_=>return None};
+   (potion,custom)
+  }
+  None if matches!(item.as_str(),"minecraft:splash_potion"|"minecraft:lingering_potion")=>(None,None),
+  _=>return None,
+ };
+ let mut effects=Vec::new();
+ if let Some(base)=potion{
+  for (id,ticks,amp) in vanilla_potion(&base)?{
+   if h.effect_key(id).is_none(){return None}
+   effects.push(PotionEffect{id:(*id).to_owned(),ticks:*ticks,amp:*amp,ambient:false,particles:true,icon:true});
+  }
+ }
+ if let Some(list)=custom{
+  if list.len()>32{return None}
+  for tag in list{
+   let Tag::Compound(c)=tag else{return None};let Tag::String(id)=c.get(&"id".into())?else{return None};
+   let id=Identifier::parse(&id.to_string_lossy()).ok()?.to_string();if h.effect_key(&id).is_none(){return None}
+   let ticks=number(c.get(&"duration".into())).unwrap_or(0.) as i32;let amp=number(c.get(&"amplifier".into())).unwrap_or(0.)as i32;
+   if ticks < -1||amp<0||amp>255{return None}
+   let flag=|k:&str,default:bool|match c.get(&k.into()){Some(Tag::Byte(v))=>*v!=0,_=>default};
+   let particles=flag("show_particles",true);effects.push(PotionEffect{id,ticks,amp,ambient:flag("ambient",false),particles,icon:flag("show_icon",particles)});
+  }
+ }
+ if effects.is_empty()&&!matches!(item.as_str(),"minecraft:splash_potion"|"minecraft:lingering_potion"){return None}
+ Some(effects)
+}
+fn instant_amount(damage:bool,amp:i32)->f32{(if damage{6u32}else{4u32}).saturating_mul(1u32<<amp.clamp(0,10))as f32}
+fn apply_bound_potion(h:&mut dyn ServerHost,o:EntityRef,t:EntityRef,projectile:Option<EntityRef>,effects:&[PotionEffect]){
+ let Some(l)=h.living(t)else{return};let inverted=super::kind_of(h,t).is_some_and(|v|h.entity_type_in_tag(&v,"minecraft:inverted_healing_and_harm"));
+ for e in effects{
+  match e.id.as_str(){
+   "minecraft:instant_damage"|"minecraft:instant_health"=>{let damage=(e.id=="minecraft:instant_damage")!=inverted;let n=instant_amount(damage,e.amp);if damage{let _=t.hurt(h,"minecraft:indirect_magic",n,projectile.or(Some(o)),Some(o));}else{let _=l.heal(h,n);}}
+   "minecraft:saturation"=>{if let Some(p)=h.players().server_players().into_iter().find(|p|p.entity()==t){let _=p.feed(h,e.amp.saturating_add(1),1.);}}
+   _=>{if let Some(key)=h.effect_key(&e.id){let _=l.add_effect(h,&ActiveEffect::new(key,e.ticks,e.amp,e.ambient,e.particles,e.icon));}}
+  }
+ }
+ let _=t.play_sound(h,"minecraft:entity.splash_potion.break",0.8,1.);
+}
+
 fn gun(s:&ItemStack,h:&dyn Host)->bool{s.item().id(h)==GUN}
 fn custom(h:&dyn Host,s:&ItemStack)->Compound{
  match ItemResource::of(s).value(h,&ComponentId::new("minecraft:custom_data").unwrap()){
@@ -337,7 +440,7 @@ fn launch(h:&mut dyn ServerHost,p:PlayerRef,hand:usize,tool:&ItemStack,angle:f64
 fn item_hit(h:&mut dyn ServerHost,p:PlayerRef,k:&Hook,t:EntityRef,projectile:Option<EntityRef>){
  let o=p.entity();
  if t==o||t.level(h)!=Some(k.level)||!super::skills::safe_target(h,t)||h.living(t).is_none(){return}
- if super::friends(h,o,t)&&!matches!(k.mode,Mode::Snowball|Mode::Water|Mode::Armor|Mode::Food){return}
+ if super::friends(h,o,t)&&!matches!(k.mode,Mode::Snowball|Mode::Water|Mode::Armor|Mode::Food|Mode::Potion){return}
  let Some(g)=matching_gun(h,p,k)else{return};
  let Some(mut item)=bound(h,&g).filter(|s|s.item().id(h)==k.tool)else{return};
  let Some(i)=slot(h,p,k.hand)else{return};
@@ -347,12 +450,13 @@ fn item_hit(h:&mut dyn ServerHost,p:PlayerRef,k:&Hook,t:EntityRef,projectile:Opt
    Some((n,h.entity_type_in_tag(&kind,"minecraft:inverted_healing_and_harm"),food_effects(h,&item)))
  }else{None};
  let armor=if k.mode==Mode::Armor{let Some(s)=armor_slot(h,&item).filter(|s|armor_target(h,t,*s))else{return};Some(s)}else{None};
+ let potion=if k.mode==Mode::Potion{let Some(v)=potion_effects(h,&item)else{return};Some(v)}else{None};
  let source_item=item.clone();
  let weapon=if k.mode==Mode::Weapon{let Some(v)=weapon_damage(h,&item,t)else{return};Some(v)}else{None};
  let mut replacement=None;
  match k.mode{
   Mode::Grapple|Mode::Egg|Mode::SpawnEgg|Mode::BoneMeal|Mode::Block=>return,
-  Mode::Snowball|Mode::FireCharge|Mode::Food|Mode::Armor=>{},
+  Mode::Snowball|Mode::FireCharge|Mode::Food|Mode::Armor|Mode::Potion=>{},
   Mode::Water=>{
    let end=h.effect_key("annoying_villagers_nclr:end_fire_contact").zip(h.living(t)).is_some_and(|(e,l)|l.effect(h,e).is_some_and(|v|v.duration!=0));
    if end||t.fire_ticks(h).unwrap_or(0)<=0{return}
@@ -394,6 +498,7 @@ fn item_hit(h:&mut dyn ServerHost,p:PlayerRef,k:&Hook,t:EntityRef,projectile:Opt
    if ok&&h.mob(t).is_some(){if let Some(tag)=armor_tag(slot){let _=t.add_tag(h,tag);}}ok
   }
   Mode::Shears=>h.mob(t).is_some_and(|m|m.shear(h)),
+  Mode::Potion=>{let Some(effects)=potion else{return};apply_bound_potion(h,o,t,projectile,&effects);true},
   Mode::Grapple|Mode::Egg|Mode::SpawnEgg|Mode::BoneMeal|Mode::Block=>false,
  };
  if !ok&&!creative&&matching_gun(h,p,k).is_some(){let _=p.update_inventory_slot(h,i,g);}
@@ -627,4 +732,12 @@ impl EntityRenderer for HookGun{
  for id in ["minecraft:stone","minecraft:oak_planks","minecraft:diamond_block","minecraft:red_concrete","minecraft:oak_log"]{assert!(simple_block(id));}
  for id in ["minecraft:chest","minecraft:oak_door","minecraft:water","minecraft:tnt","minecraft:sand","minecraft:torch","othermod:red_wool"]{assert!(!simple_block(id));}
  assert_eq!(face_from([0,0,-1]),Some(BlockFace::North));assert_eq!(face_from([0,0,0]),None);
+}
+
+#[test]fn original_potion_facts(){
+ assert_eq!(vanilla_potion("minecraft:strong_healing"),Some(&[("minecraft:instant_health",1,1)][..]));
+ assert_eq!(vanilla_potion("long_turtle_master").unwrap().len(),2);
+ assert_eq!(vanilla_potion("long_swiftness").unwrap()[0].1,9600);
+ assert_eq!(instant_amount(false,1),8.);assert_eq!(instant_amount(true,1),12.);
+ assert!(vanilla_potion("unknown:thing").is_none());
 }

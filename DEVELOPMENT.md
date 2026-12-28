@@ -378,3 +378,7 @@ The hook projectile's native collision registration remains unchanged. Its item 
 ### preview.65 HookGun source bone meal, shears and simple full blocks
 
 Use the native bone-meal operation on the hit block and consume only when growth succeeds. Use the native mob shear operation for eligible mobs, or for leaves the single native block loot/break path with the real shears and owner as breaker. Wear honors unbreaking and rolls the binding back on refusal. Stable vanilla full building blocks can be bound and placed with the source hit face in the hit replaceable block or adjacent position. Respect actual player permissions, loaded world, empty fluids, replaceability, no block entities and no entity obstruction; write using the actual native player placement and original material sound, consume only on success. Complex/multi-block/falling blocks remain excluded rather than unsafe partial placement.
+
+### preview.66 HookGun source potion effects (native test checkpoint)
+
+The original HookUtil applies each effect at full potency rather than a splash radius. The port reads the actual bound potion_contents, the installed NCLR 26.3 registry's 46 vanilla brewing facts, and custom_effects with their flags. Real native timed effects, instant healing and harm with inverted-healing entity tags, and player saturation execute at source potency; unsupported unknown base potion IDs are refused rather than guessed. The real bound item is consumed on a valid target. 160 native tests passed. Formal distribution combined with the next checkpoint.

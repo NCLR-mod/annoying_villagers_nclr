@@ -19,10 +19,17 @@ pub fn region_phase(epoch: u64, players: usize, scan_limit: usize, fighter_limit
 }
 
 const MAX_MELEE_CLOCKS: usize = 512;
-struct Clock { until: u64, strikes: u8 }
+struct Clock { until: u64, strikes: u8, recovery: bool }
 #[derive(Default)]
 pub struct MeleeCadence(Mutex<HashMap<u128, Clock>>);
 impl MeleeCadence {
+    pub fn reset(&self){if let Ok(mut clocks)=self.0.lock(){clocks.clear();}}
+    /// A third normal attack opens a deliberate recovery window. The original
+    /// project documents the three-hit rhythm but not one universal duration;
+    /// use the existing attack delay plus a bounded half-delay (0.4–1.2s).
+    pub fn recovering(&self,uuid:u128,now:u64)->bool{
+        self.0.lock().is_ok_and(|clocks|clocks.get(&uuid).is_some_and(|clock|clock.recovery&&clock.until>now))
+    }
     /// The attack timer is tied to the entity UUID, not a shared world-tick
     /// modulus; otherwise round-robin scheduling can make some NPCs never hit.
     /// Expired entries are safe to remove, including after unloading a chunk.
@@ -32,14 +39,16 @@ impl MeleeCadence {
             if clock.until > now { return None; }
             if now.saturating_sub(clock.until) > 1200 { clock.strikes = 0; }
             clock.strikes = (clock.strikes + 1) % 3;
-            clock.until = now.saturating_add(delay.max(1));
-            return Some(clock.strikes == 0);
+            clock.recovery = clock.strikes == 0;
+            let gap=if clock.recovery {(delay/2).clamp(8,24)}else{0};
+            clock.until = now.saturating_add(delay.max(1)).saturating_add(gap);
+            return Some(clock.recovery);
         }
         if clocks.len() >= MAX_MELEE_CLOCKS {
             clocks.retain(|_, clock| clock.until > now);
         }
         if clocks.len() >= MAX_MELEE_CLOCKS { return None; }
-        clocks.insert(uuid, Clock { until: now.saturating_add(delay.max(1)), strikes: 1 });
+        clocks.insert(uuid, Clock { until: now.saturating_add(delay.max(1)), strikes: 1, recovery:false });
         Some(false)
     }
 }
@@ -90,9 +99,17 @@ mod tests {
         assert_eq!(cd.admit(20, 40, 30), Some(false));
         assert_eq!(cd.admit(99, 41, 20), Some(false));
         assert_eq!(cd.admit(10, 60, 20), Some(true));
-        assert_eq!(cd.admit(10, 80, 20), Some(false));
+        assert!(cd.recovering(10,70));
+        assert!(!cd.recovering(20,70));
+        assert_eq!(cd.admit(10, 80, 20), None);
+        assert!(!cd.recovering(10,90));
+        assert_eq!(cd.admit(10, 90, 20), Some(false));
     }
 
+    #[test]
+    fn recovery_is_per_uuid_and_cleared_on_world_restart(){
+        let c=MeleeCadence::default();assert_eq!(c.admit(3,10,10),Some(false));assert_eq!(c.admit(3,20,10),Some(false));assert_eq!(c.admit(3,30,10),Some(true));assert!(c.recovering(3,47));assert!(!c.recovering(4,47));assert!(!c.recovering(3,48));c.reset();assert_eq!(c.admit(3,1,10),Some(false));
+    }
     #[test]
     fn expired_clocks_release_capacity() {
         let cd = MeleeCadence::default();

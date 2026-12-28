@@ -343,3 +343,6 @@
 ## 0.7.0-preview.45 战斗格挡、装备与补给
 
 新增统一格挡（原生武器格挡能力+NPC伤害事件减免），新增战斗姿态手册保留原主动技能。战斗补给持久背包一次性初始化，NPC有限苹果/珍珠消耗；实际装备附魔、掉落低耐久，保留独占装备转移。268物品、96实体、1090份JSON。见 [COMBAT_GUARD_LOOT_ZH.md](COMBAT_GUARD_LOOT_ZH.md)。
+
+### Preview.49 checkpoint: normal-attack recovery
+The original author documents a recovery opening after three normal attacks (https://modrinth.com/mod/annoying-villagers). Previously our UUID-bound manual melee timer counted three strikes but did not create an opening except Steve's finisher. Manual fighters now pause after every third admitted melee attack, including tactical leaping/normal attacks, for the usual cooldown plus a bounded extra half-delay (8–24 ticks, independent adaptation; original does not specify one universal duration). Boss special/state transitions remain protected; native autonomous melee attack cycles and special animations are not claimed complete. Timer state resets on world start/stop, per-UUID and bounded. Five isolated Rust cadence tests passed. Actual official SDK/HMOD verification pending at this checkpoint.

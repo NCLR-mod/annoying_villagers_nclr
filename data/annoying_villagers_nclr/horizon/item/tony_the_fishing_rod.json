@@ -1,4 +1,6 @@
 {
-  "template": "minecraft:stick",
-  "max_stack_size": 1
+  "template": "minecraft:fishing_rod",
+  "components": {
+    "minecraft:max_damage": 1561
+  }
 }

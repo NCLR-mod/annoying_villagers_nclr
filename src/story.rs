@@ -1,11 +1,13 @@
 //! Independently implemented, bounded story and weapon compatibility.
 //! Persistent phase/partner tags survive chunk reload; temporary impacts expire.
 use std::{collections::{HashMap, VecDeque}, sync::Mutex};
-use mod_api::{ActiveEffect,EntityRef,EquipmentSlot,Flow,GameMode,Hand,Host,HostSide,Identifier,InteractionResult,ItemStack,LevelRef,LivingDeathEvent,ParticleKey,ParticleOptions,ProjectileImpactEvent,RightClickItemEvent,ServerHost,SoundSource,SpawnReason};
+use mod_api::{ActiveEffect,EntityRef,EquipmentSlot,FishingHookRef,Flow,GameMode,Hand,Host,HostSide,ClipBlock,ClipFluid,PlayerRef,Identifier,InteractionResult,ItemStack,LevelRef,LivingDeathEvent,ParticleKey,ParticleOptions,ProjectileImpactEvent,RightClickItemEvent,ServerHost,SoundSource,SpawnReason};
 const ALEX:&str="annoying_villagers_nclr:alex";
 const JEV:&str="annoying_villagers_nclr:jev";
 const STEVE:&str="annoying_villagers_nclr:angry_steve";
 const HOOK:&str="annoying_villagers_nclr:hook_gun";
+const ADVANCED_ROD:&str="annoying_villagers_nclr:advanced_fishing_rod";
+const TONY_ROD:&str="annoying_villagers_nclr:tony_the_fishing_rod";
 const GRAPPLE:&str="annoying_villagers_nclr:hook_skill_projectile";
 const PARTNER:&str="av_partner_";
 const HOOK_RESTORE:&str="av_hook_restore_";
@@ -17,11 +19,40 @@ struct HookAction{owner:u32,uuid:u128,target:u32,target_uuid:u128,fire_at:u64,re
 struct Impact {owner:u32,uuid:u128,target:Option<u32>,at:[f64;3],hook:bool}
 #[derive(Clone,Copy)]
 struct Pull {owner:u32,uuid:u128,level:LevelRef,target:Option<(u32,u128)>,at:[f64;3],until:u64}
+#[derive(Clone,Copy,Debug,PartialEq,Eq)]
+enum Rod{Advanced,Tony}
+impl Rod{
+ fn id(self)->&'static str{match self{Self::Advanced=>ADVANCED_ROD,Self::Tony=>TONY_ROD}}
+ fn from(id:&str)->Option<Self>{match id{ADVANCED_ROD=>Some(Self::Advanced),TONY_ROD=>Some(Self::Tony),_=>None}}
+ fn player_power(self,ground:bool)->f64{match (self,ground){(Self::Advanced,true)=>2.7,(Self::Advanced,false)=>2.0,(Self::Tony,true)=>4.1,(Self::Tony,false)=>3.1}}
+ fn target_power(self,ground:bool,distance:f64)->f64{
+  let (max,scale):(f64,f64)=match (self,ground){(Self::Advanced,true)=>(1.2,0.22),(Self::Advanced,false)=>(0.9,0.22),(Self::Tony,true)=>(2.0,0.35),(Self::Tony,false)=>(1.5,0.35)};
+  max.min((distance-0.9).max(0.)*scale)
+ }
+}
+pub(crate) fn is_grapple_rod(id:&str)->bool{Rod::from(id).is_some()}
+#[derive(Clone,Copy)]struct RodImpulse{owner:u128,mover:u32,mover_uuid:u128,hook:u32,level:LevelRef,velocity:[f64;3],rod:Rod,self_plunge:bool}
+fn source_impulse(rod:Rod,delta:[f64;3],mut velocity:[f64;3],ground:bool,self_plunge:bool)->Option<[f64;3]>{
+ let distance=delta.iter().map(|x|x*x).sum::<f64>().sqrt();
+ if !distance.is_finite()||distance<0.001{return None}
+ let mut dir=delta.map(|x|x/distance);let max_y=if ground{1.0}else{0.7};dir[1]=dir[1].clamp(-max_y,max_y);
+ let power=if self_plunge{rod.player_power(ground)}else{velocity=[0.;3];rod.target_power(ground,distance)};
+ if power<=0.{return None}
+ if ground{velocity[1]+=0.42;}
+ Some(std::array::from_fn(|i|velocity[i]+dir[i]*power))
+}
+fn own_bobber(h:&dyn ServerHost,p:PlayerRef)->Option<FishingHookRef>{
+ let owner=p.entity();let at=owner.position(h)?;let l=owner.level(h)?;
+ l.entities_in(h,at.map(|v|v-34.),at.map(|v|v+34.))?.into_iter().filter_map(|e|h.fishing_hook(e)).find(|f|f.player_owner(h)==Some(owner))
+}
+fn pullable(h:&dyn ServerHost,owner:EntityRef,t:EntityRef)->bool{
+ owner!=t&&owner.level(h)==t.level(h)&&!super::friends(h,owner,t)&&(super::skills::safe_target(h,t)||kind(h,t).as_deref()==Some("minecraft:item")&&h.item_entity(t).is_some())
+}
 #[derive(Default)]
 struct State {
     stale:VecDeque<u32>,
     now:u64, watch_until:u64, projectiles:HashMap<u32,(u128,bool,u64)>, hooks:Vec<HookAction>, queue:VecDeque<Impact>,pulls:Vec<Pull>,
-    hook_cd:HashMap<u128,u64>,
+    hook_cd:HashMap<u128,u64>,rod_impulses:Vec<RodImpulse>,
 }
 #[derive(Default)]
 pub struct Story{state:Mutex<State>,keys:Mutex<Option<(ParticleKey,ParticleKey)>>}
@@ -159,16 +190,48 @@ impl Story{
     pub fn click(&self,side:&mut HostSide,e:&mut RightClickItemEvent<'_>)->Option<Flow>{
         let HostSide::Server(host)=side else{return None};
         let host:&mut dyn ServerHost=&mut **host;
-        if e.click.hand!=Hand::Main{return None}
         let id=e.click.stack.item().id(host);
-        let rod=matches!(id.as_str(),"annoying_villagers_nclr:advanced_fishing_rod"|"annoying_villagers_nclr:tony_the_fishing_rod");if !rod&&id!=HOOK{return None}
+        if let Some(rod)=Rod::from(&id){
+            let p=host.players().server_players().into_iter().find(|p|p.uuid()==e.click.player)?;
+            let o=p.entity();if p.game_mode(host)==Some(GameMode::Spectator){return Some(Flow::Continue)}
+            // A real native FishingRod template casts normally and preserves fishing,
+            // line rendering, hook collisions and durability. Queue one source
+            // plunge only on a subsequent retract, after vanilla reel resolves.
+            if o.is_shift_key_down(host)==Some(true){return Some(Flow::Continue)}
+            let Some(hook)=own_bobber(host,p)else{return Some(Flow::Continue)};
+            let Some(level)=o.level(host)else{return Some(Flow::Continue)};
+            let(Some(at),Some(eye))=(hook.entity().position(host),o.eye_position(host))else{return Some(Flow::Continue)};
+            let target=if let Some(t)=hook.hooked_in(host){
+              if !pullable(host,o,t){return Some(Flow::Continue)}Some(t)
+            }else{
+              level.entities_in(host,at.map(|v|v-0.65),at.map(|v|v+0.65)).unwrap_or_default().into_iter().filter(|t|pullable(host,o,*t))
+               .filter_map(|t|t.position(host).map(|p|(t,super::dist2(p,at)))).min_by(|a,b|a.1.total_cmp(&b.1)).map(|(t,_)|t)
+            };
+            let(mover,velocity,self_plunge)=if let Some(t)=target{
+              let Some(pos)=t.position(host)else{return Some(Flow::Continue)};
+              let center=[pos[0],pos[1]+t.dimensions(host).map(|v|v[1]*0.5).unwrap_or(0.5),pos[2]];
+              let Some(v)=source_impulse(rod,std::array::from_fn(|i|eye[i]-center[i]),[0.;3],t.on_ground(host)==Some(true),false)else{return Some(Flow::Continue)};(t,v,false)
+            }else{
+              if p.has_item_cooldown(host,&id)==Some(true){return Some(Flow::Continue)}
+              let block=at.map(|v|v.floor()as i32);
+              if !level.is_loaded(host,block)||level.fluid_state(host,block).is_some_and(|f|host.fluid_key("minecraft:water")==Some(f.fluid)){return Some(Flow::Continue)}
+              if hook.entity().on_ground(host)!=Some(true)&&!hook.entity().velocity(host).is_some_and(|v|v.iter().map(|n|n*n).sum::<f64>()<0.001){return Some(Flow::Continue)}
+              let sight=level.clip(host,eye,at,ClipBlock::Collider,ClipFluid::None).is_some_and(|hit|hit.miss||super::dist2(hit.location,at)<=0.5);
+              if !sight{return Some(Flow::Continue)}
+              let Some(v)=source_impulse(rod,std::array::from_fn(|i|at[i]-eye[i]),o.velocity(host).unwrap_or([0.;3]),o.on_ground(host)==Some(true),true)else{return Some(Flow::Continue)};(o,v,true)
+            };
+            if let Some(uuid)=mover.known_uuid(host){if let Ok(mut s)=self.state.lock(){if s.rod_impulses.len()<24&&!s.rod_impulses.iter().any(|a|a.owner==p.uuid()&&a.hook==hook.entity().id()){
+              s.rod_impulses.push(RodImpulse{owner:p.uuid(),mover:mover.id(),mover_uuid:uuid,hook:hook.entity().id(),level,velocity,rod,self_plunge});
+            }}}
+            return Some(Flow::Continue);
+        }
+        if id!=HOOK||e.click.hand!=Hand::Main{return None}
         let p=host.players().server_players().into_iter().find(|p|p.uuid()==e.click.player)?;
         let ent=p.entity();
-        if rod&&ent.is_shift_key_down(host)==Some(true){if let Ok(mut s)=self.state.lock(){s.pulls.retain(|x|x.uuid!=p.uuid());s.projectiles.retain(|_,(u,b,_)|*u!=p.uuid()||!*b);s.queue.retain(|x|x.uuid!=p.uuid()||!x.hook);}return Some(Flow::Cancel)}
-        if !self.cooldown(p.uuid(),if rod{48}else{100}){return Some(Flow::Cancel)}
+        if !self.cooldown(p.uuid(),100){return Some(Flow::Cancel)}
         if let Some(projectile)=fire(host,ent,GRAPPLE,2.5,0.0){
             self.track(projectile,p.uuid(),true);self.watch();
-            if !rod{let _=p.set_item_cooldown(host,&id,100);}
+            let _=p.set_item_cooldown(host,&id,100);
             *e.cancellation_result=InteractionResult::SuccessServer;
         }
         Some(Flow::Cancel)
@@ -189,15 +252,26 @@ impl Story{
         if loaded&&kind=="minecraft:item_display"{if let Ok(mut s)=self.state.lock(){if s.stale.len()<256{s.stale.push_back(id);}}}
     }
     pub fn tick(&self,host:&mut dyn ServerHost,now:u64){
-        let (hits,pulls,hook_shots,hook_restores,stale)=if let Ok(mut s)=self.state.lock(){
+        let (hits,pulls,hook_shots,hook_restores,stale,rod_impulses)=if let Ok(mut s)=self.state.lock(){
             s.now=now;s.pulls.retain(|p|p.until>now);
             let count=s.queue.len().min(8);let h=s.queue.drain(..count).collect::<Vec<_>>();
             let mut shots=Vec::new();let mut restores=Vec::new();
             for h in &mut s.hooks{if !h.fired&&h.fire_at<=now{h.fired=true;shots.push(*h);}}
             s.hooks.retain(|h|{if h.restore_at<=now{restores.push(*h);false}else{true}});
             let count=s.stale.len().min(16);let stale=s.stale.drain(..count).collect::<Vec<_>>();
-            (h,s.pulls.clone(),shots,restores,stale)
+            (h,s.pulls.clone(),shots,restores,stale,std::mem::take(&mut s.rod_impulses))
         }else{return};
+        for a in rod_impulses{
+          let Some(p)=host.player(a.owner).filter(|p|p.level(host)==Some(a.level)&&p.game_mode(host)!=Some(GameMode::Spectator))else{continue};
+          // Never apply a plunge if another listener canceled the actual retraction.
+          if host.entity(a.hook).and_then(|e|host.fishing_hook(e)).is_some(){continue}
+          let Some(t)=host.entity(a.mover).filter(|t|t.known_uuid(host)==Some(a.mover_uuid)&&t.level(host)==Some(a.level))else{continue};
+          if a.self_plunge{if t!=p.entity()||t.is_alive(host)!=Some(true){continue}}else if !pullable(host,p.entity(),t){continue}
+          if let Some(pl)=host.players().server_players().into_iter().find(|pl|pl.entity()==t){let _=pl.set_velocity(host,a.velocity);}else{let _=t.set_velocity(host,a.velocity);}
+          if let (Some(l),Some(effect))=(host.living(t),host.effect_key("minecraft:levitation")){let _=l.add_effect(host,&ActiveEffect::new(effect,5,1,false,false,false));}
+          let _=t.reset_fall_distance(host);
+          if a.self_plunge{let _=p.set_item_cooldown(host,a.rod.id(),20);}
+        }
         for id in stale{if let Some(e)=host.entity(id){if kind(host,e).as_deref()==Some("minecraft:item_display")&&has(host,e,MARKER){let _=e.discard(host);}}}
         for h in hook_shots{
             if let (Some(o),Some(t))=(host.entity(h.owner),host.entity(h.target)){
@@ -251,4 +325,12 @@ mod phase_queue_tests {
         story.observe_load("minecraft:zombie",3,true);
         assert_eq!(story.state.lock().unwrap().stale.iter().copied().collect::<Vec<_>>(),vec![2]);
     }
+}
+
+#[test]fn original_rod_plunge_powers(){
+ let a=source_impulse(Rod::Advanced,[10.,0.,0.],[0.;3],true,true).unwrap();assert_eq!(a,[2.7,0.42,0.]);
+ let t=source_impulse(Rod::Tony,[10.,0.,0.],[0.;3],false,true).unwrap();assert_eq!(t,[3.1,0.,0.]);
+ assert_eq!(source_impulse(Rod::Advanced,[10.,0.,0.],[4.;3],true,false).unwrap(),[1.2,0.42,0.]);
+ assert_eq!(source_impulse(Rod::Tony,[10.,0.,0.],[4.;3],false,false).unwrap(),[1.5,0.,0.]);
+ assert!(source_impulse(Rod::Tony,[0.1,0.,0.],[0.;3],true,false).is_none());
 }

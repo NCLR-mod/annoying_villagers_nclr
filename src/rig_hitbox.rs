@@ -110,7 +110,7 @@ pub fn predicts(spec:super::rig_combo::Spec,at:V,target:V,forward:[f64;2],scale:
  assert!(!intersects(b,[[0.6,0.9,-0.8],[0.8,1.1,-0.6]]));
 }
 #[test]fn every_authorized_damage_window_has_source_geometry(){
- for code in 64..=219{if let Some(s)=super::rig_combo::by_code(code){for i in 0..s.windows.len(){assert!(!data::colliders(code,i).is_empty(),"{code}/{i}");}}}
+ for code in 64..=249{if let Some(s)=super::rig_combo::by_code(code){for i in 0..s.windows.len(){assert!(!data::colliders(code,i).is_empty(),"{code}/{i}");}}}
  // No colliders for evasive animation.
  assert!(data::colliders(178,0).is_empty());
 }

@@ -54,7 +54,7 @@ impl Legendary{
   let (Some(u),Some(l))=(o.known_uuid(h),o.level(h))else{return false};let Some(now)=l.game_time(h)else{return false};
   let ready=self.state.lock().is_ok_and(|mut s|{let t=s.npc_ready.entry(u).or_insert(now+80);if *t>now{false}else{*t=now+20;true}});
   if !ready||!l.with_random(h,|r|r.next_float()<0.1).unwrap_or(false){return false}
-  if self.ring(h,o,true){if let Ok(mut s)=self.state.lock(){s.npc_ready.insert(u,now+200);}super::poses::send(h,o,super::poses::STRIKE);super::weapon_fx::emit(h,o,super::weapon_fx::Kind::Ring);let _=o.play_sound(h,"annoying_villagers_nclr:heavy_attack_legendary_sword",1.,1.);true}else{false}
+  if self.ring(h,o,true){if let Ok(mut s)=self.state.lock(){s.npc_ready.insert(u,now+200);}super::poses::send(h,o,233);super::weapon_fx::emit(h,o,super::weapon_fx::Kind::Ring);let _=o.play_sound(h,"annoying_villagers_nclr:heavy_attack_legendary_sword",1.,1.);true}else{false}
  }
  pub fn tick(&self,h:&mut dyn ServerHost,tick:u64,earth:&super::earth::Earth){
   let old=self.state.lock().map(|mut s|std::mem::take(&mut s.rings)).unwrap_or_default();let mut keep=Vec::new();

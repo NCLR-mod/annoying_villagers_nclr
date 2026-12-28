@@ -17,7 +17,7 @@ fn signature(h:&dyn Host,e:EntityRef,kind:&str)->Option<Signature>{
  let style=rig_combo::classify(&main,&off,kind);Some(Signature{main,off,style})
 }
 #[derive(Clone)]
-struct State{owner:u128,target_id:u32,target:u128,kind:String,sig:Signature,spec:Spec,start:u64,chain:u8,next_index:u8,attempted:u8,visual:u8,active:bool,last:u64,damage:f32,forward:[f64;2],trail:[Option<super::rig_pose::Edge>;2],hit_targets:[Vec<u128>;5]}
+struct State{owner:u128,target_id:u32,target:u128,kind:String,sig:Signature,spec:Spec,start:u64,chain:u8,next_index:u8,attempted:u16,visual:u16,active:bool,last:u64,damage:f32,forward:[f64;2],trail:[Option<super::rig_pose::Edge>;2],hit_targets:[Vec<u128>;16],last_ult:u64}
 impl State{
  fn age(&self,now:u64)->u64{now.saturating_sub(self.start)}
  fn window_open(&self,i:usize,now:u64)->bool{let w=self.spec.windows[i];let age=self.age(now);(u64::from(w.start)..u64::from(w.end)).contains(&age)&&self.attempted&(1<<i)==0}
@@ -157,9 +157,10 @@ impl Combos{
    if map.len()>=MAX_STATES&&!map.contains_key(&o.id()){return false}
    let index=map.get(&o.id()).filter(|s|s.owner==owner&&s.sig==sig&&now.saturating_sub(s.last)<1200).map_or(0,|s|s.next_index);
    if approach.is_some()&&map.get(&o.id()).is_some_and(|s|s.owner==owner&&now.saturating_sub(s.last)<30){return false}
+   let last_ult=map.get(&o.id()).filter(|s|s.owner==owner).map_or(0,|s|s.last_ult);
    let spec=if let Some(spec)=approach{spec}else{let Some(normal)=choose_normal(h,o,t,sig.style,index)else{return false};normal};
    let next_index=if approach.is_some(){index}else{(spec.index+1)%rig_combo::sequence(sig.style).len()as u8};
-   map.insert(o.id(),State{owner,target_id:t.id(),target,kind:kind.into(),sig,spec,start:now,chain:1,next_index,attempted:0,visual:0,active:true,last:now,damage,forward:motion_direction(h,o,t),trail:[None;2],hit_targets:std::array::from_fn(|_|Vec::new())});
+   map.insert(o.id(),State{owner,target_id:t.id(),target,kind:kind.into(),sig,spec,start:now,chain:1,next_index,attempted:0,visual:0,active:true,last:now,damage,forward:motion_direction(h,o,t),trail:[None;2],hit_targets:std::array::from_fn(|_|Vec::new()),last_ult});
    spec
   };
   if let Ok(mut ids)=self.active_ids.lock(){ids.insert(o.id());}
@@ -265,7 +266,18 @@ impl Combos{
     // unavoidable hit. Source special/ultimate chances are 15%/10%.
     if s.chain==NORMALS_PER_CHAIN{
      let roll=((s.owner as u64).wrapping_mul(6364136223846793005)^now.wrapping_mul(1442695040888963407))%100;
+     // Source heavy finishers with actual colliders and no unsupported
+     // special-case hooks; scripted legendary/obsidian/Aegis/Blue stay in
+     // their own controllers.
+     let mut heavy=false;
+     if roll<10&&(s.last_ult==0||now.saturating_sub(s.last_ult)>=120){
+      if let Some(ult)=rig_combo::heavy_spec(s.sig.style).filter(|v|predict(h,o,t,*v)){
+       s.spec=ult;s.last_ult=now;heavy=true;
+      }
+     }
+     if !heavy{
      if let Some(code)=finisher_code(roll,rig_combo::supports_kicks(s.sig.style)&&kick_target(h,o,t)){let kick=rig_combo::by_code(code).unwrap();if predict(h,o,t,kick){s.spec=kick;}}
+     }
     }
     start_pose(h,o,t,s.spec);
    }else if s.finished(now){
@@ -295,7 +307,7 @@ mod tests{
  }
 
  #[test]fn source_chain_is_three_attacks_with_real_contact_windows(){
-  let style=Style::Basic;let spec=rig_combo::next(style,0);let mut s=State{owner:1,target_id:2,target:3,kind:"test".into(),sig:Signature{main:"minecraft:iron_sword".into(),off:String::new(),style},spec,start:100,chain:1,next_index:1,attempted:0,visual:0,active:true,last:100,damage:5.,forward:[0.,1.],trail:[None;2],hit_targets:std::array::from_fn(|_|Vec::new())};
+  let style=Style::Basic;let spec=rig_combo::next(style,0);let mut s=State{owner:1,target_id:2,target:3,kind:"test".into(),sig:Signature{main:"minecraft:iron_sword".into(),off:String::new(),style},spec,start:100,chain:1,next_index:1,attempted:0,visual:0,active:true,last:100,damage:5.,forward:[0.,1.],trail:[None;2],hit_targets:std::array::from_fn(|_|Vec::new()),last_ult:0};
   assert!(!s.window_open(0,102));assert!(s.window_open(0,103));assert!(s.window_open(0,107));assert!(!s.window_open(0,108));
   s.attempted=1;assert!(!s.window_open(0,104));
   assert!(!s.chain_ready(107));assert!(s.chain_ready(108));s.start_next(108);
@@ -315,6 +327,11 @@ mod tests{
   assert!(!rig_combo::jump_on_start(203)); // source dual longsword special stays horizontal
   for code in 184..=219{let a=rig_combo::by_code(code).unwrap();assert!(!a.windows.is_empty());assert!(a.release()<=a.duration);assert!(super::super::rig_pose::closing_distance(code,a.release())<=3.);}
   assert!(pick_approach(Style::Basic,4.,0).is_none());
+ }
+ #[test]fn original_heavy_multihit_does_not_overflow_window_masks(){
+  let s=rig_combo::heavy_spec(Style::Greatsword).unwrap();assert_eq!(s.windows.len(),15);
+  assert_eq!(s.release(),40);assert_eq!(rig_combo::damage_multiplier(s.code),2.5);
+  let mask=(1u16<<s.windows.len())-1;assert_eq!(mask.count_ones(),15);assert!(rig_combo::heavy_spec(Style::Legendary).is_none());
  }
  #[test]fn weapon_signature_and_dual_classification(){
   assert_eq!(rig_combo::classify("minecraft:iron_sword","minecraft:diamond_sword","x"),Style::DualBasic);

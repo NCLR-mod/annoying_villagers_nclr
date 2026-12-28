@@ -17,6 +17,11 @@ impl Move{
   Self::Basic(0)=>&[(5,15)],Self::Basic(1)=>&[(10,13),(14,25)],Self::Basic(2)=>&[(10,20)],Self::Basic(3)=>&[(5,15)],Self::Basic(4)=>&[(15,25)],Self::Basic(5)=>&[(6,8),(8,10),(10,12),(12,14),(14,16),(16,18),(25,35)],
   Self::Sword(0)=>&[(12,20)],Self::Sword(1)=>&[(10,18)],Self::Sword(2)=>&[(9,19)],Self::Sword(3)=>&[(5,15)],Self::Sword(4)=>&[(3,15)],Self::SwordSpecial(0)=>&[(3,16)],Self::SwordSpecial(1)=>&[(2,6),(16,18),(19,25)],Self::SwordSpecial(2)=>&[(10,20)],Self::SwordUlt(0)=>&[(10,20)],Self::SwordUlt(1)=>&[(11,15)],
   Self::Throw(0)=>&[(4,6)],Self::Throw(1)|Self::LegendThrow=>&[(10,13),(14,16)],Self::Throw(2)=>&[(6,10),(10,14)],Self::Throw(3)=>&[(11,24)],Self::Throw(4)=>&[(15,25)],Self::Throw(5)=>&[(7,27)],Self::Throw(6)=>&[(7,9),(9,12)],Self::Dash=>&[(7,20)],Self::Jump=>&[(5,15),(18,25),(28,35)],Self::Spin=>&[],_=>&[]}}
+ fn pose(self)->u8{match self{
+  Self::Basic(n)=>166+n,Self::Sword(n)=>142+n,Self::SwordSpecial(0)=>210,Self::SwordSpecial(1)=>211,Self::SwordSpecial(_)=>248,
+  Self::SwordUlt(0)=>233,Self::SwordUlt(_)=>249,Self::Throw(n)=>238+n,Self::Dash=>218,Self::Jump=>219,Self::Spin=>246,
+  Self::Field=>237,Self::Thunder=>245,Self::LegendThrow=>247
+ }}
  fn invulnerable(self)->bool{matches!(self,Self::Field|Self::Thunder|Self::SwordUlt(_)|Self::SwordSpecial(0|1))}
  fn ranged(self)->bool{matches!(self,Self::Throw(_)|Self::LegendThrow|Self::Field|Self::Thunder)}
 }
@@ -66,7 +71,7 @@ impl BlueCombat{
   if let Ok(mut s)=self.state.lock(){s.actions.insert(e.id(),Action{id:e.id(),uuid:u,target:tu,start:now,kind,mask:0});s.ready.insert(u,now+u64::from(kind.len())+12);s.previous.insert(u,kind);if s.previous.len()>128{s.previous.retain(|u,_|*u==e.known_uuid(h).unwrap_or(0));}}else{unlock(h,e);return false}
   if kind.invulnerable(){let _=e.play_sound(h,"annoying_villagers_nclr:electrify",0.85,0.9);}
   if let Some(living)=h.living(e){let _=living.swing(h,Hand::Main,true);}
-  super::poses::send(h,e,if kind.invulnerable(){super::poses::BLUE_ULT}else{super::poses::STRIKE});
+  super::poses::send(h,e,kind.pose());
   true
  }
  fn sparks(&self,h:&mut dyn ServerHost,l:LevelRef,p:[f64;3],r:f64){if let Some(k)=self.spark.lock().ok().and_then(|s|*s){let _=l.send_particles(h,&ParticleOptions::simple(k),None,p,[r,0.3,r],0.07,12);}}
@@ -90,17 +95,17 @@ impl BlueCombat{
    let elapsed=now.saturating_sub(a.start);if elapsed>=u64::from(a.kind.len()){unlock(h,o);finished.push(id);continue}let age=elapsed as u8;
    let target=h.entity_by_uuid(EntityUuid(a.target)).filter(|t|valid(h,o,*t));if target.is_none()&&!a.kind.invulnerable(){unlock(h,o);finished.push(id);continue}
    let Some(l)=o.level(h)else{continue};let Some(p)=o.position(h)else{continue};if let Some(t)=target{if let (Some(m),Some(q))=(h.mob(o),t.position(h)){let _=m.look_at(h,q);}}
-   if a.kind.invulnerable()&&age%8==0{self.sparks(h,l,[p[0],p[1]+1.,p[2]],0.8);if age%24==0{super::poses::send(h,o,super::poses::BLUE_ULT);}}
+   if a.kind.invulnerable()&&age%8==0{self.sparks(h,l,[p[0],p[1]+1.,p[2]],0.8);}
    if let Some(t)=target{
     let shot=match (a.kind,age){(Move::Throw(0),1)=>Some((true,false,0)),(Move::Throw(1),12)|(Move::LegendThrow,8)=>Some((false,true,0)),(Move::Throw(3),9)=>Some((true,true,1)),(Move::Throw(4),14)=>Some((true,false,2)),(Move::Throw(5),3)=>Some((false,true,0)),(Move::Throw(5),5)=>Some((true,false,0)),(Move::Throw(6),4)=>Some((true,true,0)),_=>None};
-    if let Some((main,off,mode))=shot{if main{tridents.boss_throw(h,o,t,EquipmentSlot::MainHand,mode);}if off{tridents.boss_throw(h,o,t,EquipmentSlot::OffHand,mode);}super::poses::send(h,o,if main&&off{super::poses::BLUE_THROW_BOTH}else if main{super::poses::BLUE_THROW_MAIN}else{super::poses::BLUE_THROW_OFF});}
+    if let Some((main,off,mode))=shot{if main{tridents.boss_throw(h,o,t,EquipmentSlot::MainHand,mode);}if off{tridents.boss_throw(h,o,t,EquipmentSlot::OffHand,mode);}}
     if matches!(a.kind,Move::Dash|Move::Jump|Move::SwordSpecial(0|1)|Move::Throw(5|6))&&age==3{if let Some(q)=t.position(h){let dx=q[0]-p[0];let dz=q[2]-p[2];let n=dx.hypot(dz).max(0.01);if n>1.5{let _=o.set_velocity(h,[dx/n*0.65,if matches!(a.kind,Move::Jump|Move::SwordSpecial(1)|Move::Throw(6)){0.45}else{0.1},dz/n*0.65]);}}}
-    if a.kind==Move::Throw(2)&&(6..16).contains(&age){if age==6{let _=o.play_sound(h,"annoying_villagers_nclr:electric_shoot",1.,1.);super::poses::send(h,o,super::poses::BLUE_BEAM);}self.beam(h,o,t);}
+    if a.kind==Move::Throw(2)&&(6..16).contains(&age){if age==6{let _=o.play_sound(h,"annoying_villagers_nclr:electric_shoot",1.,1.);}self.beam(h,o,t);}
     if matches!(a.kind,Move::Basic(4))&&age==16{if let Some(q)=t.position(h).filter(|q|super::dist2(p,*q)<=16.){tridents.strike_at(h,o,q,1.5,5.);}}
     let Some(q)=t.position(h)else{continue};let distance=super::dist2(p,q);for (i,(from,to)) in a.kind.windows().iter().copied().enumerate(){let bit=1<<i;if a.mask&bit!=0||age<from||age>to||distance>if matches!(a.kind,Move::Sword(_)|Move::SwordSpecial(_)|Move::SwordUlt(_)){12.25}else{10.24}{continue}
       if !l.clip(h,o.eye_position(h).unwrap_or(p),t.eye_position(h).unwrap_or(q),ClipBlock::Collider,ClipFluid::None).is_some_and(|hit|hit.miss){continue}a.mask|=bit;
       let damage=h.living(o).and_then(|living|living.attribute_value(h,"minecraft:attack_damage")).unwrap_or(10.).clamp(1.,24.)as f32;
-      if let Some(living)=h.living(o){let _=living.swing(h,if i%2==0{Hand::Main}else{Hand::Off},true);}if !matches!(a.kind,Move::Throw(_)|Move::LegendThrow){super::poses::send(h,o,super::poses::STRIKE);}
+      if let Some(living)=h.living(o){let _=living.swing(h,if i%2==0{Hand::Main}else{Hand::Off},true);}
       if t.hurt(h,"minecraft:mob_attack",damage,Some(o),Some(o))==Some(true)&&matches!(a.kind,Move::Sword(3)){let _=t.set_velocity(h,[0.,0.65,0.]);}
     }
     if matches!(a.kind,Move::Spin)&&matches!(age,4|5|6|7|8|10){self.sparks(h,l,p,1.2);let _=o.play_sound(h,"minecraft:item.trident.return",0.5,1.1);}
@@ -116,5 +121,10 @@ impl BlueCombat{
 }
 #[cfg(test)]mod tests{use super::*;
  #[test]fn source_blue_attack_windows(){assert_eq!(Move::Basic(5).windows().len(),7);assert_eq!(Move::Throw(2).len(),23);assert_eq!(Move::Field.len(),100);assert!(Move::Thunder.invulnerable());assert_eq!(Move::Sword(0).windows(),&[(12,20)]);}
+ #[test]fn all_blue_dedicated_actions_get_exact_source_pose(){
+  for m in (0..6).map(Move::Basic).chain((0..5).map(Move::Sword)).chain((0..3).map(Move::SwordSpecial)).chain((0..2).map(Move::SwordUlt)).chain((0..7).map(Move::Throw)).chain([Move::Dash,Move::Jump,Move::Spin,Move::Field,Move::Thunder,Move::LegendThrow]){
+   let spec=super::super::rig_combo::by_code(m.pose()).unwrap();assert_eq!(spec.duration,m.len(),"{m:?}");assert!(super::super::rig_pose::sample(m.pose(),0.).is_some());
+  }
+ }
  #[test]fn beam_collision(){assert!(ray_box([0.,1.,0.],[7.5,1.,0.],[[2.,0.,-0.2],[3.,2.,0.2]]));assert!(!ray_box([0.,1.,0.],[2.,1.,0.],[[3.,0.,-0.2],[4.,2.,0.2]]));}
 }

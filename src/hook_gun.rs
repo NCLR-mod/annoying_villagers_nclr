@@ -1,6 +1,6 @@
 //! Original HookGunItem/HookGunHookEntity gameplay (GPL-3.0,
 //! d9aadbfe). No new key: sneak-use a single gun to bind/unbind the opposite
-//! hand's pickaxe; use to launch or retrieve. Real registered projectiles,
+//! hand's supported item; use to launch or retrieve. Real registered projectiles,
 //! native collisions, rope visuals and source motor constants.
 use mod_api::*;
 use std::{collections::{HashMap,VecDeque},sync::{Arc,Mutex}};
@@ -8,6 +8,7 @@ const GUN:&str="annoying_villagers_nclr:hook_gun";
 const KIND:&str="annoying_villagers_nclr:hook_gun_hook";
 const FX:&str="annoying_villagers_nclr:hook_gun_rope";
 const BOUND:&str="av_hook_bound_item";
+const TOKEN:&str="av_hook_launch_token";
 const MAX_HOOKS:usize=32;
 const ROPE:f64=30.;
 const DESPAWN:f64=42.;
@@ -25,6 +26,12 @@ fn len(v:V)->f64{dot(v,v).sqrt()}
 fn unit(v:V)->V{let n=len(v);if n>1e-6{mul(v,1./n)}else{[0.;3]}}
 fn yaw(v:V,a:f64)->V{let (s,c)=a.to_radians().sin_cos();[v[0]*c-v[2]*s,v[1],v[0]*s+v[2]*c]}
 fn pickaxe(id:&str)->bool{id.ends_with("_pickaxe")&&Identifier::parse_namespaced(id).is_some()}
+#[derive(Clone,Copy,Debug,PartialEq,Eq)]
+enum Mode{Grapple,Snowball,Water,FireCharge,Flint,Shield}
+fn mode(id:&str)->Option<Mode>{
+ if pickaxe(id){return Some(Mode::Grapple)}
+ Some(match id{"minecraft:snowball"=>Mode::Snowball,"minecraft:water_bucket"=>Mode::Water,"minecraft:fire_charge"=>Mode::FireCharge,"minecraft:flint_and_steel"=>Mode::Flint,"minecraft:shield"=>Mode::Shield,_=>return None})
+}
 fn gun(s:&ItemStack,h:&dyn Host)->bool{s.item().id(h)==GUN}
 fn custom(h:&dyn Host,s:&ItemStack)->Compound{
  match ItemResource::of(s).value(h,&ComponentId::new("minecraft:custom_data").unwrap()){
@@ -55,9 +62,9 @@ fn bind(h:&mut dyn ServerHost,p:PlayerRef,hand:usize)->bool{
  let other=held(h,p,os);let previous=bound(h,&g);
  let mut new=other.clone();
  if let Some(s)=new.as_mut(){
-  if !pickaxe(&s.item().id(h)){msg(h,p,"钩爪牵引模式需要绑定一把镐");return true}
+  if mode(&s.item().id(h)).is_none(){msg(h,p,"当前支持镐、雪球、水桶、火焰弹、打火石和盾牌");return true}
   if s.set_count(1).is_err(){return false}
- }else if previous.is_none(){msg(h,p,"另一只手持镐，潜行右键绑定；普通右键发射");return true}
+ }else if previous.is_none(){msg(h,p,"另一只手持支持的道具，潜行右键绑定；普通右键发射");return true}
  let Some(updated)=with_bound(h,&g,new.as_ref())else{return false};
  let creative=p.has_infinite_materials(h)==Some(true);
  let mut rest=other.clone();
@@ -67,7 +74,7 @@ fn bind(h:&mut dyn ServerHost,p:PlayerRef,hand:usize)->bool{
   if rest.is_none(){rest=Some(old)}else{
    let items=p.inventory_slots(h).unwrap_or_default();
    let dest=(0..36u32).find(|i|*i!=gs&&*i!=os&&!items.iter().any(|(j,_)|i==j));
-   let Some(dest)=dest else{msg(h,p,"背包空间不足，已保留原先绑定的镐");return true};
+   let Some(dest)=dest else{msg(h,p,"背包空间不足，已保留原先绑定的道具");return true};
    return_slot=Some((dest,old));
   }
  }
@@ -77,13 +84,13 @@ fn bind(h:&mut dyn ServerHost,p:PlayerRef,hand:usize)->bool{
   if let Some((i,s))=return_slot{p.set_inventory_slot(h,i,Some(s)).map_err(|_|())?;}
   Ok::<(),()>(())
  }).is_ok();
- msg(h,p,if ok{if new.is_some(){"已绑定镐：普通右键发射/收回"}else{"已取回绑定的镐"}}else{"绑定失败，原物品未改变"});
+ msg(h,p,if ok{if new.is_some(){"已绑定道具：普通右键发射/收回"}else{"已取回绑定道具"}}else{"绑定失败，原物品未改变"});
  if ok{let _=p.entity().play_sound(h,"minecraft:item.armor.equip_leather",0.7,1.2);}true
 }
 #[derive(Clone,Copy)]
 enum Phase{Flight{id:u32,uuid:Option<u128>,until:u64},Anchor{block:[i32;3],until:u64},Returning}
 #[derive(Clone)]
-struct Hook{owner:u128,id:u32,level:LevelRef,hand:usize,tool:String,phase:Phase,pos:V}
+struct Hook{owner:u128,id:u32,level:LevelRef,hand:usize,tool:String,mode:Mode,token:String,phase:Phase,pos:V}
 #[derive(Clone,Copy)]struct Hit{projectile:u32,owner:u32,entity:Option<u32>,block:[i32;3],at:V}
 #[derive(Default)]struct State{hooks:Vec<Hook>,hits:VecDeque<Hit>,stale:VecDeque<u32>,now:u64}
 #[derive(Clone,Debug)]struct RopeFrame{owner:u32,hand:u8,phase:u8,start:V,end:V,tool:String}
@@ -100,13 +107,24 @@ impl RopeFrame{
   let start=[f(0),f(1),f(2)];let end=[f(3),f(4),f(5)];
   let n=usize::from(b[54]);if n==0||n>100||b.len()!=55+n{return None}
   let tool=std::str::from_utf8(&b[55..]).ok()?.to_owned();
-  if !pickaxe(&tool)||start.into_iter().chain(end).any(|v|!v.is_finite()||v.abs()>30_000_100.)||len(sub(end,start))>DESPAWN+4.{return None}
+  if mode(&tool).is_none()||start.into_iter().chain(end).any(|v|!v.is_finite()||v.abs()>30_000_100.)||len(sub(end,start))>DESPAWN+4.{return None}
   Some(Self{owner,hand:b[0],phase:b[1],start,end,tool})
  }
 }
 #[derive(Clone)]struct Visual{frame:RopeFrame,dim:String,tick:i64,model:Option<ModelRef>}
 #[derive(Default)]pub struct HookGun{state:Mutex<State>,visuals:Mutex<HashMap<(u32,u8),Visual>>}
 fn current_gun(h:&dyn ServerHost,p:PlayerRef,hand:usize)->Option<ItemStack>{held(h,p,slot(h,p,hand)?).filter(|s|gun(s,h))}
+fn token(h:&dyn Host,s:&ItemStack)->Option<String>{
+ match custom(h,s).get(&TOKEN.into()){Some(Tag::String(s))=>Some(s.to_string_lossy()),_=>None}
+}
+fn stamp(h:&mut dyn ServerHost,p:PlayerRef,hand:usize,g:&ItemStack,t:&str)->bool{
+ let mut s=g.clone();let mut data=custom(h,g);data.insert(TOKEN.into(),Tag::String(t.into()));
+ s.apply_components(&Compound::from([("minecraft:custom_data".into(),Tag::Compound(data))])).is_ok()
+ &&slot(h,p,hand).is_some_and(|i|p.update_inventory_slot(h,i,s).is_ok())
+}
+fn matching_gun(h:&dyn ServerHost,p:PlayerRef,k:&Hook)->Option<ItemStack>{
+ current_gun(h,p,k.hand).filter(|g|token(h,g).as_deref()==Some(k.token.as_str()))
+}
 fn projectile(h:&dyn ServerHost,id:u32,uuid:Option<u128>)->Option<EntityRef>{
  h.entity(id).filter(|e|super::kind_of(h,*e).as_deref()==Some(KIND)&&uuid.is_none_or(|u|e.known_uuid(h)==Some(u)))
 }
@@ -116,11 +134,13 @@ fn return_hook(h:&mut dyn ServerHost,hook:&mut Hook){
 }
 fn launch(h:&mut dyn ServerHost,p:PlayerRef,hand:usize,tool:&ItemStack,angle:f64,now:u64)->Option<Hook>{
  let o=p.entity();let level=o.level(h)?;let l=h.living(o)?;
- let gun_stack=current_gun(h,p,hand)?;
+ let gun_stack=current_gun(h,p,hand)?;let mode=mode(&tool.item().id(h))?;
  if p.has_infinite_materials(h)!=Some(true){
   let max=ItemResource::of(&gun_stack).value(h,&ComponentId::new("minecraft:max_damage")?);
-  if let Some(Tag::Int(n))=max{if n>0&&gun_stack.damage_component().unwrap_or(0).saturating_add(1)>=n as u32{msg(h,p,"钩爪枪耐久不足，请先取回绑定的镐再修理");return None}}
+  if let Some(Tag::Int(n))=max{if n>0&&gun_stack.damage_component().unwrap_or(0).saturating_add(1)>=n as u32{msg(h,p,"钩爪枪耐久不足，请先取回绑定道具再修理");return None}}
  }
+ let token=format!("{:032x}:{now}:{hand}",p.uuid());
+ if !stamp(h,p,hand,&gun_stack,&token){return None}
  let id=Identifier::parse_namespaced(KIND)?;
  let ammo=super::make_stack(h,"annoying_villagers_nclr:hook_gun_hook_ammo")?;
  let origin=hand_origin(h,o,hand)?;let dir=unit(yaw(o.view_vector(h)?,angle));
@@ -128,7 +148,42 @@ fn launch(h:&mut dyn ServerHost,p:PlayerRef,hand:usize,tool:&ItemStack,angle:f64
  let proj=h.spawn_projectile_from_rotation(l,&id,&ammo,0.,SPEED as f32,0.)?.entity();
  let _=proj.teleport_to(h,origin,None);let _=proj.set_velocity(h,mul(dir,SPEED+extra));
  if let Some(l)=h.living(o){let _=l.swing(h,if hand==0{Hand::Main}else{Hand::Off},true);if p.has_infinite_materials(h)!=Some(true){let _=l.hurt_and_break(h,if hand==0{EquipmentSlot::MainHand}else{EquipmentSlot::OffHand},1);}}
- Some(Hook{owner:p.uuid(),id:o.id(),level,hand,tool:tool.item().id(h),phase:Phase::Flight{id:proj.id(),uuid:proj.known_uuid(h),until:now+60},pos:origin})
+ Some(Hook{owner:p.uuid(),id:o.id(),level,hand,tool:tool.item().id(h),mode,token,phase:Phase::Flight{id:proj.id(),uuid:proj.known_uuid(h),until:now+if mode==Mode::Grapple{60}else{80}},pos:origin})
+}
+/// Resolve source entity interactions only after verifying the exact launching
+/// gun is still held. Consume/replace the binding before the effect, restoring
+/// it on a refused native shield hit. Block actions are intentionally deferred.
+fn item_hit(h:&mut dyn ServerHost,p:PlayerRef,k:&Hook,t:EntityRef,projectile:Option<EntityRef>){
+ let o=p.entity();
+ if t==o||t.level(h)!=Some(k.level)||!super::skills::safe_target(h,t)||h.living(t).is_none(){return}
+ if super::friends(h,o,t)&&!matches!(k.mode,Mode::Snowball|Mode::Water){return}
+ let Some(g)=matching_gun(h,p,k)else{return};
+ let Some(mut item)=bound(h,&g).filter(|s|s.item().id(h)==k.tool)else{return};
+ let Some(i)=slot(h,p,k.hand)else{return};
+ let mut replacement=None;
+ match k.mode{
+  Mode::Grapple=>return,
+  Mode::Snowball|Mode::FireCharge=>{},
+  Mode::Water=>{
+   let end=h.effect_key("annoying_villagers_nclr:end_fire_contact").zip(h.living(t)).is_some_and(|(e,l)|l.effect(h,e).is_some_and(|v|v.duration!=0));
+   if end||t.fire_ticks(h).unwrap_or(0)<=0{return}
+   replacement=super::make_stack(h,"minecraft:bucket");if replacement.is_none(){return}
+  }
+  Mode::Shield|Mode::Flint=>{
+   let max=match ItemResource::of(&item).value(h,&ComponentId::new("minecraft:max_damage").unwrap()){Some(Tag::Int(n)) if n>0=>n as u32,_=>return};
+   let n=item.damage().saturating_add(1);if n<max{item.set_damage(n);replacement=Some(item);}
+  }
+ }
+ let creative=p.has_infinite_materials(h)==Some(true);
+ if !creative{let Some(next)=with_bound(h,&g,replacement.as_ref())else{return};if p.update_inventory_slot(h,i,next).is_err(){return}}
+ let ok=match k.mode{
+  Mode::Snowball=>{let _=t.set_remaining_fire_ticks(h,0);super::story::effect(h,t,"minecraft:slowness",100,1);let _=t.play_sound(h,"minecraft:entity.snowball.throw",0.8,0.75);true}
+  Mode::Water=>{let ok=t.set_remaining_fire_ticks(h,0);let _=t.play_sound(h,"minecraft:item.bucket.empty",0.8,1.);ok}
+  Mode::FireCharge|Mode::Flint=>{let ok=t.set_remaining_fire_ticks(h,160);let _=t.play_sound(h,if k.mode==Mode::Flint{"minecraft:item.flintandsteel.use"}else{"minecraft:item.firecharge.use"},1.,1.);ok}
+  Mode::Shield=>{let ok=t.hurt(h,"minecraft:thrown",15.,projectile.or(Some(o)),Some(o))==Some(true);if ok{let _=t.play_sound(h,"annoying_villagers_nclr:blade_hit",0.8,0.95);}ok}
+  Mode::Grapple=>false,
+ };
+ if !ok&&!creative&&matching_gun(h,p,k).is_some(){let _=p.update_inventory_slot(h,i,g);}
 }
 fn motor(mut motion:V,eye:V,anchors:&[V],collision:bool)->V{
  let mut pull=[0.;3];let count=anchors.len().max(1)as f64;let mut close=false;
@@ -169,9 +224,9 @@ impl HookGun{
   let mut tools:Vec<(usize,ItemStack)>=Vec::new();
   for (i,s) in items.iter().enumerate(){
    if !double&&i!=hand{continue}
-   if let Some(tool)=s.as_ref().and_then(|s|bound(h,s)).filter(|s|pickaxe(&s.item().id(h))){tools.push((i,tool));}
+   if let Some(tool)=s.as_ref().and_then(|s|bound(h,s)).filter(|s|mode(&s.item().id(h)).is_some()){tools.push((i,tool));}
   }
-  if tools.is_empty(){msg(h,p,"钩爪枪：另一只手持镐，潜行右键绑定");return Some(Flow::Cancel)}
+  if tools.is_empty(){msg(h,p,"钩爪枪：另一只手持支持道具，潜行右键绑定");return Some(Flow::Cancel)}
   if !self.state.lock().is_ok_and(|s|s.hooks.len()+tools.len()<=MAX_HOOKS){msg(h,p,"当前钩爪数量已达上限");return Some(Flow::Cancel)}
   let dual=tools.len()==2;
   let mut hooks=Vec::new();
@@ -199,8 +254,16 @@ impl HookGun{
   for id in stale{if !hooks.iter().any(|v|matches!(v.phase,Phase::Flight{id:i,..} if i==id)){if let Some(e)=projectile(h,id,None){let _=e.discard(h);}}}
   for hit in hits{
    let Some(hook)=hooks.iter_mut().find(|v|matches!(v.phase,Phase::Flight{id,..} if id==hit.projectile)&&v.id==hit.owner)else{if let Some(e)=projectile(h,hit.projectile,None){let _=e.discard(h);}continue};
-   if let Phase::Flight{id,uuid,..}=hook.phase{if let Some(e)=projectile(h,id,uuid){let _=e.discard(h);}}
+   let proj=if let Phase::Flight{id,uuid,..}=hook.phase{projectile(h,id,uuid)}else{None};
    hook.pos=hit.at;
+   let valid=h.player(hook.owner).filter(|p|p.entity().id()==hook.id&&p.level(h)==Some(hook.level)&&p.game_mode(h)!=Some(GameMode::Spectator)&&p.entity().is_alive(h)==Some(true)&&matching_gun(h,*p,hook).is_some());
+   if valid.is_none(){if let Some(e)=proj{let _=e.discard(h);}hook.phase=Phase::Returning;continue}
+   if hook.mode!=Mode::Grapple{
+    if let Some(t)=hit.entity.and_then(|id|h.entity(id)){item_hit(h,valid.unwrap(),hook,t,proj);}
+    if let Some(e)=proj{let _=e.discard(h);}
+    hook.phase=Phase::Returning;continue
+   }
+   if let Some(e)=proj{let _=e.discard(h);}
    let Some(o)=h.entity(hook.id).filter(|e|e.known_uuid(h)==Some(hook.owner)&&e.level(h)==Some(hook.level))else{hook.phase=Phase::Returning;continue};
    if let Some(t)=hit.entity.and_then(|id|h.entity(id)).filter(|t|*t!=o&&!super::friends(h,o,*t)&&super::skills::safe_target(h,*t)){
     if let(Some(at),Some(pos))=(o.eye_position(h),t.position(h)){
@@ -220,7 +283,7 @@ impl HookGun{
   hooks.retain_mut(|hook|{
    let Some(p)=h.player(hook.owner).filter(|p|p.entity().id()==hook.id&&p.level(h)==Some(hook.level)&&p.game_mode(h)!=Some(GameMode::Spectator))else{return_hook(h,hook);return false};
    let o=p.entity();
-   if o.is_alive(h)!=Some(true)||current_gun(h,p,hook.hand).and_then(|s|bound(h,&s)).is_none_or(|s|s.item().id(h)!=hook.tool){return_hook(h,hook);return false}
+   if o.is_alive(h)!=Some(true)||matching_gun(h,p,hook).is_none()||(!matches!(hook.phase,Phase::Returning)&&current_gun(h,p,hook.hand).and_then(|s|bound(h,&s)).is_none_or(|s|s.item().id(h)!=hook.tool)){return_hook(h,hook);return false}
    let Some(eye)=o.eye_position(h)else{return_hook(h,hook);return false};
    match hook.phase{
     Phase::Flight{id,uuid,until}=>{
@@ -287,4 +350,19 @@ impl IPayloadHandler for HookGun{
  assert!((yaw([0.,0.,1.],20.)[0].abs()-20f64.to_radians().sin()).abs()<1e-9);
  let f=RopeFrame{owner:1,hand:0,phase:1,start:[0.;3],end:[30.,0.,0.],tool:"minecraft:iron_pickaxe".into()};
  assert!(RopeFrame::decode(&f.encode()).is_some());let mut bad=f.clone();bad.end[0]=100.;assert!(RopeFrame::decode(&bad.encode()).is_none());
+}
+
+#[test]fn original_item_binding_modes(){
+ assert_eq!(mode("minecraft:diamond_pickaxe"),Some(Mode::Grapple));
+ assert_eq!(mode("minecraft:water_bucket"),Some(Mode::Water));
+ assert_eq!(mode("minecraft:snowball"),Some(Mode::Snowball));
+ assert_eq!(mode("minecraft:fire_charge"),Some(Mode::FireCharge));
+ assert_eq!(mode("minecraft:flint_and_steel"),Some(Mode::Flint));
+ assert_eq!(mode("minecraft:shield"),Some(Mode::Shield));
+ assert_eq!(mode("minecraft:bucket"),None);
+ assert_eq!(mode("minecraft:chest"),None);
+ for tool in ["minecraft:snowball","minecraft:water_bucket","minecraft:shield"]{
+  let f=RopeFrame{owner:1,hand:1,phase:2,start:[0.;3],end:[4.,0.,0.],tool:tool.into()};
+  assert_eq!(RopeFrame::decode(&f.encode()).unwrap().tool,tool);
+ }
 }

@@ -9,6 +9,10 @@ pub(crate) const KIND:&str="annoying_villagers_nclr:hook_gun_hook";
 const FX:&str="annoying_villagers_nclr:hook_gun_rope";
 const BOUND:&str="av_hook_bound_item";
 const TOKEN:&str="av_hook_launch_token";
+// A native item_display has no inventory, pickup or collision damage. Its stack
+// is purely visual and remains distinct from the real bound item in the gun.
+const DISPLAY_KIND:&str="minecraft:item_display";
+const DISPLAY_TAG:&str="av_hook_payload_v1_";
 const MAX_HOOKS:usize=32;
 const ROPE:f64=30.;
 const DESPAWN:f64=42.;
@@ -472,7 +476,9 @@ fn bind(h:&mut dyn ServerHost,p:PlayerRef,hand:usize)->bool{
 #[derive(Clone,Copy)]
 enum Phase{Flight{id:u32,uuid:Option<u128>,until:u64},Anchor{block:[i32;3],until:u64},Returning}
 #[derive(Clone)]
-struct Hook{owner:u128,id:u32,level:LevelRef,hand:usize,tool:String,mode:Mode,token:String,phase:Phase,pos:V}
+struct DisplayLink {id:u32,uuid:u128,stack:ItemStack,at:V,rotation:[f32;2]}
+#[derive(Clone)]
+struct Hook{owner:u128,id:u32,level:LevelRef,hand:usize,tool:String,mode:Mode,token:String,phase:Phase,pos:V,display:Option<DisplayLink>,display_retry_at:u64}
 #[derive(Clone,Copy)]struct Hit{projectile:u32,owner:u32,entity:Option<u32>,block:[i32;3],face:[i32;3],at:V}
 #[derive(Default)]struct State{hooks:Vec<Hook>,hits:VecDeque<Hit>,stale:VecDeque<u32>,now:u64}
 #[derive(Clone,Debug)]struct RopeFrame{owner:u32,hand:u8,phase:u8,start:V,end:V,tool:String,projectile:u32}
@@ -494,7 +500,7 @@ impl RopeFrame{
   Some(Self{owner,hand:b[0],phase:b[1],start,end,tool,projectile})
  }
 }
-#[derive(Clone)]struct Visual{frame:RopeFrame,dim:String,tick:i64,model:Option<ModelRef>,stack:Option<ItemStack>,blockish:bool,sharp:bool}
+#[derive(Clone)]struct Visual{frame:RopeFrame,dim:String,tick:i64,stack:Option<ItemStack>,blockish:bool,sharp:bool}
 #[derive(Default)]pub struct HookGun{state:Mutex<State>,visuals:Mutex<HashMap<(u32,u8),Visual>>}
 fn current_gun(h:&dyn ServerHost,p:PlayerRef,hand:usize)->Option<ItemStack>{held(h,p,slot(h,p,hand)?).filter(|s|gun(s,h))}
 fn token(h:&dyn Host,s:&ItemStack)->Option<String>{
@@ -518,6 +524,94 @@ fn return_hook(h:&mut dyn ServerHost,hook:&mut Hook){
  if let Phase::Flight{id,uuid,..}=hook.phase{if let Some(e)=projectile(h,id,uuid){hook.pos=e.position(h).unwrap_or(hook.pos);let _=e.discard(h);}}
  hook.phase=Phase::Returning;
 }
+fn marker_tag(k:&Hook)->String{format!("{DISPLAY_TAG}{}",k.token)}
+fn valid_display_tag(tag:&str)->bool{
+ let Some(s)=tag.strip_prefix(DISPLAY_TAG)else{return false};
+ let mut p=s.split(':');
+ let Some(owner)=p.next()else{return false};let Some(tick)=p.next()else{return false};let Some(hand)=p.next()else{return false};
+ owner.len()==32&&u128::from_str_radix(owner,16).is_ok_and(|v|v!=0)&&tick.parse::<u64>().is_ok()&&matches!(hand,"0"|"1")&&p.next().is_none()
+}
+fn is_payload_marker(h:&dyn Host,e:EntityRef,tag:&str)->bool{
+ super::kind_of(h,e).as_deref()==Some(DISPLAY_KIND)&&e.tags(h).is_some_and(|tags|tags.iter().any(|t|t==tag&&valid_display_tag(t)))
+}
+fn resolve_display(h:&dyn ServerHost,k:&Hook,l:&DisplayLink)->Option<EntityRef>{
+ let tag=marker_tag(k);
+ h.entity(l.id).filter(|e|e.known_uuid(h)==Some(l.uuid)&&e.level(h)==Some(k.level)&&is_payload_marker(h,*e,&tag))
+}
+fn discard_display(h:&mut dyn ServerHost,k:&mut Hook){
+ if let Some(l)=k.display.take(){if let Some(e)=resolve_display(h,k,&l){let _=e.discard(h);}}
+}
+fn cancel_hook(h:&mut dyn ServerHost,k:&mut Hook){return_hook(h,k);discard_display(h,k);}
+/// Orient the visible payload along the rope; keep an anchored item slightly
+/// outside the solid face rather than concealing it inside the block.
+fn display_pose(start:V,end:V,anchored:bool)->(V,[f32;2]){
+ let d=sub(end,start);let dir=if len(d)>1e-6{unit(d)}else{[0.,0.,1.]};
+ let at=if anchored{sub(end,mul(dir,0.17))}else{end};
+ let yaw=(-dir[0].atan2(dir[2])).to_degrees()as f32;
+ let pitch=(-dir[1].atan2(dir[0].hypot(dir[2]))).to_degrees()as f32;
+ (at,[yaw,pitch])
+}
+fn item_transform(mode:Option<Mode>)->Transformation{
+ let rotation=match mode{
+  Some(Mode::Shield)=>[0.,1.,0.,0.],
+  Some(Mode::Grapple|Mode::Weapon)=>{let (s,c)=(22.5f32.to_radians()).sin_cos();[0.,0.,s,c]},
+  _=>[0.,0.,0.,1.],
+ };
+ Transformation{scale:[0.75;3],right_rotation:rotation,..Transformation::IDENTITY}
+}
+fn make_display(h:&mut dyn ServerHost,k:&Hook,stack:&ItemStack,at:V,rotation:[f32;2])->Option<DisplayLink>{
+ if !k.level.is_loaded(h,at.map(|v|v.floor()as i32)){return None}
+ let dim=k.level.dimension().id(h)?;let tag=marker_tag(k);
+ if !valid_display_tag(&tag){return None}
+ // Tag at creation, before publishing the visual stack, so even a crash
+ // between summon and configuration cannot leave a collectible item or an
+ // unidentifiable display in a world save. The join hook removes stale tags.
+ let nbt=Compound::from([
+  ("Tags".into(),Tag::List(vec![Tag::String(tag.as_str().into())])),
+  ("NoGravity".into(),Tag::Byte(1)),("Invulnerable".into(),Tag::Byte(1)),
+ ]);
+ let id=h.summon(&dim,DISPLAY_KIND,at,nbt)?;
+ let e=h.entity(id)?;
+ let Some(uuid)=e.uuid(h)else{let _=e.discard(h);return None};
+ if !is_payload_marker(h,e,&tag){let _=e.discard(h);return None}
+ let Some(d)=h.display(e)else{let _=e.discard(h);return None};
+ let transform=item_transform(mode_for(h,stack));
+ if !d.set_item_context(h,ItemDisplayContext::Fixed) ||
+    !d.set_transformation(h,transform) ||
+    d.set_item(h,Some(stack.clone())).ok()!=Some(true) ||
+    !e.teleport_to(h,at,Some(rotation)){
+  let _=e.discard(h);return None
+ }
+ let _=d.set_teleport_duration(h,2);
+ let _=d.set_width(h,1.5);let _=d.set_height(h,1.5);
+ Some(DisplayLink{id,uuid,stack:stack.clone(),at,rotation})
+}
+fn update_display(h:&mut dyn ServerHost,p:PlayerRef,k:&mut Hook,now:u64){
+ if matches!(k.phase,Phase::Flight{..}){discard_display(h,k);return}
+ let Some(stack)=matching_gun(h,p,k).and_then(|g|bound(h,&g)).filter(|s|s.item().id(h)==k.tool)else{discard_display(h,k);return};
+ if stack.item().id(h)=="minecraft:air"{discard_display(h,k);return}
+ let Some(start)=hand_origin(h,p.entity(),k.hand)else{discard_display(h,k);return};
+ let (at,rotation)=display_pose(start,k.pos,matches!(k.phase,Phase::Anchor{..}));
+ if !k.level.is_loaded(h,at.map(|v|v.floor()as i32)){discard_display(h,k);return}
+ if let Some(mut l)=k.display.take(){
+  if let Some(e)=resolve_display(h,k,&l){
+   let mut ok=true;
+   if stack!=l.stack{
+    let transform=item_transform(mode_for(h,&stack));
+    ok=h.display(e).is_some_and(|d|d.set_item(h,Some(stack.clone())).ok()==Some(true)&&d.set_transformation(h,transform));
+    if ok{l.stack=stack.clone();}
+   }
+   if ok&&(super::dist2(l.at,at)>0.000001||l.rotation!=rotation){
+    ok=e.teleport_to(h,at,Some(rotation));if ok{l.at=at;l.rotation=rotation;}
+   }
+   if ok{k.display=Some(l);return}
+   let _=e.discard(h);
+  }
+ }
+ if now<k.display_retry_at{return}
+ k.display_retry_at=now.saturating_add(8);
+ k.display=make_display(h,k,&stack,at,rotation);
+}
 fn launch(h:&mut dyn ServerHost,p:PlayerRef,hand:usize,tool:&ItemStack,angle:f64,now:u64)->Option<Hook>{
  let o=p.entity();let level=o.level(h)?;let l=h.living(o)?;
  let gun_stack=current_gun(h,p,hand)?;let mode=mode_for(h,tool)?;
@@ -534,7 +628,7 @@ fn launch(h:&mut dyn ServerHost,p:PlayerRef,hand:usize,tool:&ItemStack,angle:f64
  let proj=h.spawn_projectile_from_rotation(l,&id,&ammo,0.,SPEED as f32,0.)?.entity();
  let _=proj.teleport_to(h,origin,None);let _=proj.set_velocity(h,mul(dir,SPEED+extra));
  if let Some(l)=h.living(o){let _=l.swing(h,if hand==0{Hand::Main}else{Hand::Off},true);if p.has_infinite_materials(h)!=Some(true){let _=l.hurt_and_break(h,if hand==0{EquipmentSlot::MainHand}else{EquipmentSlot::OffHand},1);}}
- Some(Hook{owner:p.uuid(),id:o.id(),level,hand,tool:tool.item().id(h),mode,token,phase:Phase::Flight{id:proj.id(),uuid:proj.known_uuid(h),until:now+if mode==Mode::Grapple{60}else{80}},pos:origin})
+ Some(Hook{owner:p.uuid(),id:o.id(),level,hand,tool:tool.item().id(h),mode,token,phase:Phase::Flight{id:proj.id(),uuid:proj.known_uuid(h),until:now+if mode==Mode::Grapple{60}else{80}},pos:origin,display:None,display_retry_at:0})
 }
 /// Resolve source entity interactions only after verifying the exact launching
 /// gun is still held. Consume/replace the binding before the effect, restoring
@@ -621,7 +715,23 @@ fn motor(mut motion:V,eye:V,anchors:&[V],collision:bool)->V{
 impl HookGun{
  pub fn register(self:&Arc<Self>,r:&mut dyn Registrar){r.payload_handlers().registrar("1").optional().play_to_client(PayloadId(FX.into()),Some(self.clone()));}
  pub fn hears(&self)->bool{self.state.lock().is_ok_and(|s|!s.hooks.is_empty()||!s.stale.is_empty())}
- pub fn join(&self,e:&EntityJoinLevelEvent<'_>){if e.kind==KIND&&e.loaded_from_disk{if let Ok(mut s)=self.state.lock(){if s.stale.len()<128{s.stale.push_back(e.entity);}}}}
+ pub fn reset(&self){if let Ok(mut s)=self.state.lock(){*s=State::default();}self.clear_visuals();}
+ pub fn clear_visuals(&self){if let Ok(mut v)=self.visuals.lock(){v.clear();}}
+ pub fn stopping(&self,h:&mut dyn ServerHost){
+  let hooks=self.state.lock().map(|mut s|std::mem::take(&mut s.hooks)).unwrap_or_default();
+  for mut k in hooks{cancel_hook(h,&mut k);}
+  self.reset();
+ }
+ pub fn join(&self,h:&dyn ServerHost,e:&EntityJoinLevelEvent<'_>)->bool{
+  if !e.loaded_from_disk{return false}
+  if e.kind==DISPLAY_KIND{
+   // A display can be saved if the chunk unloaded before cleanup. Cancel
+   // only the markers this feature names, never any other user's displays.
+   return h.entity(e.entity).is_some_and(|v|v.tags(h).is_some_and(|tags|tags.iter().any(|t|valid_display_tag(t))));
+  }
+  if e.kind==KIND{if let Ok(mut s)=self.state.lock(){if s.stale.len()<128{s.stale.push_back(e.entity);}}}
+  false
+ }
  pub fn click(&self,side:&mut HostSide,e:&mut RightClickItemEvent<'_>,stun:&super::rig_stun::Stuns)->Option<Flow>{
   let HostSide::Server(h)=side else{return None};let h=&mut **h;
   let p=h.players().server_players().into_iter().find(|p|p.uuid()==e.click.player)?;
@@ -705,10 +815,10 @@ impl HookGun{
   }
   let mut active:HashMap<u128,(PlayerRef,Vec<V>)>=HashMap::new();
   hooks.retain_mut(|hook|{
-   let Some(p)=h.player(hook.owner).filter(|p|p.entity().id()==hook.id&&p.level(h)==Some(hook.level)&&p.game_mode(h)!=Some(GameMode::Spectator))else{return_hook(h,hook);return false};
+   let Some(p)=h.player(hook.owner).filter(|p|p.entity().id()==hook.id&&p.level(h)==Some(hook.level)&&p.game_mode(h)!=Some(GameMode::Spectator))else{cancel_hook(h,hook);return false};
    let o=p.entity();
-   if o.is_alive(h)!=Some(true)||matching_gun(h,p,hook).is_none()||(!matches!(hook.phase,Phase::Returning)&&current_gun(h,p,hook.hand).and_then(|s|bound(h,&s)).is_none_or(|s|s.item().id(h)!=hook.tool)){return_hook(h,hook);return false}
-   let Some(eye)=o.eye_position(h)else{return_hook(h,hook);return false};
+   if o.is_alive(h)!=Some(true)||matching_gun(h,p,hook).is_none()||(!matches!(hook.phase,Phase::Returning)&&current_gun(h,p,hook.hand).and_then(|s|bound(h,&s)).is_none_or(|s|s.item().id(h)!=hook.tool)){cancel_hook(h,hook);return false}
+   let Some(eye)=o.eye_position(h)else{cancel_hook(h,hook);return false};
    match hook.phase{
     Phase::Flight{id,uuid,until}=>{
      if let Some(e)=projectile(h,id,uuid){
@@ -727,12 +837,13 @@ impl HookGun{
      else{active.entry(hook.owner).or_insert_with(||(p,Vec::new())).1.push(hook.pos);}
     }
     Phase::Returning=>{
-     let Some(dest)=hand_origin(h,o,hook.hand)else{return false};let dir=sub(dest,hook.pos);let d=len(dir);
-     if d<=0.55{return false}
+     let Some(dest)=hand_origin(h,o,hook.hand)else{cancel_hook(h,hook);return false};let dir=sub(dest,hook.pos);let d=len(dir);
+     if d<=0.55{discard_display(h,hook);return false}
      hook.pos=add(hook.pos,mul(unit(dir),RETURN.min(d)));
     }
    }
-   if len(sub(hook.pos,eye))>DESPAWN+4.{return_hook(h,hook);return false}
+   if len(sub(hook.pos,eye))>DESPAWN+4.{cancel_hook(h,hook);return false}
+   update_display(h,p,hook,now);
    if now%2==0{Self::visualize(h,o,hook);}true
   });
   for (_, (p,anchors)) in active{
@@ -752,7 +863,6 @@ impl HookGun{
    for v in map.values().take(MAX_HOOKS){
     let f=&v.frame;if super::dist2(f.start,e.view.camera)>48.*48.{continue}
     lines.push(WorldLine::new(f.start,f.end,0xff453b34,1.8,WorldDepth::Tested));
-    if f.phase!=0{if let Some(model)=v.model{let tr=[0.6,0.,0.,-0.3,0.,0.6,0.,-0.3,0.,0.,0.6,-0.3];let _=e.draw.draw_model_instances(model,&[ModelInstance::new(f.end,tr,0xffffffff,LightCoords::FULL_BRIGHT,Overlay::NONE)]);}}
    }
   }
   let use_now=e.draw.usage();lines.truncate(use_now.line_capacity.saturating_sub(use_now.lines)as usize);if !lines.is_empty(){let _=e.draw.lines(&lines);}
@@ -765,8 +875,7 @@ impl IPayloadHandler for HookGun{
   let Some(l)=p.level(h)else{return Ok(())};let Some(tick)=l.game_time(h)else{return Ok(())};let Some(dim)=l.dimension().id(h)else{return Ok(())};
   if !p.entity().position(h).is_some_and(|at|super::dist2(at,f.start)<=64.*64.){return Ok(())}
   let stack=super::make_stack(h,&f.tool);let blockish=stack.as_ref().is_some_and(|s|h.item_block(s.item()).is_some());let sharp=stack.as_ref().and_then(|s|mode_for(h,s)).is_some_and(|m|matches!(m,Mode::Grapple|Mode::Weapon));
-  let model=f.tool.split_once(':').and_then(|(ns,name)|Identifier::parse_namespaced(&format!("{ns}:item/{name}"))).and_then(|id|h.render_assets().model(&id).ok());
-  if let Ok(mut map)=self.visuals.lock(){map.retain(|_,v|v.dim==dim&&tick>=v.tick&&tick-v.tick<7);let key=(f.owner,f.hand);if map.len()<MAX_HOOKS||map.contains_key(&key){map.insert(key,Visual{frame:f,dim,tick,model,stack,blockish,sharp});}}
+  if let Ok(mut map)=self.visuals.lock(){map.retain(|_,v|v.dim==dim&&tick>=v.tick&&tick-v.tick<7);let key=(f.owner,f.hand);if map.len()<MAX_HOOKS||map.contains_key(&key){map.insert(key,Visual{frame:f,dim,tick,stack,blockish,sharp});}}
   Ok(())
  }
 }
@@ -854,4 +963,24 @@ impl EntityRenderer for HookGun{
  assert_eq!(mode("minecraft:axolotl_bucket"),Some(Mode::FilledBucket));
  assert_eq!(face_vec(BlockFace::Up),[0,1,0]);
  assert_eq!(face_vec(BlockFace::West),[-1,0,0]);
+}
+
+#[test]fn payload_marker_only_matches_our_explicit_owner_tick_hand(){
+ let tag=format!("{DISPLAY_TAG}{:032x}:17:0",123u128);
+ assert!(valid_display_tag(&tag));
+ for bad in ["av_eye_pillar_v1_abc","av_hook_payload_v1_abc:17:0",
+             "av_hook_payload_v1_00000000000000000000000000000000:17:1",
+             "av_hook_payload_v1_00000000000000000000000000000001:17:3",
+             "av_hook_payload_v1_00000000000000000000000000000001:-1:0",
+             "av_hook_payload_v1_00000000000000000000000000000001:17:0:extra"]{
+  assert!(!valid_display_tag(bad),"{bad}");
+ }
+}
+#[test]fn payload_rotation_is_finite_and_anchor_is_outside_surface(){
+ let (a,r)=display_pose([0.,5.,0.],[10.,5.,0.],true);
+ assert!((a[0]-9.83).abs()<1e-8);assert_eq!(a[1],5.);assert!(r.iter().all(|x|x.is_finite()));
+ let (b,_)=display_pose([0.,5.,0.],[10.,5.,0.],false);assert_eq!(b,[10.,5.,0.]);
+ let (c,r)=display_pose([1.,2.,3.],[1.,2.,3.],false);assert_eq!(c,[1.,2.,3.]);assert!(r.iter().all(|x|x.is_finite()));
+ assert_eq!(item_transform(Some(Mode::Shield)).scale,[0.75;3]);
+ assert_ne!(item_transform(Some(Mode::Weapon)).right_rotation,Transformation::IDENTITY.right_rotation);
 }

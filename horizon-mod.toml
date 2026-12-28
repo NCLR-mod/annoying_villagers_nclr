@@ -9,3 +9,6 @@ side = "both"
 capabilities = ["registries"]
 wasm_memory_mib = 64
 
+[wasm]
+sha512 = "8b00fdaa51a8c5db88bae90f01fcc903efa35650538bbb1acd9349e8974dced5a7138f968ef8d0239b360bcdfdfc376695b65bb7cb560f039ad3201834f20d37"
+toolchain = "1.99.1 58cf8f9c35b355199727627d07ae34a4e2846d67"

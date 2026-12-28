@@ -8,6 +8,7 @@ import shutil
 import subprocess
 import tempfile
 import tomllib
+import zipfile
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 STD_HASHES = {
@@ -60,6 +61,14 @@ subprocess.run([str(tool), 'horizon-mod', 'build', '--wasm'], cwd=work, check=Tr
 hmod = work/'target/horizon-mod/annoying_villagers_nclr.hmod'
 subprocess.run([str(tool), 'horizon-mod', 'check', str(hmod)], cwd=work, check=True)
 subprocess.run([str(verifier), str(args.std_dir.resolve()), str(hmod)], cwd=work, check=True)
+with zipfile.ZipFile(hmod) as packed:
+    if packed.testzip() is not None:
+        raise SystemExit('Bad HMOD ZIP CRC')
+    manifest = tomllib.loads(packed.read('horizon-mod.toml').decode())
+    if (manifest['id'], manifest['name'], manifest['version']) != ('annoying_villagers_nclr', '烦人的村民', args.version):
+        raise SystemExit('HMOD identity changed; refusing to deliver')
+    if manifest['wasm']['sha512'] != hashlib.sha512(packed.read('mod.wasm')).hexdigest():
+        raise SystemExit('WASM manifest checksum mismatch')
 args.output.mkdir(parents=True, exist_ok=True)
 out = args.output/'烦人的村民.hmod'
 if out.exists():

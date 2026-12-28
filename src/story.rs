@@ -1,7 +1,7 @@
 //! Independently implemented, bounded story and weapon compatibility.
 //! Persistent phase/partner tags survive chunk reload; temporary impacts expire.
 use std::{collections::{HashMap, VecDeque}, sync::Mutex};
-use mod_api::{ActiveEffect,EntityRef,EquipmentSlot,FishingHookRef,Flow,GameMode,Hand,Host,HostSide,ClipBlock,ClipFluid,PlayerRef,Identifier,InteractionResult,ItemStack,LevelRef,LivingDeathEvent,ParticleKey,ParticleOptions,ProjectileImpactEvent,RightClickItemEvent,ServerHost,SoundSource,SpawnReason};
+use mod_api::{ActiveEffect,EntityRef,EquipmentSlot,FishingHookRef,Flow,GameMode,Hand,Host,HostSide,ClipBlock,ClipFluid,PlayerRef,Identifier,InteractionResult,ItemStack,ItemEntityRef,ItemKey,LevelRef,LivingDeathEvent,ParticleKey,ParticleOptions,ProjectileImpactEvent,RightClickItemEvent,RandomSource,ServerHost,SoundSource,SpawnReason};
 const ALEX:&str="annoying_villagers_nclr:alex";
 const JEV:&str="annoying_villagers_nclr:jev";
 const STEVE:&str="annoying_villagers_nclr:angry_steve";
@@ -32,6 +32,67 @@ impl Rod{
 }
 pub(crate) fn is_grapple_rod(id:&str)->bool{Rod::from(id).is_some()}
 #[derive(Clone,Copy)]struct RodImpulse{owner:u128,mover:u32,mover_uuid:u128,hook:u32,level:LevelRef,velocity:[f64;3],rod:Rod,self_plunge:bool}
+const MAX_PLAYER_RODS:usize=24;
+const STICKY_RANGE:f64=32.0;
+const STICKY_LIFE:u64=140;
+#[derive(Clone,Copy,Debug,PartialEq,Eq)]
+struct StickyTarget{id:u32,uuid:u128}
+#[derive(Clone,Copy)]
+struct ItemTarget{entity:StickyTarget,key:ItemKey,count:u32}
+#[derive(Clone,Copy)]
+struct PendingReel{owner:u128,owner_id:u32,level:LevelRef,hook:u32,rod:Rod,at:[f64;3],sticky:Option<StickyTarget>,item:Option<ItemTarget>,queued:u64}
+#[derive(Clone,Copy)]
+enum RodMode{Returning([f64;3]),Sticky(StickyTarget),Item(ItemTarget)}
+#[derive(Clone,Copy)]
+struct PlayerRod{owner_id:u32,level:LevelRef,rod:Rod,mode:RodMode,started:u64,last_action:u64}
+fn player_return_step(at:[f64;3],eye:[f64;3])->([f64;3],bool){
+ let d=super::dist2(at,eye).sqrt();
+ if !d.is_finite()||d<=0.65+1.35{return(eye,true)}
+ (std::array::from_fn(|i|at[i]+(eye[i]-at[i])*1.35/d),false)
+}
+fn sticky_roll(probability_roll:f32,attach_roll:f32)->bool{
+ probability_roll.is_finite()&&attach_roll.is_finite()&&attach_roll<0.30+0.20*probability_roll.clamp(0.,1.)
+}
+fn sticky_chance(h:&mut dyn ServerHost,level:LevelRef)->bool{
+ level.with_random(h,|rng|sticky_roll(rng.next_float(),rng.next_float())).unwrap_or(false)
+}
+fn push_velocity(rotation:[f32;2],mut velocity:[f64;3],ground:bool)->Option<[f64;3]>{
+ if !rotation.iter().all(|v|v.is_finite())||!velocity.iter().all(|v|v.is_finite()){return None}
+ let(yaw,pitch)=((rotation[0] as f64).to_radians(),(rotation[1] as f64).to_radians());
+ let dir=[-yaw.sin()*pitch.cos(),-pitch.sin(),yaw.cos()*pitch.cos()];
+ let power=if ground{2.0}else{1.5};
+ if ground{velocity[1]+=0.35;}
+ Some(std::array::from_fn(|i|velocity[i]+dir[i]*power))
+}
+fn held_rod(h:&dyn Host,o:EntityRef,rod:Rod)->bool{
+ [EquipmentSlot::MainHand,EquipmentSlot::OffHand].into_iter().any(|slot|super::skills::stack_is(h,o,slot,rod.id()))
+}
+fn sticky_valid(h:&dyn ServerHost,o:EntityRef,t:StickyTarget)->Option<EntityRef>{
+ let e=h.entity(t.id).filter(|v|v.known_uuid(h)==Some(t.uuid)&&h.living(*v).is_some()&&pullable(h,o,*v))?;
+ let (p,at)=(o.position(h)?,e.position(h)?);if super::dist2(p,at)>STICKY_RANGE*STICKY_RANGE{return None}
+ let eye=o.eye_position(h)?;let center=[at[0],at[1]+e.dimensions(h)?.get(1)?*0.65,at[2]];
+ let hit=o.level(h)?.clip(h,eye,center,ClipBlock::Collider,ClipFluid::None)?;
+ (hit.miss||super::dist2(hit.location,center)<0.35).then_some(e)
+}
+fn collectible_for(owner:u128,target:Option<u128>,delay:i32)->bool{
+ delay!=32767&&target.is_none_or(|u|u==owner)
+}
+fn valid_return_item(h:&dyn ServerHost,p:PlayerRef,t:ItemTarget)->Option<(EntityRef,ItemEntityRef)>{
+ let e=h.entity(t.entity.id).filter(|e|e.known_uuid(h)==Some(t.entity.uuid)&&e.level(h)==p.level(h))?;
+ let item=h.item_entity(e)?;
+ let stack=item.stack(h)?;
+ if !collectible_for(p.uuid(),item.target(h),item.pickup_delay(h)?)||stack.count()==0||stack.item()!=t.key||stack.count()!=t.count{return None}
+ let (a,b)=(e.position(h)?,p.entity().position(h)?);
+ (super::dist2(a,b)<=48.*48.).then_some((e,item))
+}
+fn rod_move(h:&mut dyn ServerHost,e:EntityRef,v:[f64;3],levitate:bool)->bool{
+ let ok=if let Some(p)=h.players().server_players().into_iter().find(|p|p.entity()==e){p.set_velocity(h,v)}else{e.set_velocity(h,v)};
+ if ok{
+  if levitate{if let (Some(l),Some(k))=(h.living(e),h.effect_key("minecraft:levitation")){let _=l.add_effect(h,&ActiveEffect::new(k,5,1,false,false,false));}}
+  let _=e.reset_fall_distance(h);
+ }
+ ok
+}
 fn source_impulse(rod:Rod,delta:[f64;3],mut velocity:[f64;3],ground:bool,self_plunge:bool)->Option<[f64;3]>{
  let distance=delta.iter().map(|x|x*x).sum::<f64>().sqrt();
  if !distance.is_finite()||distance<0.001{return None}
@@ -53,6 +114,7 @@ struct State {
     stale:VecDeque<u32>,
     now:u64, watch_until:u64, projectiles:HashMap<u32,(u128,bool,u64)>, hooks:Vec<HookAction>, queue:VecDeque<Impact>,pulls:Vec<Pull>,
     hook_cd:HashMap<u128,u64>,rod_impulses:Vec<RodImpulse>,
+    pending_reels:Vec<PendingReel>,player_rods:HashMap<u128,PlayerRod>,
 }
 #[derive(Default)]
 pub struct Story{state:Mutex<State>,keys:Mutex<Option<(ParticleKey,ParticleKey)>>}
@@ -187,6 +249,102 @@ impl Story{
     fn cooldown(&self,uuid:u128,ticks:u64)->bool{
         if let Ok(mut s)=self.state.lock(){let now=s.now;let m=&mut s.hook_cd;m.retain(|_,v|*v>now);if m.len()>=128||m.contains_key(&uuid){return false}m.insert(uuid,now+ticks);true}else{false}
     }
+    /// The native player hook cannot be moved or custom-cast by the pinned
+    /// host (teleport is a no-op for Target::Hook). Its real retract remains
+    /// authoritative. The subsequent line is visual-only; a sticky target is
+    /// an ephemeral UUID-bound combat session, not a duplicated bobber.
+    fn clear_player_rod(&self,h:&mut dyn ServerHost,p:PlayerRef){
+      let removed=self.state.lock().ok().and_then(|mut s|s.player_rods.remove(&p.uuid())).is_some();
+      if removed{if let Some(at)=p.entity().eye_position(h){super::npc_rods::send_visual(h,p.entity(),2,false,at);}}
+    }
+    pub fn stop_player_rods(&self){if let Ok(mut s)=self.state.lock(){s.player_rods.clear();s.pending_reels.clear();s.rod_impulses.clear();}}
+    fn repeat_sticky(&self,h:&mut dyn ServerHost,p:PlayerRef,rod:Rod,hand:Hand)->Option<Flow>{
+      let mut session=self.state.lock().ok()?.player_rods.get(&p.uuid()).copied()?;
+      let Some(now)=self.state.lock().ok().map(|s|s.now)else{return None};
+      let o=p.entity();
+      let RodMode::Sticky(target)=session.mode else{self.clear_player_rod(h,p);return None};
+      let slot=if hand==Hand::Main{EquipmentSlot::MainHand}else{EquipmentSlot::OffHand};
+      if rod!=Rod::Tony||session.owner_id!=o.id()||o.level(h)!=Some(session.level)||o.is_alive(h)!=Some(true)||now.saturating_sub(session.started)>STICKY_LIFE||o.is_shift_key_down(h)==Some(true)||!super::skills::stack_is(h,o,slot,rod.id()){
+        self.clear_player_rod(h,p);return None
+      }
+      let Some(t)=sticky_valid(h,o,target)else{self.clear_player_rod(h,p);return None};
+      if now.saturating_sub(session.last_action)<3{return Some(Flow::Cancel)}
+      let (Some(op),Some(tp),Some(eye),Some(l))=(o.position(h),t.position(h),o.eye_position(h),h.living(o))else{self.clear_player_rod(h,p);return None};
+      let center=[tp[0],tp[1]+t.dimensions(h).map(|v|v[1]*0.5).unwrap_or(0.5),tp[2]];
+      let ground=t.on_ground(h)==Some(true);
+      let close=super::dist2(op,tp)<=4.;
+      let v=if close{o.rotation(h).and_then(|r|push_velocity(r,t.velocity(h).unwrap_or([0.;3]),ground))}
+            else{source_impulse(rod,std::array::from_fn(|i|eye[i]-center[i]),[0.;3],ground,false)};
+      let Some(v)=v else{self.clear_player_rod(h,p);return None};
+      // One successful click, one physical impulse and one real five-point
+      // native durability event; no fake items, projectiles or extra damage.
+      if !rod_move(h,t,v,!close){self.clear_player_rod(h,p);return None}
+      if p.has_infinite_materials(h)!=Some(true){let _=l.hurt_and_break(h,slot,5);}
+      let _=l.swing(h,hand,true);
+      let _=session.level.play_sound(h,"minecraft:entity.fishing_bobber.retrieve",op,SoundSource::Neutral,1.,0.5);
+      session.last_action=now;session.started=now;
+      if !held_rod(h,o,rod){self.clear_player_rod(h,p);return Some(Flow::Cancel)}
+      if !sticky_chance(h,session.level){session.mode=RodMode::Returning(center);}
+      if let Ok(mut s)=self.state.lock(){if s.player_rods.contains_key(&p.uuid()){s.player_rods.insert(p.uuid(),session);}}
+      Some(Flow::Cancel)
+    }
+    fn tick_player_rods(&self,h:&mut dyn ServerHost,now:u64,pending:Vec<PendingReel>,impulses:&[(u128,u32,u32)]){
+      for a in pending{
+        if now.saturating_sub(a.queued)>3||h.entity(a.hook).and_then(|e|h.fishing_hook(e)).is_some(){continue}
+        let Some(p)=h.player(a.owner).filter(|p|p.entity().id()==a.owner_id&&p.level(h)==Some(a.level)&&p.game_mode(h)!=Some(GameMode::Spectator))else{continue};
+        let o=p.entity();if !held_rod(h,o,a.rod)||o.is_alive(h)!=Some(true)||own_bobber(h,p).is_some(){continue}
+        let mode=if let Some(t)=a.item.filter(|t|valid_return_item(h,p,*t).is_some()&&self.state.lock().is_ok_and(|s|!s.player_rods.iter().any(|(u,v)|*u!=a.owner&&matches!(v.mode,RodMode::Item(i) if i.entity.uuid==t.entity.uuid)))){
+          RodMode::Item(t)
+        }else if let Some(t)=a.sticky.filter(|t|impulses.contains(&(a.owner,a.hook,t.id))&&sticky_valid(h,o,*t).is_some()){
+          if sticky_chance(h,a.level){RodMode::Sticky(t)}else{RodMode::Returning(a.at)}
+        }else{RodMode::Returning(a.at)};
+        if let Ok(mut s)=self.state.lock(){if s.player_rods.len()<MAX_PLAYER_RODS||s.player_rods.contains_key(&a.owner){s.player_rods.insert(a.owner,PlayerRod{owner_id:a.owner_id,level:a.level,rod:a.rod,mode,started:now,last_action:now});}}
+      }
+      let sessions=self.state.lock().map(|s|s.player_rods.clone()).unwrap_or_default();
+      for (owner,mut a) in sessions{
+        let Some(p)=h.player(owner).filter(|p|p.entity().id()==a.owner_id&&p.level(h)==Some(a.level)&&p.game_mode(h)!=Some(GameMode::Spectator))else{if let Ok(mut s)=self.state.lock(){s.player_rods.remove(&owner);}continue};
+        let o=p.entity();let Some(eye)=o.eye_position(h)else{self.clear_player_rod(h,p);continue};
+        let eye=[eye[0],eye[1]-0.1,eye[2]];
+        if !held_rod(h,o,a.rod)||o.is_alive(h)!=Some(true)||now.saturating_sub(a.started)>STICKY_LIFE{self.clear_player_rod(h,p);continue}
+        let end=match a.mode{
+          RodMode::Returning(at)=>{
+            if super::dist2(at,eye)>48.*48.{self.clear_player_rod(h,p);continue}
+            let(next,done)=player_return_step(at,eye);
+            if done{self.clear_player_rod(h,p);continue}
+            a.mode=RodMode::Returning(next);next
+          }
+          RodMode::Sticky(target)=>{
+            let Some(t)=sticky_valid(h,o,target)else{self.clear_player_rod(h,p);continue};
+            let Some(tp)=t.position(h)else{self.clear_player_rod(h,p);continue};
+            [tp[0],tp[1]+t.dimensions(h).map(|v|v[1]*0.65).unwrap_or(0.5),tp[2]]
+          }
+          RodMode::Item(target)=>{
+            // Move the actual existing item entity. Never copy or replace its
+            // stack; a full bag, event veto, owner restriction, unload, or a
+            // blocked path leaves the original item untouched on the ground.
+            let Some((e,item))=valid_return_item(h,p,target)else{self.clear_player_rod(h,p);continue};
+            let Some(at)=e.position(h)else{self.clear_player_rod(h,p);continue};
+            let (next,done)=player_return_step(at,eye);
+            let from=[at[0],at[1]+0.1,at[2]];
+            let dest=[next[0],next[1]+0.1,next[2]];
+            if !a.level.is_loaded(h,next.map(|v|v.floor()as i32))||
+               !a.level.clip(h,from,dest,ClipBlock::Collider,ClipFluid::None).is_some_and(|hit|hit.miss){
+                self.clear_player_rod(h,p);continue
+            }
+            if !e.teleport_to(h,next,None)||!e.position(h).is_some_and(|p|super::dist2(p,next)<0.01){self.clear_player_rod(h,p);continue}
+            if done{
+              // The engine performs the one real pickup, including metadata,
+              // count remainder, target/delay and other mods' cancellation.
+              let _=p.touch_item(h,item);
+              self.clear_player_rod(h,p);continue
+            }
+            next
+          }
+        };
+        super::npc_rods::send_visual(h,o,1,false,end);
+        if let Ok(mut s)=self.state.lock(){if s.player_rods.contains_key(&owner){s.player_rods.insert(owner,a);}}
+      }
+    }
     pub fn click(&self,side:&mut HostSide,e:&mut RightClickItemEvent<'_>)->Option<Flow>{
         let HostSide::Server(host)=side else{return None};
         let host:&mut dyn ServerHost=&mut **host;
@@ -197,16 +355,35 @@ impl Story{
             // A real native FishingRod template casts normally and preserves fishing,
             // line rendering, hook collisions and durability. Queue one source
             // plunge only on a subsequent retract, after vanilla reel resolves.
-            if o.is_shift_key_down(host)==Some(true){return Some(Flow::Continue)}
-            let Some(hook)=own_bobber(host,p)else{return Some(Flow::Continue)};
+            let Some(hook)=own_bobber(host,p)else{
+              if let Some(flow)=self.repeat_sticky(host,p,rod,e.click.hand){*e.cancellation_result=InteractionResult::SuccessServer;return Some(flow)}
+              return Some(Flow::Continue)
+            };
+            self.clear_player_rod(host,p);
             let Some(level)=o.level(host)else{return Some(Flow::Continue)};
             let(Some(at),Some(eye))=(hook.entity().position(host),o.eye_position(host))else{return Some(Flow::Continue)};
+            // Queue the visual for every real native reel, including sneak
+            // and ordinary fishing. Confirmation is deferred until the hook
+            // has actually disappeared; never show a canceled reel.
+            if let Ok(mut s)=self.state.lock(){
+              let now=s.now;
+              if s.pending_reels.len()<MAX_PLAYER_RODS&&!s.pending_reels.iter().any(|a|a.owner==p.uuid()&&a.hook==hook.entity().id()){
+                s.pending_reels.push(PendingReel{owner:p.uuid(),owner_id:o.id(),level,hook:hook.entity().id(),rod,at,sticky:None,item:None,queued:now});
+              }
+            }
             let target=if let Some(t)=hook.hooked_in(host){
               if !pullable(host,o,t){return Some(Flow::Continue)}Some(t)
             }else{
               level.entities_in(host,at.map(|v|v-0.65),at.map(|v|v+0.65)).unwrap_or_default().into_iter().filter(|t|pullable(host,o,*t))
                .filter_map(|t|t.position(host).map(|p|(t,super::dist2(p,at)))).min_by(|a,b|a.1.total_cmp(&b.1)).map(|(t,_)|t)
             };
+            // Tony collects the actual hooked dropped stack even on a
+            // sneaking reel. Keep other owners' restricted pickup intact.
+            if rod==Rod::Tony {
+              let candidate=target.and_then(|t|{let stack=host.item_entity(t)?.stack(host)?;Some(ItemTarget{entity:StickyTarget{id:t.id(),uuid:t.known_uuid(host)?},key:stack.item(),count:stack.count()})}).filter(|t|valid_return_item(host,p,*t).is_some());
+              if let Some(t)=candidate{if let Ok(mut s)=self.state.lock(){if let Some(a)=s.pending_reels.iter_mut().find(|a|a.owner==p.uuid()&&a.hook==hook.entity().id()){a.item=Some(t);}}}
+            }
+            if o.is_shift_key_down(host)==Some(true){return Some(Flow::Continue)}
             let(mover,velocity,self_plunge)=if let Some(t)=target{
               let Some(pos)=t.position(host)else{return Some(Flow::Continue)};
               let center=[pos[0],pos[1]+t.dimensions(host).map(|v|v[1]*0.5).unwrap_or(0.5),pos[2]];
@@ -220,8 +397,12 @@ impl Story{
               if !sight{return Some(Flow::Continue)}
               let Some(v)=source_impulse(rod,std::array::from_fn(|i|at[i]-eye[i]),o.velocity(host).unwrap_or([0.;3]),o.on_ground(host)==Some(true),true)else{return Some(Flow::Continue)};(o,v,true)
             };
+            let living_target=host.living(mover).is_some();
             if let Some(uuid)=mover.known_uuid(host){if let Ok(mut s)=self.state.lock(){if s.rod_impulses.len()<24&&!s.rod_impulses.iter().any(|a|a.owner==p.uuid()&&a.hook==hook.entity().id()){
               s.rod_impulses.push(RodImpulse{owner:p.uuid(),mover:mover.id(),mover_uuid:uuid,hook:hook.entity().id(),level,velocity,rod,self_plunge});
+              if rod==Rod::Tony&&!self_plunge&&living_target{
+                if let Some(a)=s.pending_reels.iter_mut().find(|a|a.owner==p.uuid()&&a.hook==hook.entity().id()){a.sticky=Some(StickyTarget{id:mover.id(),uuid});}
+              }
             }}}
             return Some(Flow::Continue);
         }
@@ -252,26 +433,28 @@ impl Story{
         if loaded&&kind=="minecraft:item_display"{if let Ok(mut s)=self.state.lock(){if s.stale.len()<256{s.stale.push_back(id);}}}
     }
     pub fn tick(&self,host:&mut dyn ServerHost,now:u64){
-        let (hits,pulls,hook_shots,hook_restores,stale,rod_impulses)=if let Ok(mut s)=self.state.lock(){
+        let (hits,pulls,hook_shots,hook_restores,stale,rod_impulses,pending_reels)=if let Ok(mut s)=self.state.lock(){
             s.now=now;s.pulls.retain(|p|p.until>now);
             let count=s.queue.len().min(8);let h=s.queue.drain(..count).collect::<Vec<_>>();
             let mut shots=Vec::new();let mut restores=Vec::new();
             for h in &mut s.hooks{if !h.fired&&h.fire_at<=now{h.fired=true;shots.push(*h);}}
             s.hooks.retain(|h|{if h.restore_at<=now{restores.push(*h);false}else{true}});
             let count=s.stale.len().min(16);let stale=s.stale.drain(..count).collect::<Vec<_>>();
-            (h,s.pulls.clone(),shots,restores,stale,std::mem::take(&mut s.rod_impulses))
+            (h,s.pulls.clone(),shots,restores,stale,std::mem::take(&mut s.rod_impulses),std::mem::take(&mut s.pending_reels))
         }else{return};
+        let mut moved=Vec::new();
         for a in rod_impulses{
           let Some(p)=host.player(a.owner).filter(|p|p.level(host)==Some(a.level)&&p.game_mode(host)!=Some(GameMode::Spectator))else{continue};
           // Never apply a plunge if another listener canceled the actual retraction.
           if host.entity(a.hook).and_then(|e|host.fishing_hook(e)).is_some(){continue}
           let Some(t)=host.entity(a.mover).filter(|t|t.known_uuid(host)==Some(a.mover_uuid)&&t.level(host)==Some(a.level))else{continue};
           if a.self_plunge{if t!=p.entity()||t.is_alive(host)!=Some(true){continue}}else if !pullable(host,p.entity(),t){continue}
-          if let Some(pl)=host.players().server_players().into_iter().find(|pl|pl.entity()==t){let _=pl.set_velocity(host,a.velocity);}else{let _=t.set_velocity(host,a.velocity);}
-          if let (Some(l),Some(effect))=(host.living(t),host.effect_key("minecraft:levitation")){let _=l.add_effect(host,&ActiveEffect::new(effect,5,1,false,false,false));}
-          let _=t.reset_fall_distance(host);
-          if a.self_plunge{let _=p.set_item_cooldown(host,a.rod.id(),20);}
+          if rod_move(host,t,a.velocity,true){
+            moved.push((a.owner,a.hook,a.mover));
+            if a.self_plunge{let _=p.set_item_cooldown(host,a.rod.id(),20);}
+          }
         }
+        self.tick_player_rods(host,now,pending_reels,&moved);
         for id in stale{if let Some(e)=host.entity(id){if kind(host,e).as_deref()==Some("minecraft:item_display")&&has(host,e,MARKER){let _=e.discard(host);}}}
         for h in hook_shots{
             if let (Some(o),Some(t))=(host.entity(h.owner),host.entity(h.target)){
@@ -333,4 +516,16 @@ mod phase_queue_tests {
  assert_eq!(source_impulse(Rod::Advanced,[10.,0.,0.],[4.;3],true,false).unwrap(),[1.2,0.42,0.]);
  assert_eq!(source_impulse(Rod::Tony,[10.,0.,0.],[4.;3],false,false).unwrap(),[1.5,0.,0.]);
  assert!(source_impulse(Rod::Tony,[0.1,0.,0.],[0.;3],true,false).is_none());
+}
+
+
+#[test]
+fn player_rod_source_return_and_sticky(){
+ let (p,end)=player_return_step([10.,0.,0.],[0.;3]);assert!(!end);assert!((p[0]-8.65).abs()<1e-9);
+ assert_eq!(player_return_step([0.5,0.,0.],[0.;3]),([0.;3],true));
+ assert!(sticky_roll(0.,0.29));assert!(!sticky_roll(0.,0.31));assert!(sticky_roll(1.,0.49));assert!(!sticky_roll(1.,0.51));
+ let p=push_velocity([0.,0.],[0.;3],true).unwrap();assert!((p[1]-0.35).abs()<1e-9&&(p[2]-2.).abs()<1e-9);
+ let p=push_velocity([90.,0.],[0.;3],false).unwrap();assert!((p[0]+1.5).abs()<1e-9&&p[2].abs()<1e-9);
+ assert!(push_velocity([f32::NAN,0.],[0.;3],false).is_none());
+ assert!(collectible_for(1,None,0));assert!(collectible_for(1,Some(1),10));assert!(!collectible_for(1,Some(2),0));assert!(!collectible_for(1,None,32767));
 }

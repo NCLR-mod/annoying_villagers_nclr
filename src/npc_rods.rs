@@ -13,6 +13,7 @@ const MAX:usize=48;
 const MAX_WAIT:u64=55;
 const VISUAL_CHANNEL:&str="annoying_villagers_nclr:npc_tony_visual";
 const JESSICA_MODEL:&str="annoying_villagers_nclr:item/jessica_the_dark_shield";
+const RETURN_FLOAT:&str="annoying_villagers_nclr:item/rod_return_float";
 const RANGE:f64=32.;
 pub fn supports(k:&str)->bool{matches!(k,STEVE|ANGRY)}
 fn phase_allowed(k:&str,done:bool)->bool{k==ANGRY||k==STEVE&&done}
@@ -166,7 +167,7 @@ fn return_step(cursor:[f64;3],destination:[f64;3])->([f64;3],bool){
  if dist<=0.55+1.85{return(destination,true)}
  (std::array::from_fn(|i|cursor[i]+dir[i]*1.85),false)
 }
-fn send_visual(h:&mut dyn ServerHost,o:EntityRef,phase:u8,shield:bool,end:[f64;3]){
+pub(crate) fn send_visual(h:&mut dyn ServerHost,o:EntityRef,phase:u8,shield:bool,end:[f64;3]){
  let(Some(level),Some(start))=(o.level(h),cast_origin(h,o))else{return};
  let f=RodFrame{owner:o.id(),phase,shield,start,end};let b=f.encode();
  if RodFrame::decode(&b).is_none(){return}
@@ -200,12 +201,21 @@ impl NpcRods{
     // Outbound line is the actual native NPC bobber; only the original
     // client-side return needs a custom line after native reel removes it.
     if f.phase==1{lines.push(WorldLine::new(f.start,f.end,0xff30251e,1.5,WorldDepth::Tested));}
-    if f.shield{if let Some(model)=v.model{
+    if let Some(model)=v.model{
+     if f.shield{
       let yaw=(f.end[0]-f.start[0]).atan2(f.end[2]-f.start[2])+(now.rem_euclid(18) as f64*std::f64::consts::TAU/18.);
       let(c,s)=(yaw.cos()as f32*0.8,yaw.sin()as f32*0.8);
       let tr=[c,0.,s,-(c+s)*0.5,0.,0.8,0.,-0.4,-s,0.,c,-(c-s)*0.5];
       let _=e.draw.draw_model_instances(model,&[ModelInstance::new(f.end,tr,0xffffffff,LightCoords::FULL_BRIGHT,Overlay::NONE)]);
-    }}
+     }else if f.phase==1{
+      // Reuse the actual built-in vanilla eight-pixel hook sprite through
+      // a generated model rather than painting a new float or spawning one.
+      let yaw=(e.view.camera[0]-f.end[0]).atan2(e.view.camera[2]-f.end[2]);
+      let(c,s)=(yaw.cos()as f32*0.25,yaw.sin()as f32*0.25);
+      let tr=[c,0.,s,-(c+s)*0.5,0.,0.25,0.,-0.125,-s,0.,c,-(c-s)*0.5];
+      let _=e.draw.draw_model_instances(model,&[ModelInstance::new(f.end,tr,0xffffffff,LightCoords::FULL_BRIGHT,Overlay::NONE)]);
+     }
+    }
    }
   }
   let usage=e.draw.usage();lines.truncate(usage.line_capacity.saturating_sub(usage.lines)as usize);if !lines.is_empty(){let _=e.draw.lines(&lines);}
@@ -338,7 +348,7 @@ impl IPayloadHandler for NpcRods{
   let Some(l)=p.level(h)else{return Ok(())};let Some(tick)=l.game_time(h)else{return Ok(())};let Some(dim)=l.dimension().id(h)else{return Ok(())};
   if f.phase==2{if let Ok(mut map)=self.visuals.lock(){map.remove(&f.owner);}return Ok(())}
   if !p.entity().position(h).is_some_and(|at|super::dist2(at,f.start)<=64.*64.){return Ok(())}
-  let model=if f.shield{Identifier::parse_namespaced(JESSICA_MODEL).and_then(|id|h.render_assets().model(&id).ok())}else{None};
+  let model=if f.shield{Identifier::parse_namespaced(JESSICA_MODEL).and_then(|id|h.render_assets().model(&id).ok())}else if f.phase==1{Identifier::parse_namespaced(RETURN_FLOAT).and_then(|id|h.render_assets().model(&id).ok())}else{None};
   if let Ok(mut map)=self.visuals.lock(){
    map.retain(|_,v|v.dim==dim&&tick>=v.tick&&tick-v.tick<7);
    if map.len()<MAX||map.contains_key(&f.owner){map.insert(f.owner,Visual{frame:f,dim,tick,model});}

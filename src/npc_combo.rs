@@ -16,13 +16,13 @@ fn signature(h:&dyn Host,e:EntityRef,kind:&str)->Option<Signature>{
  let style=rig_combo::classify(&main,&off,kind);Some(Signature{main,off,style})
 }
 #[derive(Clone)]
-struct State{owner:u128,target_id:u32,target:u128,kind:String,sig:Signature,spec:Spec,start:u64,chain:u8,next_index:u8,attempted:u8,visual:u8,active:bool,last:u64,damage:f32,forward:[f64;2]}
+struct State{owner:u128,target_id:u32,target:u128,kind:String,sig:Signature,spec:Spec,start:u64,chain:u8,next_index:u8,attempted:u8,visual:u8,active:bool,last:u64,damage:f32,forward:[f64;2],trail:[Option<super::rig_pose::Edge>;2]}
 impl State{
  fn age(&self,now:u64)->u64{now.saturating_sub(self.start)}
  fn window_open(&self,i:usize,now:u64)->bool{let w=self.spec.windows[i];let age=self.age(now);(u64::from(w.start)..u64::from(w.end)).contains(&age)&&self.attempted&(1<<i)==0}
  fn chain_ready(&self,now:u64)->bool{self.chain<NORMALS_PER_CHAIN&&self.age(now)>=u64::from(self.spec.release())}
  fn finished(&self,now:u64)->bool{self.age(now)>=u64::from(self.spec.duration)}
- fn start_next(&mut self,now:u64){self.spec=rig_combo::next(self.sig.style,self.next_index);self.next_index=(self.spec.index+1)%rig_combo::sequence(self.sig.style).len()as u8;self.chain+=1;self.start=now;self.attempted=0;self.visual=0;self.last=now;}
+ fn start_next(&mut self,now:u64){self.spec=rig_combo::next(self.sig.style,self.next_index);self.next_index=(self.spec.index+1)%rig_combo::sequence(self.sig.style).len()as u8;self.chain+=1;self.start=now;self.attempted=0;self.visual=0;self.last=now;self.trail=[None;2];}
 }
 #[derive(Default)]
 pub struct Combos{states:Mutex<HashMap<u32,State>>,active_ids:Mutex<HashSet<u32>>,authorized_hit:Mutex<Option<(u32,u32)>>}
@@ -132,7 +132,7 @@ impl Combos{
    if approach.is_some()&&map.get(&o.id()).is_some_and(|s|s.owner==owner&&now.saturating_sub(s.last)<30){return false}
    let normal=rig_combo::next(sig.style,index);let spec=approach.unwrap_or(normal);
    let next_index=if approach.is_some(){index}else{(normal.index+1)%rig_combo::sequence(sig.style).len()as u8};
-   map.insert(o.id(),State{owner,target_id:t.id(),target,kind:kind.into(),sig,spec,start:now,chain:1,next_index,attempted:0,visual:0,active:true,last:now,damage,forward:motion_direction(h,o,t)});
+   map.insert(o.id(),State{owner,target_id:t.id(),target,kind:kind.into(),sig,spec,start:now,chain:1,next_index,attempted:0,visual:0,active:true,last:now,damage,forward:motion_direction(h,o,t),trail:[None;2]});
    spec
   };
   if let Ok(mut ids)=self.active_ids.lock(){ids.insert(o.id());}
@@ -140,6 +140,7 @@ impl Combos{
  }
  pub fn tick(&self,h:&mut dyn ServerHost,now:u64,blocked:impl Fn(&dyn ServerHost,EntityRef)->bool){
   let mut map=self.states.lock().map(|mut q|std::mem::take(&mut *q)).unwrap_or_default();
+  let mut trail_budget=12usize;
   map.retain(|id,s|{
    if !s.active{return now.saturating_sub(s.last)<1200}
    let Some(o)=h.entity(*id).filter(|e|e.known_uuid(h)==Some(s.owner)&&e.is_alive(h)==Some(true))else{return false};
@@ -148,6 +149,27 @@ impl Combos{
     s.active=false;s.last=now;if !blocked(h,o)&&h.mob(o).is_some_and(|m|m.no_ai(h)==Some(false)){super::poses::send(h,o,super::poses::CLEAR);}return true
    }
    let t=t.unwrap();face(h,o,t);root_step(h,o,t,s.spec,s.age(now),s.forward);
+   // Sample precisely the same original weapon-bearing anchors as the
+   // animation. Only active attack windows emit trail strips, with a shared
+   // per-tick budget; dual weapons have independent ribbons.
+   let age=s.age(now);
+   if let Some(at)=o.position(h){
+    for i in 0..2{
+     let hand=if i==0{rig_combo::RIGHT}else{rig_combo::LEFT};
+     let item=if i==0{&s.sig.main}else{&s.sig.off};
+     let current=if rig_combo::melee_item(item)&&!item.is_empty()&&!rig_combo::kick(s.spec.code)&&!rig_combo::dodge(s.spec.code){
+      super::rig_pose::blade_edge(s.spec.code,age as f32,i==1,s.sig.style,at,s.forward)
+     }else{None};
+     let active=s.spec.windows.iter().any(|w|w.hands&hand!=0&&age>=u64::from(w.start)&&age<u64::from(w.end));
+     if active&&age%2==0&&trail_budget>0{
+      if let (Some(prev),Some(next))=(s.trail[i],current){
+       let kind=super::weapon_fx::profile(item,false);
+       super::weapon_fx::emit_trail(h,o,kind,prev,next);trail_budget-=1;
+      }
+     }
+     s.trail[i]=current;
+    }
+   }
    // Exact original window bounds. If the target dodges a swing, damage is
    // never delivered after its window closes, and no native damage is added.
    for i in 0..s.spec.windows.len(){
@@ -158,7 +180,7 @@ impl Combos{
       let _=l.swing(h,if window.hands&rig_combo::RIGHT!=0{Hand::Main}else{Hand::Off},true);
       if window.hands==(rig_combo::RIGHT|rig_combo::LEFT){let _=l.swing(h,Hand::Off,true);}
      }
-     super::weapon_fx::emit(h,o,super::weapon_fx::Kind::Slash);
+     // Bone-driven blade ribbons replace the approximate forward crescent.
      }else{let _=o.play_sound(h,"minecraft:entity.player.attack.knockback",0.65,1.15);}
 
     }
@@ -187,7 +209,7 @@ impl Combos{
     let roll=((s.owner as u64).wrapping_mul(1103515245)^now.wrapping_mul(2654435761))%100;
     if !rig_combo::dodge(s.spec.code)&&s.chain==NORMALS_PER_CHAIN&&in_reach(h,o,t,s.sig.style)
       &&let Some(code)=evade_code(roll){
-       s.spec=rig_combo::by_code(code).unwrap();s.start=now;s.attempted=0;s.visual=0;s.forward=motion_direction(h,o,t);
+       s.spec=rig_combo::by_code(code).unwrap();s.start=now;s.attempted=0;s.visual=0;s.forward=motion_direction(h,o,t);s.trail=[None;2];
        start_pose(h,o,t,s.spec);
     }else{s.active=false;s.last=now;}
    }
@@ -210,7 +232,7 @@ mod tests{
  }
 
  #[test]fn source_chain_is_three_attacks_with_real_contact_windows(){
-  let style=Style::Basic;let spec=rig_combo::next(style,0);let mut s=State{owner:1,target_id:2,target:3,kind:"test".into(),sig:Signature{main:"minecraft:iron_sword".into(),off:String::new(),style},spec,start:100,chain:1,next_index:1,attempted:0,visual:0,active:true,last:100,damage:5.,forward:[0.,1.]};
+  let style=Style::Basic;let spec=rig_combo::next(style,0);let mut s=State{owner:1,target_id:2,target:3,kind:"test".into(),sig:Signature{main:"minecraft:iron_sword".into(),off:String::new(),style},spec,start:100,chain:1,next_index:1,attempted:0,visual:0,active:true,last:100,damage:5.,forward:[0.,1.],trail:[None;2]};
   assert!(!s.window_open(0,102));assert!(s.window_open(0,103));assert!(s.window_open(0,107));assert!(!s.window_open(0,108));
   s.attempted=1;assert!(!s.window_open(0,104));
   assert!(!s.chain_ready(107));assert!(s.chain_ready(108));s.start_next(108);

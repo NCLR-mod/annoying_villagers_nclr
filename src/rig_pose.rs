@@ -58,6 +58,49 @@ pub fn top(draw:&mut dyn BlockEntityDrawContext,frame:Frame,a:Anchor,pivot:[f32;
 pub fn child(draw:&mut dyn BlockEntityDrawContext,frame:Frame,a:Anchor,pivot:[f32;3]){
  let p=frame.get(a);rotated(draw,p,[p.pos[0]/16.,p.pos[1]/16.,-p.pos[2]/16.],pivot)
 }
+pub type Edge=[[f64;3];2];
+// Original RigColliderPreset longitudinal dimensions and center offsets.
+fn blade_shape(style:super::rig_combo::Style)->(f64,f64){
+ use super::rig_combo::Style::*;
+ match style{Fist=>(0.48,-0.12),Dagger=>(0.72,-0.31),Longsword|DualLongsword=>(1.40,-0.64),
+ Greatsword|Greataxe|Legendary=>(1.55,-0.72),Spear|Blue=>(2.05,-0.96),Axe=>(1.10,-0.48),Tachi=>(1.36,-0.62),_=>(1.16,-0.53)}
+}
+fn rotate_source(mut p:[f64;3],r:[f32;3])->[f64;3]{
+ let (x,y,z)=(f64::from(r[0]).to_radians(),f64::from(r[1]).to_radians(),f64::from(r[2]).to_radians());
+ let(s,c)=x.sin_cos();p=[p[0],c*p[1]-s*p[2],s*p[1]+c*p[2]];
+ let(s,c)=y.sin_cos();p=[c*p[0]+s*p[2],p[1],-s*p[0]+c*p[2]];
+ let(s,c)=z.sin_cos();[c*p[0]-s*p[1],s*p[0]+c*p[1],p[2]]
+}
+/// Original RigPoseSampler hierarchy (arm, hand, tool) and collider endpoints.
+/// Camera coordinates are never involved; these are world-space blade edges.
+pub fn blade_edge(code:u8,tick:f32,left:bool,style:super::rig_combo::Style,at:[f64;3],forward:[f64;2])->Option<Edge>{
+ let frame=sample(code,tick)?;let body=frame.get(Anchor::Body);
+ let (arm,hand,tool,x)=if left{(Anchor::LeftArm,Anchor::LeftHand,Anchor::LeftTool,5.)}else{(Anchor::RightArm,Anchor::RightHand,Anchor::RightTool,-5.)};
+ let (length,center)=blade_shape(style);
+ let n=forward[0].hypot(forward[1]);if !n.is_finite()||n<0.001{return None}
+ let f=[forward[0]/n,forward[1]/n];let right=[-f[1],f[0]];
+ let point=|z:f64|{
+  let mut p=[0.,0.,z*16.];
+  for (a,pivot,top) in [(tool,[0.,6.,0.],false),(hand,[0.,4.,0.],false),(arm,[x,2.,0.],true)]{
+   let pose=frame.get(a);p=rotate_source(p,pose.rot);
+   let delta=[f64::from(pose.pos[0]-if top{body.pos[0]}else{0.}),f64::from(-pose.pos[1]+if top&&frame.vertical{body.pos[1]}else{0.}),f64::from(pose.pos[2]-if top{body.pos[2]}else{0.})];
+   p=std::array::from_fn(|i|p[i]+pivot[i]+delta[i]);
+  }
+  let local=[-p[0]/16.,1.5-p[1]/16.,-p[2]/16.];
+  [at[0]+right[0]*local[0]+f[0]*local[2],at[1]+local[1],at[2]+right[1]*local[0]+f[1]*local[2]]
+ };
+ let edge=[point(center+length*0.5),point(center-length*0.5)];
+ edge.iter().flatten().all(|v|v.is_finite()).then_some(edge)
+}
+#[test]fn source_weapon_edge_has_exact_collider_length(){
+ use super::rig_combo::Style;
+ let a=blade_edge(70,3.,false,Style::Basic,[0.;3],[0.,1.]).unwrap();
+ let b=blade_edge(70,6.,false,Style::Basic,[0.;3],[0.,1.]).unwrap();
+ assert!((super::dist2(a[0],a[1]).sqrt()-1.16).abs()<1e-6);
+ assert!(super::dist2(a[1],b[1])>0.01);
+ let spear=blade_edge(124,12.,false,Style::Spear,[0.;3],[0.,1.]).unwrap();
+ assert!((super::dist2(spear[0],spear[1]).sqrt()-2.05).abs()<1e-6);
+}
 // Preserve the source attack's non-reversing forward root movement: the
 // recovery frames must not drag an attacker backwards to its starting point.
 fn root(code:u8,tick:f32)->Option<[f32;3]>{

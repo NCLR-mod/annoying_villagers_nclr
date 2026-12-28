@@ -5,6 +5,8 @@ use std::{sync::{Arc,Mutex},f64::consts::{PI,TAU}};
 const ID:&str="annoying_villagers_nclr:weapon_cast_fx";
 type V=[f64;3];
 const MAX_ACTIVE:usize=16;
+const MAX_TRAILS:usize=96;
+const TRAIL_LIFE:f64=7.;
 #[derive(Clone,Copy,Debug,PartialEq,Eq)]
 #[repr(u8)]
 pub enum Kind{Slash=1,Ring=2,Awaken=3,Earth=4,Shadow=5,Lightning=6,BlackFire=7,Vortex=8,Hammer=9,Attract=10,Serpent=11}
@@ -37,9 +39,35 @@ impl Cast{
  fn point(self,x:f64,y:f64,z:f64)->V{[self.at[0]+x*self.dir[1]+z*self.dir[0],self.at[1]+y,self.at[2]-x*self.dir[0]+z*self.dir[1]]}
 }
 #[derive(Clone)]struct Active{cast:Cast,start:i64,dimension:String}
-#[derive(Default)]pub struct Fx(Mutex<Vec<Active>>);
+#[derive(Clone,Copy,Debug)]struct Trail{kind:Kind,points:[V;4]}
+impl Trail{
+ fn encode(self)->Vec<u8>{
+  let mut v=vec![128,self.kind as u8];for p in self.points{for f in p{v.extend(f.to_le_bytes())}}v
+ }
+ fn decode(b:&[u8])->Option<Self>{
+  if b.len()!=98||b[0]!=128{return None}
+  let kind=Kind::parse(b[1])?;
+  let points: [V;4]=std::array::from_fn(|j|std::array::from_fn(|i|{let at=2+(j*3+i)*8;f64::from_le_bytes(b[at..at+8].try_into().unwrap())}));
+  if points.iter().any(|p|p.iter().any(|v|!v.is_finite()||v.abs()>30_000_100.)||p[1].abs()>4096.){return None}
+  if super::dist2(points[0],points[1])>12.25||super::dist2(points[2],points[3])>12.25||super::dist2(points[0],points[3])>16.||super::dist2(points[1],points[2])>16.{return None}
+  Some(Self{kind,points})
+ }
+}
+#[derive(Clone)]struct ActiveTrail{trail:Trail,start:i64,dimension:String}
+#[derive(Default)]pub struct Fx(Mutex<Vec<Active>>,Mutex<Vec<ActiveTrail>>);
 impl IPayloadHandler for Fx{
  fn handle(&self,b:PayloadBytes,c:&mut dyn IPayloadContext)->Result<(),PayloadHandleError>{
+  if let Some(trail)=Trail::decode(&b.0){
+   let (Ok(p),Ok(h))=(c.player(),c.client_host())else{return Ok(())};
+   let Some(l)=p.level(h)else{return Ok(())};let Some(now)=l.game_time(h)else{return Ok(())};let Some(dimension)=l.dimension().id(h)else{return Ok(())};
+   if !p.entity().position(h).is_some_and(|at|super::dist2(at,trail.points[0])<=64.*64.){return Ok(())}
+   if let Ok(mut q)=self.1.lock(){
+    q.retain(|v|v.dimension==dimension&&now>=v.start&&((now-v.start)as f64)<TRAIL_LIFE);
+    if q.len()>=MAX_TRAILS{q.remove(0);}
+    q.push(ActiveTrail{trail,start:now,dimension});
+   }
+   return Ok(())
+  }
   let Some(cast)=Cast::decode(&b.0)else{return Ok(())};
   let (Ok(p),Ok(h))=(c.player(),c.client_host())else{return Ok(())};
   let Some(l)=p.level(h)else{return Ok(())};let Some(now)=l.game_time(h)else{return Ok(())};let Some(dimension)=l.dimension().id(h)else{return Ok(())};
@@ -64,6 +92,15 @@ impl Fx{
     geom(v.cast,t.clamp(0.,1.),&mut quads,&mut lines);
    }
   }
+  if let Ok(mut q)=self.1.lock(){
+   q.retain(|v|v.dimension==dim&&now>=v.start&&((now-v.start)as f64)<TRAIL_LIFE);
+   for v in q.iter().rev().filter(|v|super::dist2(v.trail.points[0],e.view.camera)<=48.*48.).take(64){
+    let fade=(1.-((now-v.start)as f64+e.view.partial_tick as f64)/TRAIL_LIFE).clamp(0.,1.);
+    let (core,glow)=v.trail.kind.palette();let [a,b,c,d]=v.trail.points;
+    quad(&mut quads,a,b,c,d,alpha(core,0.52*fade));
+    lines.push(WorldLine::new(b,c,alpha(glow,0.95*fade),2.2,WorldDepth::Tested));
+   }
+  }
   let usage=e.draw.usage();quads.truncate(usage.quad_capacity.saturating_sub(usage.quads) as usize);lines.truncate(usage.line_capacity.saturating_sub(usage.lines) as usize);
   if !quads.is_empty(){let _=e.draw.quads(&quads);}if !lines.is_empty(){let _=e.draw.lines(&lines);}
  }
@@ -74,6 +111,19 @@ pub fn emit(h:&mut dyn ServerHost,o:EntityRef,kind:Kind){
  let id=PayloadId(ID.into());for p in h.players().server_players().into_iter().take(32){
   if p.level(h)==Some(l)&&p.entity().position(h).is_some_and(|q|super::dist2(q,at)<=48.*48.){let _=p.send_payload(h,&id,PayloadBytes(bytes.clone()));}
  }
+}
+/// The strip follows the two sampled weapon edges across server ticks.
+pub fn emit_trail(h:&mut dyn ServerHost,o:EntityRef,kind:Kind,previous:super::rig_pose::Edge,next:super::rig_pose::Edge){
+ let (Some(l),Some(at))=(o.level(h),o.position(h))else{return};
+ let trail=Trail{kind,points:[previous[0],previous[1],next[1],next[0]]};let bytes=trail.encode();
+ if Trail::decode(&bytes).is_none(){return}
+ let id=PayloadId(ID.into());for p in h.players().server_players().into_iter().take(16){
+  if p.level(h)==Some(l)&&p.entity().position(h).is_some_and(|q|super::dist2(q,at)<=40.*40.){let _=p.send_payload(h,&id,PayloadBytes(bytes.clone()));}
+ }
+}
+#[test]fn blade_trail_wire_is_finite_and_bounded(){
+ let t=Trail{kind:Kind::Slash,points:[[0.,1.,0.],[0.,1.,1.],[1.,1.,1.],[1.,1.,0.]]};
+ assert!(Trail::decode(&t.encode()).is_some());let mut invalid=t;invalid.points[2][0]=100.;assert!(Trail::decode(&invalid.encode()).is_none());invalid.points[2][0]=f64::NAN;assert!(Trail::decode(&invalid.encode()).is_none());
 }
 fn alpha(rgb:u32,a:f64)->u32{rgb|((a.clamp(0.,1.)*255.) as u32)<<24}
 fn quad(q:&mut Vec<WorldQuad>,a:V,b:V,c:V,d:V,color:u32){q.push(WorldQuad::new([a,b,c,d],color,WorldDepth::Tested))}

@@ -1,6 +1,6 @@
 id = "annoying_villagers_nclr"
 name = "烦人的村民"
-version = "0.7.0-preview.55"
+version = "0.7.0-preview.56"
 description = "烦人的村民 Java 3.0.7、公开基岩玩法及原动画角色的独立 NCLR 高完成度测试候选"
 authors = ["NCLR port project", "Based on gameplay concepts of Annoying Villagers by pla_is_me"]
 license = "GPL-3.0-only"

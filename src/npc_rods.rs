@@ -14,6 +14,8 @@ const MAX_WAIT:u64=55;
 const VISUAL_CHANNEL:&str="annoying_villagers_nclr:npc_tony_visual";
 const JESSICA_MODEL:&str="annoying_villagers_nclr:item/jessica_the_dark_shield";
 const RETURN_FLOAT:&str="annoying_villagers_nclr:item/rod_return_float";
+/// The pinned engine resolves only registered standalone model slots.
+pub(crate) fn standalone_models(e:&mut StandaloneModelsEvent<'_>){e.models.extend([JESSICA_MODEL.into(),RETURN_FLOAT.into()]);}
 const RANGE:f64=32.;
 pub fn supports(k:&str)->bool{matches!(k,STEVE|ANGRY)}
 fn phase_allowed(k:&str,done:bool)->bool{k==ANGRY||k==STEVE&&done}
@@ -209,7 +211,7 @@ impl NpcRods{
       let _=e.draw.draw_model_instances(model,&[ModelInstance::new(f.end,tr,0xffffffff,LightCoords::FULL_BRIGHT,Overlay::NONE)]);
      }else if f.phase==1{
       // Reuse the actual built-in vanilla eight-pixel hook sprite through
-      // a generated model rather than painting a new float or spawning one.
+      // a thin standalone model rather than painting a new float or spawning one.
       let yaw=(e.view.camera[0]-f.end[0]).atan2(e.view.camera[2]-f.end[2]);
       let(c,s)=(yaw.cos()as f32*0.25,yaw.sin()as f32*0.25);
       let tr=[c,0.,s,-(c+s)*0.5,0.,0.25,0.,-0.125,-s,0.,c,-(c-s)*0.5];

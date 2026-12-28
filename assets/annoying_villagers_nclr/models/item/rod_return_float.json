@@ -1,6 +1,17 @@
 {
-  "parent": "minecraft:item/generated",
+  "ambientocclusion": false,
   "textures": {
-    "layer0": "minecraft:entity/fishing/fishing_hook"
-  }
+    "float": "minecraft:entity/fishing/fishing_hook",
+    "particle": "minecraft:entity/fishing/fishing_hook"
+  },
+  "elements": [
+    {
+      "from": [0, 0, 7.95],
+      "to": [16, 16, 8.05],
+      "faces": {
+        "north": {"uv": [0, 0, 16, 16], "texture": "#float"},
+        "south": {"uv": [0, 0, 16, 16], "texture": "#float"}
+      }
+    }
+  ]
 }

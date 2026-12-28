@@ -27,10 +27,10 @@ fn unit(v:V)->V{let n=len(v);if n>1e-6{mul(v,1./n)}else{[0.;3]}}
 fn yaw(v:V,a:f64)->V{let (s,c)=a.to_radians().sin_cos();[v[0]*c-v[2]*s,v[1],v[0]*s+v[2]*c]}
 fn pickaxe(id:&str)->bool{id.ends_with("_pickaxe")&&Identifier::parse_namespaced(id).is_some()}
 #[derive(Clone,Copy,Debug,PartialEq,Eq)]
-enum Mode{Grapple,Snowball,Water,FireCharge,Flint,Shield,Weapon,Food,Armor,Egg,SpawnEgg,BoneMeal,Shears,Block,Potion}
+enum Mode{Grapple,Snowball,Water,FireCharge,Flint,Shield,Weapon,Food,Armor,Egg,SpawnEgg,BoneMeal,Shears,Block,Potion,Bucket,FilledBucket}
 fn mode(id:&str)->Option<Mode>{
  if pickaxe(id){return Some(Mode::Grapple)}
- Some(match id{"minecraft:snowball"=>Mode::Snowball,"minecraft:water_bucket"=>Mode::Water,"minecraft:fire_charge"=>Mode::FireCharge,"minecraft:flint_and_steel"=>Mode::Flint,"minecraft:shield"=>Mode::Shield,"minecraft:egg"|"minecraft:blue_egg"|"minecraft:brown_egg"=>Mode::Egg,"minecraft:bone_meal"=>Mode::BoneMeal,"minecraft:shears"=>Mode::Shears,_=>return None})
+ Some(match id{"minecraft:snowball"=>Mode::Snowball,"minecraft:water_bucket"=>Mode::Water,"minecraft:bucket"=>Mode::Bucket,"minecraft:lava_bucket"|"minecraft:powder_snow_bucket"|"minecraft:cod_bucket"|"minecraft:salmon_bucket"|"minecraft:pufferfish_bucket"|"minecraft:tropical_fish_bucket"|"minecraft:axolotl_bucket"|"minecraft:tadpole_bucket"=>Mode::FilledBucket,"minecraft:fire_charge"=>Mode::FireCharge,"minecraft:flint_and_steel"=>Mode::Flint,"minecraft:shield"=>Mode::Shield,"minecraft:egg"|"minecraft:blue_egg"|"minecraft:brown_egg"=>Mode::Egg,"minecraft:bone_meal"=>Mode::BoneMeal,"minecraft:shears"=>Mode::Shears,_=>return None})
 }
 fn mode_for(h:&dyn Host,s:&ItemStack)->Option<Mode>{
  let id=s.item().id(h);
@@ -178,6 +178,7 @@ fn block_action(h:&mut dyn ServerHost,p:PlayerRef,k:&Hook,hit:Hit){
  let Some(i)=slot(h,p,k.hand)else{return};
  let l=k.level;let Some(face)=face_from(hit.face)else{return};
  if !l.is_loaded(h,hit.block)||p.may_build(h)!=Some(true)||p.may_interact(h,hit.block)!=Some(true)||p.may_use_item_at(h,hit.block,face,&item)!=Some(true){return}
+ if matches!(k.mode,Mode::Water|Mode::Bucket|Mode::FilledBucket|Mode::FireCharge|Mode::Flint){native_block_use(h,p,k,hit,item);return}
  let creative=p.has_infinite_materials(h)==Some(true);let mut replacement=None;
  let mut placement=None;
  match k.mode{
@@ -315,6 +316,104 @@ fn apply_bound_potion(h:&mut dyn ServerHost,o:EntityRef,t:EntityRef,projectile:O
  let _=t.play_sound(h,"minecraft:entity.splash_potion.break",0.8,1.);
 }
 
+fn face_vec(f:BlockFace)->[i32;3]{
+ match f{BlockFace::Down=>[0,-1,0],BlockFace::Up=>[0,1,0],BlockFace::North=>[0,0,-1],BlockFace::South=>[0,0,1],BlockFace::West=>[-1,0,0],BlockFace::East=>[1,0,0],_=>[0,0,0]}
+}
+fn source_fluid(h:&dyn ServerHost,l:LevelRef,b:[i32;3])->bool{
+ l.fluid_state(h,b).is_some_and(|f|f.is_source()&&(h.fluid_key("minecraft:water")==Some(f.fluid)||h.fluid_key("minecraft:lava")==Some(f.fluid)))
+}
+fn liquid_hit(h:&dyn ServerHost,k:&Hook,projectile:u32,a:V,b:V)->Option<Hit>{
+ if k.mode!=Mode::Bucket||len(sub(a,b))>16.{return None}
+ let v=k.level.clip(h,a,b,ClipBlock::Collider,ClipFluid::SourceOnly)?;
+ if v.miss||v.world_border||!face_valid(face_vec(v.face))||!source_fluid(h,k.level,v.block){return None}
+ Some(Hit{projectile,owner:k.id,entity:None,block:v.block,face:face_vec(v.face),at:v.location})
+}
+fn return_stack(h:&mut dyn ServerHost,p:PlayerRef,stack:ItemStack){
+ if let Some(slot)=p.inventory_slots(h).and_then(|v|(0..36u32).find(|i|!v.iter().any(|(j,_)|i==j))){
+  if p.set_inventory_slot(h,slot,Some(stack.clone())).is_ok(){return}
+ }
+ let _=p.entity().spawn_at_location(h,stack,0.1);
+}
+fn action_setup(item:ItemStack,point:V,normal:[i32;3],sneak:bool)->PlayerActionSetup{
+ let n=normal.map(f64::from);let eye=add(point,mul(n,1.5));
+ let yaw=if normal[1]!=0{0.}else{n[0].atan2(-n[2]).to_degrees()as f32};
+ let pitch=match normal[1]{1=>90.,-1=>-90.,_=>0.};
+ PlayerActionSetup::new(Some(item),eye,yaw,pitch,sneak)
+}
+/// Run the engine's native bucket or fire item interaction on a temporary,
+/// connectionless in-game actor. Only the resulting real stack is returned,
+/// preserving a bucketed mob's native NBT and exact durability. The real
+/// player never teleports, changes hand, or borrows a copied survival item.
+fn remote_use(h:&mut dyn ServerHost,p:PlayerRef,k:&Hook,action:PlayerAction,setup:PlayerActionSetup){
+ let Some(g)=matching_gun(h,p,k)else{return};let Some(old)=bound(h,&g).filter(|s|s.item().id(h)==k.tool)else{return};
+ let Some(i)=slot(h,p,k.hand)else{return};let creative=p.has_infinite_materials(h)==Some(true);
+ let actor_id=0x61765f686f6f6b5f6163746f725f3031u128;
+ if h.players().server_players().into_iter().any(|x|x.uuid()==actor_id){return}
+ let Some(actor)=h.fake_player(k.level,actor_id,"AVHookUse")else{return};
+ if !creative{
+  let Some(out)=with_bound(h,&g,None)else{let _=actor.remove_fake(h);return};
+  if p.update_inventory_slot(h,i,out).is_err(){let _=actor.remove_fake(h);return}
+ }
+ let result=actor.perform_action_scoped(h,action,setup);
+ let _=actor.remove_fake(h);
+ let Ok(mut result)=result else{
+  if !creative{if matching_gun(h,p,k).is_none()||p.update_inventory_slot(h,i,g).is_err(){return_stack(h,p,old);}}
+  return
+ };
+ // The scoped API returns what really remains even if a subsequent effect
+ // was blocked; do not manufacture replacements from assumed outcomes.
+ let mut held=result.held.take();
+ if held.is_none()&&!result.other.is_empty(){held=Some(result.other.remove(0));}
+ if creative{
+  // Creative retains unconsumed tools, but a bucket may change its contents.
+  if matches!(k.mode,Mode::Bucket|Mode::Water|Mode::FilledBucket){
+   if let Some(s)=held.as_ref(){if s.count()==1{if let Some(next)=with_bound(h,&g,Some(s)){let _=p.update_inventory_slot(h,i,next);}}}
+  }
+  return
+ }
+ if let Some(s)=held.as_mut(){if s.count()>1{let mut extra=s.clone();if extra.set_count(s.count()-1).is_ok()&&s.set_count(1).is_ok(){result.other.push(extra);}}}
+ let mut stored=false;
+ if let Some(current)=matching_gun(h,p,k){if let Some(next)=with_bound(h,&current,held.as_ref()){stored=p.update_inventory_slot(h,i,next).is_ok();}}
+ if !stored{if let Some(s)=held{return_stack(h,p,s);}}
+ for stack in result.other{return_stack(h,p,stack);}
+}
+fn bucket_target(h:&dyn ServerHost,t:EntityRef)->bool{
+ matches!(super::kind_of(h,t).as_deref(),Some("minecraft:cod"|"minecraft:salmon"|"minecraft:pufferfish"|"minecraft:tropical_fish"|"minecraft:axolotl"|"minecraft:tadpole"))
+}
+fn bucket_entity(h:&mut dyn ServerHost,p:PlayerRef,k:&Hook,t:EntityRef){
+ if !bucket_target(h,t)||!super::skills::safe_target(h,t)||super::friends(h,p.entity(),t){return}
+ let Some(g)=matching_gun(h,p,k)else{return};let Some(item)=bound(h,&g).filter(|s|s.item().id(h)=="minecraft:bucket")else{return};
+ let Some(at)=t.position(h)else{return};let pos=at.map(|v|v.floor()as i32);
+ if !k.level.is_loaded(h,pos)||p.may_build(h)!=Some(true)||p.may_interact(h,pos)!=Some(true)||p.may_use_item_at(h,pos,BlockFace::Up,&item)!=Some(true){return}
+ let half=t.dimensions(h).map(|d|d[1]*0.5).unwrap_or(0.3);
+ let point=add(at,[0.,half,0.]);let from=p.entity().position(h).unwrap_or(point);let d=sub(from,point);
+ let face=if d[0].abs()>d[2].abs(){[if d[0]>=0.{1}else{-1},0,0]}else{[0,0,if d[2]>=0.{1}else{-1}]};
+ let action=PlayerAction::InteractOn{hand:Hand::Main,target:t,location:[0.,half,0.]};
+ remote_use(h,p,k,action,action_setup(item,point,face,false));
+}
+fn native_block_use(h:&mut dyn ServerHost,p:PlayerRef,k:&Hook,hit:Hit,item:ItemStack){
+ let Some(face)=face_from(hit.face)else{return};let l=k.level;
+ if k.mode==Mode::Bucket{
+  if !source_fluid(h,l,hit.block){return}
+ }else{
+  let Some(old)=l.block_state(h,hit.block)else{return};
+  let id=l.block(h,hit.block).map(|b|b.id(h)).unwrap_or_default();
+  let igniter=matches!(k.mode,Mode::FireCharge|Mode::Flint);
+  if igniter&&id=="minecraft:tnt"{
+   // Native item action handles the game's TNT ignition and tool cost.
+  }else{
+   let Some(dest)=block_site(hit.block,hit.face)else{return};
+   if !l.is_loaded(h,dest)||p.may_interact(h,dest)!=Some(true)||p.may_use_item_at(h,dest,face,&item)!=Some(true){return}
+   let valid_block=simple_block(&id)||h.block_states().replaceable(old)==Some(true)||(!igniter&&l.block(h,hit.block).is_some_and(|b|h.block_in_tag(b,"minecraft:slabs")==Some(true)||h.block_in_tag(b,"minecraft:stairs")==Some(true)));
+   if !valid_block||h.block_states().has_block_entity(old)!=Some(false){return}
+   if !l.block_state(h,dest).is_some_and(|s|h.block_states().replaceable(s)==Some(true))||!l.fluid_state(h,dest).is_some_and(|f|f.is_empty()){return}
+  }
+ }
+ let pt=hit.block.map(|x|f64::from(x)+0.5);let point=add(pt,mul(hit.face.map(f64::from),0.5));
+ let igniter=matches!(k.mode,Mode::FireCharge|Mode::Flint);
+ let action=if igniter{PlayerAction::UseOn{hand:Hand::Main,pos:hit.block,hit:BlockHit::new(point,hit.face,false)}}else{PlayerAction::UseItem{hand:Hand::Main}};
+ remote_use(h,p,k,action,action_setup(item,point,hit.face,igniter));
+}
 fn gun(s:&ItemStack,h:&dyn Host)->bool{s.item().id(h)==GUN}
 fn custom(h:&dyn Host,s:&ItemStack)->Compound{
  match ItemResource::of(s).value(h,&ComponentId::new("minecraft:custom_data").unwrap()){
@@ -409,6 +508,9 @@ fn stamp(h:&mut dyn ServerHost,p:PlayerRef,hand:usize,g:&ItemStack,t:&str)->bool
 fn matching_gun(h:&dyn ServerHost,p:PlayerRef,k:&Hook)->Option<ItemStack>{
  current_gun(h,p,k.hand).filter(|g|token(h,g).as_deref()==Some(k.token.as_str()))
 }
+fn actual_return_item(h:&dyn ServerHost,p:PlayerRef,k:&mut Hook){
+ k.tool=matching_gun(h,p,k).and_then(|g|bound(h,&g)).map(|s|s.item().id(h)).unwrap_or_else(||"minecraft:air".to_owned());
+}
 fn projectile(h:&dyn ServerHost,id:u32,uuid:Option<u128>)->Option<EntityRef>{
  h.entity(id).filter(|e|super::kind_of(h,*e).as_deref()==Some(KIND)&&uuid.is_none_or(|u|e.known_uuid(h)==Some(u)))
 }
@@ -455,7 +557,7 @@ fn item_hit(h:&mut dyn ServerHost,p:PlayerRef,k:&Hook,t:EntityRef,projectile:Opt
  let weapon=if k.mode==Mode::Weapon{let Some(v)=weapon_damage(h,&item,t)else{return};Some(v)}else{None};
  let mut replacement=None;
  match k.mode{
-  Mode::Grapple|Mode::Egg|Mode::SpawnEgg|Mode::BoneMeal|Mode::Block=>return,
+  Mode::Grapple|Mode::Egg|Mode::SpawnEgg|Mode::BoneMeal|Mode::Block|Mode::Bucket|Mode::FilledBucket=>return,
   Mode::Snowball|Mode::FireCharge|Mode::Food|Mode::Armor|Mode::Potion=>{},
   Mode::Water=>{
    let end=h.effect_key("annoying_villagers_nclr:end_fire_contact").zip(h.living(t)).is_some_and(|(e,l)|l.effect(h,e).is_some_and(|v|v.duration!=0));
@@ -499,7 +601,7 @@ fn item_hit(h:&mut dyn ServerHost,p:PlayerRef,k:&Hook,t:EntityRef,projectile:Opt
   }
   Mode::Shears=>h.mob(t).is_some_and(|m|m.shear(h)),
   Mode::Potion=>{let Some(effects)=potion else{return};apply_bound_potion(h,o,t,projectile,&effects);true},
-  Mode::Grapple|Mode::Egg|Mode::SpawnEgg|Mode::BoneMeal|Mode::Block=>false,
+  Mode::Grapple|Mode::Egg|Mode::SpawnEgg|Mode::BoneMeal|Mode::Block|Mode::Bucket|Mode::FilledBucket=>false,
  };
  if !ok&&!creative&&matching_gun(h,p,k).is_some(){let _=p.update_inventory_slot(h,i,g);}
 }
@@ -573,6 +675,7 @@ impl HookGun{
   for hit in hits{
    let Some(hook)=hooks.iter_mut().find(|v|matches!(v.phase,Phase::Flight{id,..} if id==hit.projectile)&&v.id==hit.owner)else{if let Some(e)=projectile(h,hit.projectile,None){let _=e.discard(h);}continue};
    let proj=if let Phase::Flight{id,uuid,..}=hook.phase{projectile(h,id,uuid)}else{None};
+   let hit=if hit.entity.is_none(){liquid_hit(h,hook,hit.projectile,hook.pos,hit.at).unwrap_or(hit)}else{hit};
    hook.pos=hit.at;
    let valid=h.player(hook.owner).filter(|p|p.entity().id()==hook.id&&p.level(h)==Some(hook.level)&&p.game_mode(h)!=Some(GameMode::Spectator)&&p.entity().is_alive(h)==Some(true)&&matching_gun(h,*p,hook).is_some());
    if valid.is_none(){if let Some(e)=proj{let _=e.discard(h);}hook.phase=Phase::Returning;continue}
@@ -580,9 +683,9 @@ impl HookGun{
     let p=valid.unwrap();let t=hit.entity.and_then(|id|h.entity(id));
     if matches!(hook.mode,Mode::SpawnEgg|Mode::Egg){
      if t.is_none_or(|t|t!=p.entity()&&super::skills::safe_target(h,t)&&!super::friends(h,p.entity(),t)){summon_egg(h,p,hook,hit,t);}
-    }else if let Some(t)=t{item_hit(h,p,hook,t,proj);}else if hit.entity.is_none(){block_action(h,p,hook,hit);}
+    }else if let Some(t)=t{if hook.mode==Mode::Bucket{bucket_entity(h,p,hook,t);}else{item_hit(h,p,hook,t,proj);}}else if hit.entity.is_none(){block_action(h,p,hook,hit);}
     if let Some(e)=proj{let _=e.discard(h);}
-    hook.phase=Phase::Returning;continue
+    actual_return_item(h,p,hook);hook.phase=Phase::Returning;continue
    }
    if let Some(e)=proj{let _=e.discard(h);}
    let Some(o)=h.entity(hook.id).filter(|e|e.known_uuid(h)==Some(hook.owner)&&e.level(h)==Some(hook.level))else{hook.phase=Phase::Returning;continue};
@@ -609,7 +712,10 @@ impl HookGun{
    match hook.phase{
     Phase::Flight{id,uuid,until}=>{
      if let Some(e)=projectile(h,id,uuid){
-      hook.pos=e.position(h).unwrap_or(hook.pos);
+      let prior=hook.pos;hook.pos=e.position(h).unwrap_or(hook.pos);
+      if let Some(hit)=liquid_hit(h,hook,id,prior,hook.pos){
+       block_action(h,p,hook,hit);return_hook(h,hook);hook.pos=hit.at;actual_return_item(h,p,hook);
+      }
       if let Some(v)=e.velocity(h){let _=e.set_velocity(h,[v[0],v[1]+0.01,v[2]]);}
       if now>=until||len(sub(hook.pos,eye))>DESPAWN{return_hook(h,hook);}
      }else{hook.phase=Phase::Returning;}
@@ -681,7 +787,7 @@ impl IPayloadHandler for HookGun{
  assert_eq!(mode("minecraft:fire_charge"),Some(Mode::FireCharge));
  assert_eq!(mode("minecraft:flint_and_steel"),Some(Mode::Flint));
  assert_eq!(mode("minecraft:shield"),Some(Mode::Shield));
- assert_eq!(mode("minecraft:bucket"),None);
+ assert_eq!(mode("minecraft:bucket"),Some(Mode::Bucket));
  assert_eq!(mode("minecraft:chest"),None);
  for tool in ["minecraft:snowball","minecraft:water_bucket","minecraft:shield"]{
   let f=RopeFrame{owner:1,hand:1,phase:2,start:[0.;3],end:[4.,0.,0.],tool:tool.into(),projectile:0};
@@ -740,4 +846,12 @@ impl EntityRenderer for HookGun{
  assert_eq!(vanilla_potion("long_swiftness").unwrap()[0].1,9600);
  assert_eq!(instant_amount(false,1),8.);assert_eq!(instant_amount(true,1),12.);
  assert!(vanilla_potion("unknown:thing").is_none());
+}
+
+#[test]fn bucket_modes_and_native_face(){
+ assert_eq!(mode("minecraft:bucket"),Some(Mode::Bucket));
+ assert_eq!(mode("minecraft:water_bucket"),Some(Mode::Water));
+ assert_eq!(mode("minecraft:axolotl_bucket"),Some(Mode::FilledBucket));
+ assert_eq!(face_vec(BlockFace::Up),[0,1,0]);
+ assert_eq!(face_vec(BlockFace::West),[-1,0,0]);
 }

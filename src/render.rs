@@ -1,5 +1,6 @@
 //! Generic humanoid adapter for authorized source skin PNGs. This code is not the
-//! source's Java custom geometry/animation engine. Skin pixels are not edited.
+//! source's Java custom geometry/animation engine. The original port skins are retained;
+//! newer story-character skins remap the vanilla UV material in their own generator.
 use mod_api::{
     BlockEntityDrawContext, ClientHost, CubeFace, EntityRef, EntityRenderState,
     EntityRenderStateModifier, EntityRenderStateValues, EntityRenderer, EquipmentSlot,
@@ -11,6 +12,15 @@ use std::sync::{Arc, Mutex};
 
 const NS: &str = "annoying_villagers_nclr:";
 const TYPES: &[(&str, &str, Option<&str>, bool)] = &[
+    ("animation_mustard","animation_mustard",None,false),
+    ("animation_boop","animation_boop",None,false),
+    ("animation_villager_king","animation_villager_king",None,false),
+    ("animation_red_zombie","animation_red_zombie",None,false),
+    ("animation_trained_zombie","animation_trained_zombie",None,false),
+    ("bedrock_illager_mage","bedrock_illager_mage",None,false),
+    ("bedrock_illager_igniter","bedrock_illager_igniter",None,false),
+    ("bedrock_illager_guard","bedrock_illager_guard",None,false),
+
     ("animation_entity_303","animation_entity_303",None,false),
     ("animation_mrfudgemonkeyz","animation_mrfudgemonkeyz",None,false),
     ("animation_grave","animation_grave",None,false),
@@ -136,8 +146,9 @@ pub struct SkinRenderers {
 }
 impl SkinRenderers {
     pub fn register(&self, event: &mut RegisterEntityRenderersEvent<'_>) {
-        // Golems, Joe and converted vanilla villagers/undead/illagers use
-        // the game's own baked entity meshes with content texture overrides.
+        // The nine golems keep their native meshes as requested. New story
+        // characters use independent posed geometry and real vanilla-derived skins.
+        event.renderers.register(super::animation_cast::JOE.to_owned(),Arc::new(super::character_visuals::Joe));
         event.renderers.register(format!("{NS}bbq"), Arc::new(Companion{g:false,axe:false,variant:0,held:Arc::clone(&self.held)}));
         event.renderers.register(super::reaper_dragons::DRAGON.to_string(),Arc::new(DragonRenderer(false)));
         event.renderers.register(super::reaper_dragons::CRYSTAL.to_string(),Arc::new(DragonRenderer(true)));
@@ -168,6 +179,7 @@ impl SkinRenderers {
                     },
                     dead: dead.map(|s| format!("{NS}item/npc_skin/{s}")),
                     slim,
+                    role: super::character_visuals::Role::from(id),
                     held: Arc::clone(&self.held),
                 }),
             );
@@ -329,6 +341,7 @@ struct SkinRenderer {
     texture: String,
     dead: Option<String>,
     slim: bool,
+    role: super::character_visuals::Role,
     held: Held,
 }
 // In the SDK entity frame yaw zero faces +Z (south), unlike the vanilla
@@ -364,7 +377,7 @@ fn rect(x: f32, y: f32, w: f32, h: f32) -> [f32; 4] {
 }
 // Standard 64x64 skin UV layout. The SDK takes UVs in units of 16 per complete sprite;
 // high-resolution versions of the same layout therefore need no resampling.
-fn part(
+pub(crate) fn part(
     draw: &mut dyn BlockEntityDrawContext,
     tex: &str,
     lo: [f32; 3],
@@ -502,6 +515,7 @@ impl EntityRenderer for SkinRenderer {
         draw.rotate_about([0., 1., 0.], twist * 0.48, [0., 0.8, 0.]);
         draw.rotate_about([1., 0., 0.], -weight * 6., [0., 0.8, 0.]);
         draw.scale([size; 3]);
+        if self.role==super::character_visuals::Role::Dinnerbone{draw.rotate_about([0.,0.,1.],180.,[0.,1.,0.]);}
         if l.death_time > 0.0 {
             draw.rotate_about(
                 [0., 0., 1.],
@@ -561,6 +575,7 @@ impl EntityRenderer for SkinRenderer {
             0.30,
             tint,
         );
+        super::character_visuals::body(self.role,draw,tint);
         let hands = self.held.lock().ok().and_then(|m|m.get(&e.id).cloned()).unwrap_or_default();
         draw.push();
         draw.rotate_about([0., 1., 0.], head_yaw(l.y_rot), [0., 1.5, 0.]);
@@ -578,7 +593,7 @@ impl EntityRenderer for SkinRenderer {
             tint,
         );
         let fitted=guard_helmet(armor[0].as_ref());
-        if !fitted {expanded(
+        if !fitted && self.role.head_shell() {expanded(
             draw,
             tex,
             [-4., 24., -4.],
@@ -590,6 +605,7 @@ impl EntityRenderer for SkinRenderer {
             8.,
             tint,
         );}
+        super::character_visuals::head(self.role,draw,tint);
         let drawn=fitted && hands[2].as_ref().is_some_and(|stack|{
             draw_guard_helmet(draw,stack,armor[0].as_ref().is_some_and(|(t,_,_)|t.ends_with("/villager_scout")),e.id,tint)
         });
@@ -758,6 +774,7 @@ impl EntityRenderer for SkinRenderer {
                 0.48,
                 tint,
             );
+            super::character_visuals::arm(self.role,draw,ax0,ax1,tint);
             if let Some(stack) = &hands[i] {
                 draw.push();
                 draw.translate([mid, 0.81, 0.06]);

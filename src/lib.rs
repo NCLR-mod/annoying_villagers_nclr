@@ -71,6 +71,7 @@ mod blades;
 mod poses;
 mod tactics;
 mod render;
+mod character_visuals;
 mod armor;
 mod skills;
 mod story;

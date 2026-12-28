@@ -85,7 +85,7 @@ def entity(jar,k,template,src,h,s,v,region,model=None,attack=None):
  write(path,d)
  paint(jar,'entity/'+src,A/'textures/entity/recolored'/f'{k}.png',palette(h,s,v,region))
  # Remove the generated stand-in skin; original source skins remain intact.
- if k in STOCK:
+ if k in STOCK and k not in {"animation_mustard","animation_boop","animation_villager_king","animation_red_zombie","animation_trained_zombie","bedrock_illager_mage","bedrock_illager_igniter","bedrock_illager_guard"}:
   old=A/'textures/item/npc_skin'/f'{k}.png'
   if old.exists():old.unlink()
 def main(jar):
@@ -125,6 +125,8 @@ def main(jar):
   d['sounds']={'ambient':'none','hurt':hurt if hurt.startswith(NS+':') or hurt=='none' else NS+':blade_hit','death':'none','step':'none'}
   write(p,d)
  for p in (A/'textures/item/animation').glob('joe_*.png'):p.unlink()
+ from animation_character_skins import main as remap_character_skins
+ remap_character_skins(jar)
  print(f'{len(GOLEMS)} iron golem stock models; {len(STOCK)} stock creature models; {len(HUMAN)} native player textures; {len(HIM)} HIM icons recolored')
 if __name__=='__main__':
  a=argparse.ArgumentParser();a.add_argument('client_jar',type=Path);args=a.parse_args()

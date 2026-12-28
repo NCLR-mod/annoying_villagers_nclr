@@ -1,0 +1,235 @@
+//! Source-timed normal rig combos: exact duration and damage-window bounds from
+//! PlaIsMe/AnnoyingLib d9aadbfe (RigAnimationSpecs and RigCombatProfiles).
+//! Client pose curves are an NCLR-native adaptation, not imported keyframes.
+#[repr(u8)]
+#[derive(Clone,Copy,Debug,PartialEq,Eq)]
+pub enum Style{Fist,Basic,DualBasic,Axe,Sword,DualSword,Greatsword,Greataxe,Longsword,DualLongsword,Spear,Dagger,Tachi,Legendary,Obsidian,DualObsidian,Aegis,Blue}
+#[derive(Clone,Copy,Debug)]pub struct Window{pub start:u8,pub end:u8,pub hands:u8}
+#[derive(Clone,Copy,Debug)]pub struct Spec{pub code:u8,pub style:Style,pub index:u8,pub duration:u8,pub windows:&'static[Window]}
+impl Spec{
+ pub fn start(self)->u8{self.windows.iter().map(|w|w.start).min().unwrap_or(0)}
+ pub fn release(self)->u8{self.windows.iter().map(|w|w.end).max().unwrap_or(self.duration)}
+}
+pub const RIGHT:u8=1;pub const LEFT:u8=2;
+const fn w(start:u8,end:u8,hands:u8)->Window{Window{start,end,hands}}
+const fn spec(code:u8,style:Style,index:u8,duration:u8,windows:&'static[Window])->Spec{Spec{code,style,index,duration,windows}}
+const FIST:&[Spec]=&[
+ spec(64,Style::Fist,0,17,&[w(3,8,2)]), // FIST_ATTACK1
+ spec(65,Style::Fist,1,17,&[w(3,8,1)]), // FIST_ATTACK2
+ spec(66,Style::Fist,2,17,&[w(3,8,2)]), // FIST_ATTACK3
+ spec(67,Style::Fist,3,22,&[w(9,17,1)]), // FIST_ATTACK4
+ spec(68,Style::Fist,4,37,&[w(12,20,2)]), // FIST_ATTACK5
+];
+const BASIC:&[Spec]=&[
+ spec(70,Style::Basic,0,12,&[w(3,8,1)]), // BASIC_ATTACK1
+ spec(71,Style::Basic,1,12,&[w(3,8,1)]), // BASIC_ATTACK2
+ spec(72,Style::Basic,2,12,&[w(3,5,1)]), // BASIC_ATTACK3
+ spec(73,Style::Basic,3,13,&[w(3,5,1)]), // BASIC_ATTACK4
+];
+const DUAL_BASIC:&[Spec]=&[
+ spec(76,Style::DualBasic,0,12,&[w(3,8,1)]), // DUAL_BASIC_ATTACK1
+ spec(77,Style::DualBasic,1,12,&[w(3,8,2)]), // DUAL_BASIC_ATTACK2
+ spec(78,Style::DualBasic,2,15,&[w(5,12,3)]), // DUAL_BASIC_ATTACK3
+];
+const AXE:&[Spec]=&[
+ spec(82,Style::Axe,0,25,&[w(5,16,1)]), // AXE_ATTACK1
+ spec(83,Style::Axe,1,26,&[w(6,16,1)]), // AXE_ATTACK2
+ spec(84,Style::Axe,2,22,&[w(5,12,1)]), // AXE_ATTACK3
+ spec(85,Style::Axe,3,20,&[w(5,12,1)]), // AXE_ATTACK4
+ spec(86,Style::Axe,4,28,&[w(5,18,1)]), // AXE_ATTACK5
+];
+const SWORD:&[Spec]=&[
+ spec(88,Style::Sword,0,23,&[w(3,12,1)]), // SWORD_ATTACK1
+ spec(89,Style::Sword,1,30,&[w(6,15,1)]), // SWORD_ATTACK2
+ spec(90,Style::Sword,2,25,&[w(4,14,1)]), // SWORD_ATTACK3
+ spec(91,Style::Sword,3,33,&[w(5,16,1)]), // SWORD_ATTACK4
+ spec(92,Style::Sword,4,30,&[w(3,15,1)]), // SWORD_ATTACK5
+];
+const DUAL_SWORD:&[Spec]=&[
+ spec(94,Style::DualSword,0,40,&[w(7,15,2),w(11,20,1)]), // DUAL_SWORD_ATTACK1
+ spec(95,Style::DualSword,1,40,&[w(13,22,1),w(13,22,2)]), // DUAL_SWORD_ATTACK2
+ spec(96,Style::DualSword,2,40,&[w(9,18,1),w(9,18,2)]), // DUAL_SWORD_ATTACK3
+ spec(97,Style::DualSword,3,40,&[w(7,9,2),w(11,15,2),w(16,22,1)]), // DUAL_SWORD_ATTACK4
+ spec(98,Style::DualSword,4,40,&[w(6,10,1),w(10,16,2)]), // DUAL_SWORD_ATTACK5
+];
+const GREATSWORD:&[Spec]=&[
+ spec(100,Style::Greatsword,0,42,&[w(12,20,1)]), // GREATSWORD_ATTACK1
+ spec(101,Style::Greatsword,1,38,&[w(10,17,1)]), // GREATSWORD_ATTACK2
+ spec(102,Style::Greatsword,2,39,&[w(9,20,1)]), // GREATSWORD_ATTACK3
+ spec(103,Style::Greatsword,3,32,&[w(3,12,1)]), // GREATSWORD_ATTACK4
+ spec(104,Style::Greatsword,4,38,&[w(3,6,1),w(8,22,1)]), // GREATSWORD_ATTACK5
+];
+const GREATAXE:&[Spec]=&[
+ spec(106,Style::Greataxe,0,42,&[w(12,20,1)]), // GREATSWORD_ATTACK1
+ spec(107,Style::Greataxe,1,38,&[w(10,17,1)]), // GREATSWORD_ATTACK2
+ spec(108,Style::Greataxe,2,39,&[w(9,20,1)]), // GREATSWORD_ATTACK3
+ spec(109,Style::Greataxe,3,42,&[w(9,20,1)]), // GREATAXE_ATTACK4
+ spec(110,Style::Greataxe,4,31,&[w(6,15,1)]), // GREATAXE_ATTACK5
+];
+const LONGSWORD:&[Spec]=&[
+ spec(112,Style::Longsword,0,28,&[w(5,12,1)]), // LONGSWORD_ATTACK1
+ spec(113,Style::Longsword,1,31,&[w(3,12,1)]), // LONGSWORD_ATTACK2
+ spec(114,Style::Longsword,2,38,&[w(5,12,1)]), // LONGSWORD_ATTACK3
+ spec(115,Style::Longsword,3,37,&[w(8,18,1)]), // LONGSWORD_ATTACK4
+ spec(116,Style::Longsword,4,33,&[w(6,15,1)]), // LONGSWORD_ATTACK5
+];
+const DUAL_LONGSWORD:&[Spec]=&[
+ spec(118,Style::DualLongsword,0,33,&[w(10,20,3)]), // DUAL_LONGSWORD_ATTACK1
+ spec(119,Style::DualLongsword,1,47,&[w(12,20,1),w(16,25,2)]), // DUAL_LONGSWORD_ATTACK2
+ spec(120,Style::DualLongsword,2,37,&[w(13,20,1),w(14,20,2)]), // DUAL_LONGSWORD_ATTACK3
+ spec(121,Style::DualLongsword,3,31,&[w(14,20,1),w(14,20,2)]), // DUAL_LONGSWORD_ATTACK4
+ spec(122,Style::DualLongsword,4,42,&[w(14,20,1),w(14,20,2)]), // DUAL_LONGSWORD_ATTACK5
+];
+const SPEAR:&[Spec]=&[
+ spec(124,Style::Spear,0,40,&[w(11,18,1)]), // SPEAR_ATTACK1
+ spec(125,Style::Spear,1,36,&[w(12,19,1)]), // SPEAR_ATTACK2
+ spec(126,Style::Spear,2,33,&[w(4,18,1)]), // SPEAR_ATTACK3
+ spec(127,Style::Spear,3,38,&[w(5,10,1),w(11,16,1)]), // SPEAR_ATTACK4
+ spec(128,Style::Spear,4,80,&[w(15,30,1)]), // SPEAR_ATTACK5
+];
+const DAGGER:&[Spec]=&[
+ spec(130,Style::Dagger,0,23,&[w(1,10,1)]), // DAGGER_ATTACK1
+ spec(131,Style::Dagger,1,17,&[w(1,10,1)]), // DAGGER_ATTACK2
+ spec(132,Style::Dagger,2,20,&[w(3,12,1)]), // DAGGER_ATTACK3
+ spec(133,Style::Dagger,3,20,&[w(2,10,1)]), // DAGGER_ATTACK4
+ spec(134,Style::Dagger,4,20,&[w(2,3,1),w(4,10,1)]), // DAGGER_ATTACK5
+];
+const TACHI:&[Spec]=&[
+ spec(136,Style::Tachi,0,31,&[w(6,15,1)]), // TACHI_ATTACK1
+ spec(137,Style::Tachi,1,30,&[w(6,15,1)]), // TACHI_ATTACK2
+ spec(138,Style::Tachi,2,30,&[w(8,15,1)]), // TACHI_ATTACK3
+ spec(139,Style::Tachi,3,40,&[w(6,15,1)]), // TACHI_ATTACK4
+ spec(140,Style::Tachi,4,50,&[w(6,15,1)]), // TACHI_ATTACK5
+];
+const LEGENDARY_SWORD:&[Spec]=&[
+ spec(142,Style::Legendary,0,50,&[w(12,20,1)]), // LEGENDARY_SWORD_ATTACK1
+ spec(143,Style::Legendary,1,44,&[w(10,18,1)]), // LEGENDARY_SWORD_ATTACK2
+ spec(144,Style::Legendary,2,44,&[w(9,19,1)]), // LEGENDARY_SWORD_ATTACK3
+ spec(145,Style::Legendary,3,39,&[w(5,15,1)]), // LEGENDARY_SWORD_ATTACK4
+ spec(146,Style::Legendary,4,41,&[w(3,15,1)]), // LEGENDARY_SWORD_ATTACK5
+];
+const OBSIDIAN_SWORD:&[Spec]=&[
+ spec(148,Style::Obsidian,0,35,&[w(4,15,1)]), // OBSIDIAN_SWORD_ATTACK1
+ spec(149,Style::Obsidian,1,37,&[w(7,17,1)]), // OBSIDIAN_SWORD_ATTACK2
+ spec(150,Style::Obsidian,2,42,&[w(4,15,1)]), // OBSIDIAN_SWORD_ATTACK3
+ spec(151,Style::Obsidian,3,17,&[w(3,14,1)]), // OBSIDIAN_SWORD_ATTACK4
+];
+const DUAL_OBSIDIAN_SWORD:&[Spec]=&[
+ spec(154,Style::DualObsidian,0,25,&[w(2,12,2)]), // DUAL_OBSIDIAN_SWORD_ATTACK1
+ spec(155,Style::DualObsidian,1,43,&[w(10,18,3)]), // DUAL_OBSIDIAN_SWORD_ATTACK2
+ spec(156,Style::DualObsidian,2,48,&[w(10,16,3)]), // DUAL_OBSIDIAN_SWORD_ATTACK3
+ spec(157,Style::DualObsidian,3,44,&[w(7,20,3)]), // DUAL_OBSIDIAN_SWORD_ATTACK4
+];
+const AEGIS_HEROBRINE:&[Spec]=&[
+ spec(160,Style::Aegis,0,33,&[w(2,10,1)]), // AEGIS_HEROBRINE_ATTACK1
+ spec(161,Style::Aegis,1,23,&[w(2,12,1)]), // AEGIS_HEROBRINE_ATTACK2
+ spec(162,Style::Aegis,2,23,&[w(4,15,1)]), // AEGIS_HEROBRINE_ATTACK3
+ spec(163,Style::Aegis,3,40,&[w(6,13,1),w(14,22,1)]), // AEGIS_HEROBRINE_ATTACK4
+ spec(164,Style::Aegis,4,80,&[w(14,28,1)]), // AEGIS_HEROBRINE_ATTACK5
+];
+const BLUE_DEMON:&[Spec]=&[
+ spec(166,Style::Blue,0,23,&[w(5,15,1)]), // BLUE_DEMON_ATTACK1
+ spec(167,Style::Blue,1,38,&[w(10,13,1),w(14,25,2)]), // BLUE_DEMON_ATTACK2
+ spec(168,Style::Blue,2,32,&[w(10,20,1)]), // BLUE_DEMON_ATTACK3
+ spec(169,Style::Blue,3,17,&[w(5,15,3)]), // BLUE_DEMON_ATTACK4
+ spec(170,Style::Blue,4,27,&[w(15,25,1)]), // BLUE_DEMON_ATTACK5
+ spec(171,Style::Blue,5,44,&[w(6,8,1),w(8,10,2),w(10,12,1)]), // BLUE_DEMON_ATTACK6
+];
+pub fn sequence(style:Style)->&'static[Spec]{match style{Style::Fist=>FIST,Style::Basic=>BASIC,Style::DualBasic=>DUAL_BASIC,Style::Axe=>AXE,Style::Sword=>SWORD,Style::DualSword=>DUAL_SWORD,Style::Greatsword=>GREATSWORD,Style::Greataxe=>GREATAXE,Style::Longsword=>LONGSWORD,Style::DualLongsword=>DUAL_LONGSWORD,Style::Spear=>SPEAR,Style::Dagger=>DAGGER,Style::Tachi=>TACHI,Style::Legendary=>LEGENDARY_SWORD,Style::Obsidian=>OBSIDIAN_SWORD,Style::DualObsidian=>DUAL_OBSIDIAN_SWORD,Style::Aegis=>AEGIS_HEROBRINE,Style::Blue=>BLUE_DEMON}}
+pub fn by_code(code:u8)->Option<Spec>{let n=code.checked_sub(64)?;let style=match n/6{0=>Style::Fist,1=>Style::Basic,2=>Style::DualBasic,3=>Style::Axe,4=>Style::Sword,5=>Style::DualSword,6=>Style::Greatsword,7=>Style::Greataxe,8=>Style::Longsword,9=>Style::DualLongsword,10=>Style::Spear,11=>Style::Dagger,12=>Style::Tachi,13=>Style::Legendary,14=>Style::Obsidian,15=>Style::DualObsidian,16=>Style::Aegis,17=>Style::Blue,_=>return None};sequence(style).get((n%6)as usize).copied()}
+pub fn next(style:Style,index:u8)->Spec{let seq=sequence(style);seq[index as usize%seq.len()]}
+
+fn base(id:&str)->Style{
+ let n=id.rsplit(':').next().unwrap_or("");
+ if id.starts_with("minecraft:"){
+  if n.ends_with("_sword"){return Style::Basic}if n.ends_with("_axe"){return Style::Axe}
+  if n=="trident"{return Style::Spear}if n=="mace"{return Style::Sword}
+  return Style::Fist
+ }
+ match n{
+  "legendary_sword"|"heavy_attack_legendary_sword"=>Style::Legendary,
+  "shadow_obsidian_sword"=>Style::Obsidian,
+  "diamond_armblade"|"diamond_moon_blade"=>Style::Dagger,
+  "diamond_laevateinn"|"crafting_table_weapon"=>Style::Tachi,
+  "diamond_spear"|"double_diamond_glaive"|"iron_twin_blade_katana"|"ender_glaive"|"ender_slayer_scythe"|"blue_demon_trident"|"red_steel_axe_spear_long"|"red_steel_axe_spear_middle"|"red_steel_axe_spear_short"=>Style::Spear,
+  "centranos_sword"|"giant_netherite_axe"|"obsidian_sledgehammer"|"giant_red_axe" =>if n.contains("axe")||n.contains("hammer"){Style::Greataxe}else{Style::Greatsword},
+  "red_axe"|"earth_axe"|"samantha_the_killer_axe"=>Style::Axe,
+  _ if n.contains("longsword")||n.contains("long_sword")=>Style::Longsword,
+  _ if n.ends_with("axe")=>Style::Axe,
+  _ if super::universal_guard::weapon(id)=>Style::Sword,
+  _=>Style::Fist
+ }
+}
+pub fn classify(main:&str,off:&str,kind:&str)->Style{
+ if kind=="annoying_villagers_nclr:blue_demon"{return if base(main)==Style::Legendary{Style::Legendary}else{Style::Blue}}
+ if kind=="annoying_villagers_nclr:aegis_herobrine"{return Style::Aegis}
+ let a=base(main);let b=base(off);
+ match(a,b){
+ (Style::Basic,Style::Basic)=>Style::DualBasic,
+ (Style::Obsidian,Style::Obsidian)=>Style::DualObsidian,
+ (Style::Longsword,Style::Longsword)=>Style::DualLongsword,
+ (Style::Sword|Style::Basic|Style::Axe,Style::Sword|Style::Basic|Style::Axe)=>Style::DualSword,
+ _=>a
+ }
+}
+pub fn melee_item(id:&str)->bool{
+ id.is_empty()||id=="minecraft:air"||super::universal_guard::weapon(id)||id=="minecraft:trident"||id==super::blue_tridents::ITEM
+}
+pub fn reach(style:Style)->f64{match style{Style::Fist|Style::Dagger=>2.65,Style::Spear|Style::Blue=>3.45,Style::Greatsword|Style::Greataxe|Style::Legendary=>3.25,_=>3.0}}
+#[derive(Clone,Copy,Default,Debug)]pub struct Arm{pub pitch:f32,pub yaw:f32,pub roll:f32}
+#[derive(Clone,Copy,Default,Debug)]pub struct Motion{pub arms:[Arm;2],pub body_yaw:f32,pub body_pitch:f32,pub weight:f32}
+fn smooth(v:f32)->f32{let x=v.clamp(0.,1.);x*x*(3.-2.*x)}
+fn ramp(t:f32,a:f32,b:f32)->f32{smooth((t-a)/(b-a).max(0.01))}
+pub fn motion(spec:Spec,t:f32)->Motion{
+ if !(0. ..=spec.duration as f32).contains(&t){return Motion::default()}
+ let mut out=Motion::default();
+ for (i,arm) in out.arms.iter_mut().enumerate(){
+  let hand=if i==0{RIGHT}else{LEFT};let sign=if i==0{1.}else{-1.};let mut last_end=0.;
+  for (n,w) in spec.windows.iter().enumerate().filter(|(_,w)|w.hands&hand!=0){
+   let a=w.start as f32;let b=w.end as f32;let next=spec.windows[n+1..].iter().find(|w|w.hands&hand!=0).map_or(spec.duration as f32,|w|w.start as f32);
+   let finish=if next<=b{b+0.1}else{next};
+   let load=ramp(t,last_end,a);let cut=ramp(t,a,b);let recover=ramp(t,b,finish);
+   // Each active hand has its own windup, strike and recovery. Pose changes
+   // by profile + attack index, not by a random world tick.
+   let p=load-recover;let swing=load-2.*cut+recover;
+   let reverse=if (spec.index as usize+n)%2==0{1.}else{-1.};
+   let (lift,follow,yaw,roll)=match spec.style{
+    Style::Fist=>(-68.,42.,18.,8.),Style::Dagger=>(-95.,52.,38.,10.),
+    Style::Spear|Style::Blue=>(-57.,-61.,9.,11.),
+    Style::Axe|Style::Greataxe=>(-154.,68.,21.,8.),
+    Style::Greatsword|Style::Legendary=>(-151.,57.,41.,14.),
+    Style::Tachi|Style::Longsword|Style::DualLongsword=>(-122.,68.,67.,19.),
+    _=>(-105.,48.,58.,18.)
+   };
+   arm.pitch+=lift*(load-cut)+follow*(cut-recover);
+   arm.yaw+=yaw*swing*sign*reverse;
+   arm.roll+=roll*p*sign*(if spec.index%3==2{-1.}else{1.});
+   out.weight=out.weight.max(p.clamp(0.,1.));
+   out.body_yaw+=swing*sign*reverse*12.;
+   out.body_pitch+=p*if matches!(spec.style,Style::Spear|Style::Blue){-11.}else{-5.};
+   last_end=b;
+  }
+ }
+ for a in &mut out.arms{a.pitch=a.pitch.clamp(-175.,110.);a.yaw=a.yaw.clamp(-85.,85.);a.roll=a.roll.clamp(-45.,45.);}
+ out.body_yaw=out.body_yaw.clamp(-35.,35.);out.body_pitch=out.body_pitch.clamp(-18.,18.);out
+}
+#[test]fn source_windows_and_three_attack_chain_release(){
+ let a=sequence(Style::Basic);assert_eq!((a[0].duration,a[0].start(),a[0].release()),(12,3,8));
+ assert_eq!((a[2].duration,a[2].release()),(12,5));
+ let d=sequence(Style::DualBasic);assert_eq!(d[1].windows[0].hands,LEFT);assert_eq!(d[2].windows[0].hands,RIGHT|LEFT);
+ assert_eq!(sequence(Style::Legendary)[0].duration,50);
+ let mut codes=std::collections::HashSet::new();
+ for style in [Style::Fist,Style::Basic,Style::DualBasic,Style::Axe,Style::Sword,Style::DualSword,Style::Greatsword,Style::Greataxe,Style::Longsword,Style::DualLongsword,Style::Spear,Style::Dagger,Style::Tachi,Style::Legendary,Style::Obsidian,Style::DualObsidian,Style::Aegis,Style::Blue]{
+  for s in sequence(style){assert!(codes.insert(s.code));assert_eq!(by_code(s.code).unwrap().duration,s.duration);
+   assert!(s.windows.iter().all(|w|w.start<w.end&&w.end<=s.duration&&w.hands>0&&w.hands<=3));
+  }
+ }
+ assert_eq!(next(Style::Basic,4).index,0);assert!(by_code(63).is_none());
+}
+#[test]fn source_timed_motion_uses_both_hands_and_returns_to_rest(){
+ let d=sequence(Style::DualBasic);let left=motion(d[1],4.);
+ assert!(left.arms[1].pitch.abs()>20.);assert_eq!(left.arms[0].pitch,0.);
+ let both=motion(d[2],6.);assert!(both.arms.iter().all(|a|a.pitch.abs()>15.));
+ for s in sequence(Style::Basic){for t in [0.,s.duration as f32]{let m=motion(*s,t);assert!(m.arms.iter().all(|a|a.pitch.abs()<0.01&&a.yaw.abs()<0.01));}}
+ assert_ne!(motion(sequence(Style::Axe)[0],5.).arms[0].pitch,motion(sequence(Style::Basic)[0],5.).arms[0].pitch);
+}

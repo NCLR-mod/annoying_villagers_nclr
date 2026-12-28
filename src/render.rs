@@ -281,6 +281,10 @@ impl EntityRenderStateModifier for EquipmentCapture {
         };
         // Hide the other held item for this visual draw pose only.
         if let Some(i)=bow_pose{hands[1-i]=None;}
+        if let Some((id,t))=action.filter(|(id,_)|super::rig_combo::by_code(*id).is_some()){
+            values.set("av_rig_combo".to_string(),Tag::Int(id as i32));
+            values.set("av_rig_combo_tick".to_string(),Tag::Int(t));
+        }
         if let Some((super::poses::STRIKE, t)) = action {
             values.set("av_strike".to_string(), Tag::Int(t));
             let heavy = hands[0].as_ref().is_some_and(|v| {
@@ -503,6 +507,10 @@ impl EntityRenderer for SkinRenderer {
             }
             _ => (0., 0., 0., 0.),
         };
+        let combo=match(e.values.get("av_rig_combo"),e.values.get("av_rig_combo_tick")){
+            (Some(Tag::Int(id)),Some(Tag::Int(t))) if l.death_time<=0. =>super::rig_combo::by_code(*id as u8).map(|spec|super::rig_combo::motion(spec,*t as f32+e.age.fract())),
+            _=>None
+        };
         let blue=match e.values.get("av_blue_pose"){Some(Tag::Int(v))=>*v as u8,_=>0};
         let bt=match e.values.get("av_blue_pose_tick"){Some(Tag::Int(v))=>*v as f32,_=>0.};
         draw.rotate_about([0., 1., 0.], -l.body_rot, [0.; 3]);
@@ -512,8 +520,8 @@ impl EntityRenderer for SkinRenderer {
         if blue==super::poses::KNOCKED{draw.rotate_about([1.,0.,0.],57.,[0.,0.35,0.]);}
         if blue==super::poses::BLUE_DEATH{draw.rotate_about([1.,0.,0.],35.,[0.,0.6,0.]);}
         if blue==super::poses::BLUE_TRANSFORM{draw.rotate_about([1.,0.,0.],8.+(bt*0.17).sin()*4.,[0.,0.7,0.]);}
-        draw.rotate_about([0., 1., 0.], twist * 0.48, [0., 0.8, 0.]);
-        draw.rotate_about([1., 0., 0.], -weight * 6., [0., 0.8, 0.]);
+        draw.rotate_about([0., 1., 0.], twist * 0.48+combo.map_or(0.,|m|m.body_yaw), [0., 0.8, 0.]);
+        draw.rotate_about([1., 0., 0.], -weight * 6.+combo.map_or(0.,|m|m.body_pitch), [0., 0.8, 0.]);
         draw.scale([size; 3]);
         if self.role==super::character_visuals::Role::Dinnerbone{draw.rotate_about([0.,0.,1.],180.,[0.,1.,0.]);}
         if l.death_time > 0.0 {
@@ -716,7 +724,11 @@ impl EntityRenderer for SkinRenderer {
                 3 => -41. - step * sign * 0.22,
                 _ => -step * sign + (e.age * 0.075).sin() * 1.6,
             };
-            let angle = if i == 0 && weight > 0. {
+            let angle = if let Some(m)=combo {
+                let arm=m.arms[i];draw.rotate_about([0.,1.,0.],arm.yaw,[mid,1.375,0.]);
+                draw.rotate_about([0.,0.,1.],arm.roll,[mid,1.375,0.]);
+                angle*(1.-m.weight)+arm.pitch
+            }else if i == 0 && weight > 0. {
                 draw.rotate_about([0., 1., 0.], sweep, [mid, 1.375, 0.]);
                 draw.rotate_about([0., 0., 1.], twist * 0.65, [mid, 1.375, 0.]);
                 angle * (1. - weight) + pitch

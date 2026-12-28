@@ -47,7 +47,7 @@ pub const STRIKE: u8 = 2;
 #[derive(Default)]
 pub struct Poses(Mutex<HashMap<u32, (i64, u8)>>);
 fn decode(bytes: &[u8]) -> Option<(u32, u8)> {
-    if bytes.len() != 5 || !matches!(bytes[4], CLEAR | BLOCK | STRIKE | EAT | PARRY | PEARL | BOW_MAIN | BOW_OFF | NULL_SPIN | NULL_STRIKE | SAUCE_BBQ | SAUCE_HONEY | SAUCE_SOY | SAUCE_ONION | BLUE_THROW_MAIN | BLUE_THROW_OFF | BLUE_THROW_BOTH | BLUE_BEAM | BLUE_ULT | BLUE_TRANSFORM | BLUE_DEATH | KNOCKED | WARDEN_BITE | WARDEN_BURROW | ARMS_ONE | ARMS_TWO | ARMS_THREE | ARMS_RUN | ARMS_AIR | ARMS_GUARD_START | ARMS_GUARD | ARMS_FINISH | STUN_BACK | STUN_LEFT | STUN_RIGHT | STUN_DOWN | NULL_CHARGE) {
+    if bytes.len() != 5 || (!matches!(bytes[4], CLEAR | BLOCK | STRIKE | EAT | PARRY | PEARL | BOW_MAIN | BOW_OFF | NULL_SPIN | NULL_STRIKE | SAUCE_BBQ | SAUCE_HONEY | SAUCE_SOY | SAUCE_ONION | BLUE_THROW_MAIN | BLUE_THROW_OFF | BLUE_THROW_BOTH | BLUE_BEAM | BLUE_ULT | BLUE_TRANSFORM | BLUE_DEATH | KNOCKED | WARDEN_BITE | WARDEN_BURROW | ARMS_ONE | ARMS_TWO | ARMS_THREE | ARMS_RUN | ARMS_AIR | ARMS_GUARD_START | ARMS_GUARD | ARMS_FINISH | STUN_BACK | STUN_LEFT | STUN_RIGHT | STUN_DOWN | NULL_CHARGE) && super::rig_combo::by_code(bytes[4]).is_none()) {
         return None;
     }
     let id=u32::from_le_bytes(bytes[..4].try_into().ok()?);
@@ -55,6 +55,7 @@ fn decode(bytes: &[u8]) -> Option<(u32, u8)> {
 }
 fn active(start: i64, now: i64, action: u8) -> Option<(u8, i32)> {
     let elapsed = now.checked_sub(start)?;
+    if let Some(spec)=super::rig_combo::by_code(action){return (0..i64::from(spec.duration)).contains(&elapsed).then_some((action,elapsed as i32));}
     (0..match action {
         EAT => 32,
         BOW_MAIN | BOW_OFF => 22,

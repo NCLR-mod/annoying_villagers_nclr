@@ -1,0 +1,121 @@
+//! Server-authoritative normal rig attack chains for independently controlled
+//! humanoid NPCs. The attack window, not start-of-animation, admits damage.
+use mod_api::*;
+use super::rig_combo::{self,Spec,Style};
+use std::{collections::HashMap,sync::Mutex};
+const MAX_ACTIVE:usize=24;
+const MAX_STATES:usize=128;
+const NORMALS_PER_CHAIN:u8=3;
+#[derive(Clone,PartialEq,Eq)]
+struct Signature{main:String,off:String,style:Style}
+fn signature(h:&dyn Host,e:EntityRef,kind:&str)->Option<Signature>{
+ let l=h.living(e)?;
+ let id=|slot|l.equipment(h,slot).map(|s|s.item().id(h)).unwrap_or_default();
+ let main=id(EquipmentSlot::MainHand);let off=id(EquipmentSlot::OffHand);
+ if !rig_combo::melee_item(&main){return None}
+ let style=rig_combo::classify(&main,&off,kind);Some(Signature{main,off,style})
+}
+#[derive(Clone)]
+struct State{owner:u128,target_id:u32,target:u128,kind:String,sig:Signature,spec:Spec,start:u64,chain:u8,next_index:u8,attempted:u8,visual:u8,active:bool,last:u64,damage:f32}
+impl State{
+ fn age(&self,now:u64)->u64{now.saturating_sub(self.start)}
+ fn window_open(&self,i:usize,now:u64)->bool{let w=self.spec.windows[i];let age=self.age(now);(u64::from(w.start)..u64::from(w.end)).contains(&age)&&self.attempted&(1<<i)==0}
+ fn chain_ready(&self,now:u64)->bool{self.chain<NORMALS_PER_CHAIN&&self.age(now)>=u64::from(self.spec.release())}
+ fn finished(&self,now:u64)->bool{self.age(now)>=u64::from(self.spec.duration)}
+ fn start_next(&mut self,now:u64){self.spec=rig_combo::next(self.sig.style,self.next_index);self.next_index=(self.spec.index+1)%rig_combo::sequence(self.sig.style).len()as u8;self.chain+=1;self.start=now;self.attempted=0;self.visual=0;self.last=now;}
+}
+#[derive(Default)]
+pub struct Combos(Mutex<HashMap<u32,State>>);
+pub fn approach_reach(h:&dyn Host,e:EntityRef,kind:&str)->f64{signature(h,e,kind).map_or(2.8,|s|rig_combo::reach(s.style))}
+fn target_valid(h:&dyn ServerHost,o:EntityRef,t:EntityRef)->bool{
+ t.id()!=o.id()&&o.is_alive(h)==Some(true)&&t.is_alive(h)==Some(true)&&o.level(h)==t.level(h)&&super::skills::safe_target(h,t)&&!super::friends(h,o,t)&&h.living(t).is_some()
+}
+fn in_reach(h:&dyn ServerHost,o:EntityRef,t:EntityRef,style:Style)->bool{
+ let (Some(l),Some(a),Some(b),Some(from))=(o.level(h),o.position(h),t.position(h),o.eye_position(h))else{return false};
+ if super::dist2(a,b)>rig_combo::reach(style).powi(2)||(a[1]-b[1]).abs()>2.2{return false}
+ l.clip(h,from,[b[0],b[1]+t.dimensions(h).map(|d|d[1]*0.5).unwrap_or(0.9),b[2]],ClipBlock::Collider,ClipFluid::None).is_some_and(|v|v.miss)
+}
+fn face(h:&mut dyn ServerHost,o:EntityRef,t:EntityRef){
+ if let Some(m)=h.mob(o){m.stop(h);let _=m.set_target(h,None);if let Some(at)=t.position(h){let _=m.look_at(h,at);}}
+}
+fn start_pose(h:&mut dyn ServerHost,o:EntityRef,t:EntityRef,spec:Spec){face(h,o,t);super::poses::send(h,o,spec.code);}
+impl Combos{
+ pub fn reset(&self){if let Ok(mut m)=self.0.lock(){m.clear();}}
+ pub fn busy(&self,h:&dyn Host,o:EntityRef)->bool{self.0.lock().is_ok_and(|s|s.get(&o.id()).is_some_and(|v|v.active&&o.known_uuid(h)==Some(v.owner)))}
+ /// False means the actor is not a valid combo actor or global capacity is
+ /// occupied. It must not fall through into an instant melee strike.
+ pub fn begin(&self,h:&mut dyn ServerHost,o:EntityRef,t:EntityRef,kind:&str,now:u64,damage:f32)->bool{
+  let (Some(owner),Some(target),Some(sig))=(o.known_uuid(h),t.known_uuid(h),signature(h,o,kind))else{return false};
+  if !target_valid(h,o,t)||!in_reach(h,o,t,sig.style)||!damage.is_finite()||damage<=0.{return false}
+  let spec={
+   let Ok(mut map)=self.0.lock()else{return false};
+   if map.get(&o.id()).is_some_and(|s|s.active&&s.owner==owner){return true}
+   if map.values().filter(|v|v.active).count()>=MAX_ACTIVE{return false}
+   if map.len()>=MAX_STATES{map.retain(|_,v|v.active||now.saturating_sub(v.last)<1200);}
+   if map.len()>=MAX_STATES&&!map.contains_key(&o.id()){return false}
+   let index=map.get(&o.id()).filter(|s|s.owner==owner&&s.sig==sig&&now.saturating_sub(s.last)<1200).map_or(0,|s|s.next_index);
+   let spec=rig_combo::next(sig.style,index);let next_index=(spec.index+1)%rig_combo::sequence(sig.style).len()as u8;
+   map.insert(o.id(),State{owner,target_id:t.id(),target,kind:kind.into(),sig,spec,start:now,chain:1,next_index,attempted:0,visual:0,active:true,last:now,damage});
+   spec
+  };
+  start_pose(h,o,t,spec);true
+ }
+ pub fn tick(&self,h:&mut dyn ServerHost,now:u64,blocked:impl Fn(&dyn ServerHost,EntityRef)->bool){
+  let mut map=self.0.lock().map(|mut q|std::mem::take(&mut *q)).unwrap_or_default();
+  map.retain(|id,s|{
+   if !s.active{return now.saturating_sub(s.last)<1200}
+   let Some(o)=h.entity(*id).filter(|e|e.known_uuid(h)==Some(s.owner)&&e.is_alive(h)==Some(true))else{return false};
+   let t=h.entity(s.target_id).filter(|e|e.known_uuid(h)==Some(s.target)&&target_valid(h,o,*e));
+   if blocked(h,o)||h.mob(o).is_none_or(|m|m.no_ai(h)==Some(true))||o.is_passenger(h)==Some(true)||signature(h,o,&s.kind).as_ref()!=Some(&s.sig)||t.is_none(){
+    s.active=false;s.last=now;super::poses::send(h,o,super::poses::CLEAR);return true
+   }
+   let t=t.unwrap();face(h,o,t);
+   // Exact original window bounds. If the target dodges a swing, damage is
+   // never delivered after its window closes, and no native damage is added.
+   for i in 0..s.spec.windows.len(){
+    let window=s.spec.windows[i];let age=s.age(now);
+    if age>=u64::from(window.start)&&age<u64::from(window.end)&&s.visual&(1<<i)==0{
+     s.visual|=1<<i;
+     if let Some(l)=h.living(o){
+      let _=l.swing(h,if window.hands&rig_combo::RIGHT!=0{Hand::Main}else{Hand::Off},true);
+      if window.hands==(rig_combo::RIGHT|rig_combo::LEFT){let _=l.swing(h,Hand::Off,true);}
+     }
+     super::weapon_fx::emit(h,o,super::weapon_fx::Kind::Slash);
+    }
+    if s.window_open(i,now)&&in_reach(h,o,t,s.sig.style){
+     s.attempted|=1<<i;
+     // Share the actor's existing balance across the original multiple
+     // contact windows. No extra damage from a merely decorative swing.
+     let finisher=s.chain==NORMALS_PER_CHAIN&&s.kind=="annoying_villagers_nclr:steve";
+     let damage=if finisher{12.0}else{s.damage}/s.spec.windows.len()as f32;
+     if t.hurt(h,"minecraft:mob_attack",damage,Some(o),Some(o))==Some(true)&&finisher{let _=t.push(h,[0.,0.32,0.]);}
+    }
+   }
+   if s.chain_ready(now)&&in_reach(h,o,t,s.sig.style){
+    s.start_next(now);start_pose(h,o,t,s.spec);
+   }else if s.finished(now){
+    s.active=false;s.last=now;
+   }
+   true
+  });
+  if let Ok(mut q)=self.0.lock(){q.extend(map);}
+ }
+}
+#[cfg(test)]
+mod tests{
+ use super::*;
+ #[test]fn source_chain_is_three_attacks_with_real_contact_windows(){
+  let style=Style::Basic;let spec=rig_combo::next(style,0);let mut s=State{owner:1,target_id:2,target:3,kind:"test".into(),sig:Signature{main:"minecraft:iron_sword".into(),off:String::new(),style},spec,start:100,chain:1,next_index:1,attempted:0,visual:0,active:true,last:100,damage:5.};
+  assert!(!s.window_open(0,102));assert!(s.window_open(0,103));assert!(s.window_open(0,107));assert!(!s.window_open(0,108));
+  s.attempted=1;assert!(!s.window_open(0,104));
+  assert!(!s.chain_ready(107));assert!(s.chain_ready(108));s.start_next(108);
+  assert_eq!((s.chain,s.spec.index,s.attempted),(2,1,0));assert!(s.chain_ready(116));s.start_next(116);
+  assert_eq!((s.chain,s.spec.index),(3,2));assert!(!s.chain_ready(121));assert!(!s.finished(127));assert!(s.finished(128));
+ }
+ #[test]fn weapon_signature_and_dual_classification(){
+  assert_eq!(rig_combo::classify("minecraft:iron_sword","minecraft:diamond_sword","x"),Style::DualBasic);
+  assert_eq!(rig_combo::classify("minecraft:iron_sword","minecraft:shield","x"),Style::Basic);
+  assert_eq!(rig_combo::classify("annoying_villagers_nclr:earth_axe","","x"),Style::Axe);
+  assert!(!rig_combo::melee_item("minecraft:bow"));
+ }
+}

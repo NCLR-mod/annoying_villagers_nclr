@@ -13,6 +13,10 @@ def texture(i,img):
 roles=[
  ('animation_mustard','芥末','Mustard',120,.32,6,'#243b79','#4c7ebd','#c69970'),
  ('animation_mustard_golem','芥末的改良铁傀儡','Mustard’s Construct',200,.29,12,'#5b6771','#a0e3ef','#bbb9a4'),
+ ('animation_mustard_hotdog','热狗·烈焰傀儡','Hot Dog · Flame Golem',165,.32,9,'#822f1a','#ed6d37','#c2a380'),
+ ('animation_mustard_blueberry','蓝莓·蓝色附魔傀儡','Blueberry · Enchanted Golem',150,.34,8,'#254987','#5bb9ee','#a9c9dd'),
+ ('animation_mustard_doug','道格·黑曜石护卫傀儡','Doug · Obsidian Guard',235,.25,16,'#39304c','#8d75bd','#9386a7'),
+ ('animation_mustard_netherite','芥末·下界合金傀儡','Mustard · Netherite Golem',260,.24,18,'#302a32','#b4a2a9','#75616e'),
  ('animation_joe','河豚乔','Joe the Pufferfish',220,.31,4,'#98732a','#e4b935','#eee4b4'),
  ('animation_notch','Notch（创世神）','Notch (Creator)',320,.32,8,'#503929','#a07c4c','#d9b48b'),
  ('animation_red_zombie','红衣僵尸','Red Shirt Zombie',90,.34,5,'#761b25','#ce394a','#729b47'),
@@ -29,7 +33,7 @@ langs={loc:load(A/'lang'/f'{loc}.json') for loc in ['zh_cn','en_us']}
 for i,cn,en,hp,speed,armor,dark,accent,skin in roles:
  # Use supported villager base, custom movement and renderers; never emulate
  # unsupported pufferfish or iron golem engine class by asserting a fake template.
- base='iron_golem_warrior' if i=='animation_mustard_golem' else 'villager_scout'
+ base='iron_golem_warrior' if i.startswith('animation_mustard_') else 'villager_scout'
  doc=load(D/'entity_type'/f'{base}.json')
  doc['attributes'].update({'minecraft:max_health':hp,'minecraft:movement_speed':speed,'minecraft:armor':armor,'minecraft:follow_range':40,'minecraft:knockback_resistance':.7 if hp>=140 else .2})
  if i=='animation_joe':doc.update(width=.8,height=.8,shadow_radius=.38)
@@ -45,7 +49,7 @@ for i,cn,en,hp,speed,armor,dark,accent,skin in roles:
  im=Image.new('RGBA',(32,32));d=ImageDraw.Draw(im);d.ellipse((7,3,25,29),fill=dark);d.ellipse((9,5,23,27),fill=accent)
  for p in [(13,10),(19,17),(14,23)]:d.ellipse((p[0]-2,p[1]-2,p[0]+2,p[1]+2),fill=dark)
  texture(e,im)
- if i in ['animation_joe','animation_mustard_golem']:continue
+ if i=='animation_joe' or i.startswith('animation_mustard_'):continue
  # Human/villager-style in original 64x64 UV layout. Hand-drawn palette,
  # eyes, belt, crown or beard give each role its distinct readable silhouette.
  im=Image.new('RGBA',(64,64));d=ImageDraw.Draw(im)

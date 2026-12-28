@@ -144,7 +144,7 @@ pub struct SkinRenderers {
 }
 impl SkinRenderers {
     pub fn register(&self, event: &mut RegisterEntityRenderersEvent<'_>) {
-        for (id, g, axe,variant) in [("bbq",false,false,0),("animation_mustard_golem",true,false,2),("iron_golem_warrior",true,false,0),("bedrock_axe_golem",true,true,1),("bedrock_enchanted_golem",true,false,2),("bedrock_squall_golem",true,false,3)] {
+        for (id, g, axe,variant) in [("bbq",false,false,0),("animation_mustard_golem",true,false,2),("animation_mustard_hotdog",true,false,4),("animation_mustard_blueberry",true,false,5),("animation_mustard_doug",true,false,6),("animation_mustard_netherite",true,false,7),("iron_golem_warrior",true,false,0),("bedrock_axe_golem",true,true,1),("bedrock_enchanted_golem",true,false,2),("bedrock_squall_golem",true,false,3)] {
             event
                 .renderers
                 .register(format!("{NS}{id}"), Arc::new(Companion{g,axe,variant,held:Arc::clone(&self.held)}));
@@ -892,7 +892,7 @@ impl EntityRenderer for Companion {
             "{NS}item/{}",
             if g { "iron_golem_warrior" } else { "chicken" }
         );
-        let tint = if l.has_red_overlay {0xff8888}else if !g{match e.values.get("av_sauce_role"){Some(Tag::Int(1))=>0xffd67c,Some(Tag::Int(2))=>0xb69c87,Some(Tag::Int(3))=>0xe5ffe3,_=>0xffffff}}else{match self.variant{1=>0xc9d8ed,2=>0x9ddfff,3=>0xabb2eb,_=>0xffffff}};
+        let tint = if l.has_red_overlay {0xff8888}else if !g{match e.values.get("av_sauce_role"){Some(Tag::Int(1))=>0xffd67c,Some(Tag::Int(2))=>0xb69c87,Some(Tag::Int(3))=>0xe5ffe3,_=>0xffffff}}else{match self.variant{1=>0xc9d8ed,2=>0x9ddfff,3=>0xabb2eb,4=>0xff8855,5=>0x6abfff,6=>0x8e6ab9,7=>0x97919f,_=>0xffffff}};
         let step =
             (l.walk_animation_pos * 0.666).cos() * l.walk_animation_speed.clamp(0., 1.) * 38.;
         let hit = match e.values.get("av_strike") {
@@ -926,6 +926,7 @@ impl EntityRenderer for Companion {
             part(d, [-4., 34., -9.], [8., 10., 8.], 0., 0., false);
             part(d, [-1., 35., -11.], [2., 4., 2.], 24., 0., false);
             part(d, [-9., 22., -5.5], [18., 12., 11.], 0., 40., false);
+            if self.variant==6||self.variant==7{part(d,[-10.,24.,-6.3],[20.,8.,12.6],0.,40.,false);}
             part(d, [-4.5, 17., -3.], [9., 5., 6.], 0., 70., false);
         } else {
             part(d, [-2., 9., -6.], [4., 6., 3.], 0., 0., false);

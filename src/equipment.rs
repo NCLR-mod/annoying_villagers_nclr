@@ -494,5 +494,5 @@ fn registered_living_loadouts_have_drops() {
         }
         n += 1;
     }
-    assert_eq!(n, 55);assert_eq!(controlled,5);
+    assert_eq!(n, 59);assert_eq!(controlled,5);
 }

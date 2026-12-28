@@ -214,6 +214,10 @@
     "annoying_villagers_nclr:animation_villager_king_spawn_egg",
     "annoying_villagers_nclr:animation_entity_303_spawn_egg",
     "annoying_villagers_nclr:animation_mrfudgemonkeyz_spawn_egg",
-    "annoying_villagers_nclr:animation_grave_spawn_egg"
+    "annoying_villagers_nclr:animation_grave_spawn_egg",
+    "annoying_villagers_nclr:animation_mustard_hotdog_spawn_egg",
+    "annoying_villagers_nclr:animation_mustard_blueberry_spawn_egg",
+    "annoying_villagers_nclr:animation_mustard_doug_spawn_egg",
+    "annoying_villagers_nclr:animation_mustard_netherite_spawn_egg"
   ]
 }

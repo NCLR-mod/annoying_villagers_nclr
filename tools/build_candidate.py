@@ -3,7 +3,7 @@
 import argparse, pathlib, re, shutil, subprocess, tempfile, tomllib
 ROOT=pathlib.Path(__file__).resolve().parents[1]
 p=argparse.ArgumentParser()
-p.add_argument('--version',default='0.7.0-preview.43')
+p.add_argument('--version',default='0.7.0-preview.44')
 p.add_argument('--output',type=pathlib.Path,default=ROOT/'dist')
 p.add_argument('--sdk-dir',type=pathlib.Path,default=ROOT/'.horizon'/'sdk')
 p.add_argument('--prepare-only',action='store_true')
@@ -12,7 +12,7 @@ if not re.fullmatch(r'[0-9]+\.[0-9]+\.[0-9]+(?:-[A-Za-z0-9.]+)?',args.version):r
 work=pathlib.Path(tempfile.mkdtemp(prefix='av-nclr-candidate-'))
 for d in ('src','assets','data','tools'):
  shutil.copytree(ROOT/d,work/d)
-for n in ('Cargo.toml','Cargo.lock','horizon-mod.toml','README.md','LICENSE','LICENSE.template','DEVELOPMENT.md','REFERENCE_COVERAGE.md','TEST_PLAN_NEXT.md','FINAL_COVERAGE.md','QUICK_TEST_ZH.md','ANIMATION_CAST_ZH.md'):
+for n in ('Cargo.toml','Cargo.lock','horizon-mod.toml','README.md','LICENSE','LICENSE.template','DEVELOPMENT.md','REFERENCE_COVERAGE.md','TEST_PLAN_NEXT.md','FINAL_COVERAGE.md','QUICK_TEST_ZH.md','ANIMATION_CAST_ZH.md','MUSTARD_SQUAD_ZH.md'):
  if (ROOT/n).is_file():shutil.copy2(ROOT/n,work/n)
 cargo=work/'Cargo.toml';v=cargo.read_text();cargo.write_text(re.sub(r'(?m)^version = "[^"]+"',f'version = "{args.version}"',v,count=1))
 lock=work/'Cargo.lock';v=lock.read_text();lock.write_text(re.sub(r'(name = "mod-annoying-villagers-nclr"\nversion = ")[^"]+"',r'\g<1>'+args.version+'"',v,count=1))

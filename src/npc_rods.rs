@@ -3,7 +3,7 @@
 //! clients a real fishing line; server owns a separately bounded hit path.
 //! The temporary rod and exact offhand backup are one transactional custody.
 use mod_api::*;
-use std::{collections::{HashMap,VecDeque},sync::Mutex};
+use std::{collections::{HashMap,VecDeque},sync::{Arc,Mutex}};
 const STEVE:&str="annoying_villagers_nclr:steve";
 const ANGRY:&str="annoying_villagers_nclr:angry_steve";
 const TONY:&str="annoying_villagers_nclr:tony_the_fishing_rod";
@@ -11,6 +11,8 @@ const DONE:&str="av_hero_totem_done_v1";
 const MARK:&str="av_npc_tony_session_v1";
 const MAX:usize=48;
 const MAX_WAIT:u64=55;
+const VISUAL_CHANNEL:&str="annoying_villagers_nclr:npc_tony_visual";
+const JESSICA_MODEL:&str="annoying_villagers_nclr:item/jessica_the_dark_shield";
 const RANGE:f64=32.;
 pub fn supports(k:&str)->bool{matches!(k,STEVE|ANGRY)}
 fn phase_allowed(k:&str,done:bool)->bool{k==ANGRY||k==STEVE&&done}
@@ -138,12 +140,47 @@ fn select_anchor(h:&dyn ServerHost,o:EntityRef,t:EntityRef,action:Action,escape:
  best.map(|v|v.1).or_else(||if escape{Some([p[0]-toward[0]*6.,p[1]+2.,p[2]-toward[2]*6.])}else{None})
 }
 fn face(h:&mut dyn ServerHost,e:EntityRef,at:[f64;3]){if let Some(m)=h.mob(e){let _=m.stop(h);let _=m.set_target(h,None);let _=m.look_at(h,at);}}
+// Visual-only payload and return rope. Neither the client model nor its
+// wire state can create, move, damage or drop a real item.
+#[derive(Clone,Copy,Debug,PartialEq)]
+struct RodFrame{owner:u32,phase:u8,shield:bool,start:[f64;3],end:[f64;3]}
+impl RodFrame{
+ fn encode(self)->Vec<u8>{
+  let mut b=Vec::with_capacity(54);b.extend(self.owner.to_le_bytes());b.push(self.phase);b.push(u8::from(self.shield));
+  for v in self.start.into_iter().chain(self.end){b.extend(v.to_le_bytes());}b
+ }
+ fn decode(b:&[u8])->Option<Self>{
+  if b.len()!=54||b[4]>2||b[5]>1{return None}
+  let owner=u32::from_le_bytes(b[..4].try_into().ok()?);if owner==0{return None}
+  let mut coords=[0.;6];for (i,v) in coords.iter_mut().enumerate(){*v=f64::from_le_bytes(b[6+i*8..14+i*8].try_into().ok()?);if !v.is_finite(){return None}}
+  let start=[coords[0],coords[1],coords[2]];let end=[coords[3],coords[4],coords[5]];
+  if super::dist2(start,end)>48.*48.{return None}
+  Some(Self{owner,phase:b[4],shield:b[5]!=0,start,end})
+ }
+}
+#[derive(Clone)]struct Visual{frame:RodFrame,dim:String,tick:i64,model:Option<ModelRef>}
+#[derive(Clone,Copy)]struct ReturnFx{uuid:u128,cursor:[f64;3],shield:bool,start:u64}
+fn cast_origin(h:&dyn Host,o:EntityRef)->Option<[f64;3]>{let p=o.position(h)?;let eye=o.eye_position(h)?;Some([p[0],eye[1]-0.1,p[2]])}
+fn return_step(cursor:[f64;3],destination:[f64;3])->([f64;3],bool){
+ let Some((dir,dist))=unit(delta(destination,cursor))else{return(destination,true)};
+ if dist<=0.55+1.85{return(destination,true)}
+ (std::array::from_fn(|i|cursor[i]+dir[i]*1.85),false)
+}
+fn send_visual(h:&mut dyn ServerHost,o:EntityRef,phase:u8,shield:bool,end:[f64;3]){
+ let(Some(level),Some(start))=(o.level(h),cast_origin(h,o))else{return};
+ let f=RodFrame{owner:o.id(),phase,shield,start,end};let b=f.encode();
+ if RodFrame::decode(&b).is_none(){return}
+ let id=PayloadId(VISUAL_CHANNEL.into());
+ for p in h.players().server_players().into_iter().take(16){
+  if p.level(h)==Some(level)&&p.entity().position(h).is_some_and(|at|super::dist2(at,start)<=48.*48.){let _=p.send_payload(h,&id,PayloadBytes(b.clone()));}
+ }
+}
 #[derive(Clone,Debug)]struct Flight{action:Action,anchor:Option<[f64;3]>,cursor:[f64;3],start:u64}
 #[derive(Clone,Debug)]struct Session{uuid:u128,kind:String,target:Target,sticky:Option<Target>,uses:u8,next:u64,flight:Option<Flight>}
-#[derive(Default)]struct State{sessions:HashMap<u32,Session>,gate:HashMap<u128,u64>,recovery:VecDeque<u32>}
-#[derive(Default)]pub struct NpcRods{state:Mutex<State>,authorized:Mutex<Option<(u32,u32)>>}
+#[derive(Default)]struct State{sessions:HashMap<u32,Session>,gate:HashMap<u128,u64>,recovery:VecDeque<u32>,returns:HashMap<u32,ReturnFx>}
+#[derive(Default)]pub struct NpcRods{state:Mutex<State>,authorized:Mutex<Option<(u32,u32)>>,visuals:Mutex<HashMap<u32,Visual>>}
 impl NpcRods{
- pub fn reset(&self){if let Ok(mut s)=self.state.lock(){*s=State::default();}if let Ok(mut a)=self.authorized.lock(){*a=None;}}
+ pub fn reset(&self){if let Ok(mut s)=self.state.lock(){*s=State::default();}if let Ok(mut a)=self.authorized.lock(){*a=None;}if let Ok(mut v)=self.visuals.lock(){v.clear();}}
  pub fn duplicate_damage(&self,e:&LivingIncomingDamageEvent<'_>)->bool{
   if e.source.causing<=0||e.source.causing!=e.source.direct||e.entity<=0||!matches!(e.source.damage_type,"minecraft:mob_attack"|"minecraft:mob_attack_no_aggro"){return false}
   let a=e.source.causing as u32;let t=e.entity as u32;
@@ -151,11 +188,47 @@ impl NpcRods{
   let allowed=self.authorized.lock().ok().and_then(|v|*v);
   active&&allowed!=Some((a,t))
  }
+ pub fn register(self:&Arc<Self>,r:&mut dyn Registrar){r.payload_handlers().registrar("1").optional().play_to_client(PayloadId(VISUAL_CHANNEL.into()),Some(self.clone()));}
+ pub fn draw(&self,h:&dyn ClientHost,e:&mut RenderLevelStageEvent<'_>){
+  if e.stage!=RenderLevelStage::AfterLevel{return}
+  let Some(dim)=h.local_player().and_then(|p|p.level(h)).and_then(|l|l.dimension().id(h))else{return};
+  let now=e.view.game_time;let mut lines=Vec::new();
+  if let Ok(mut visuals)=self.visuals.lock(){
+   visuals.retain(|_,v|v.dim==dim&&now>=v.tick&&now-v.tick<7);
+   for v in visuals.values().take(MAX){
+    let f=v.frame;if super::dist2(f.start,e.view.camera)>48.*48.{continue}
+    // Outbound line is the actual native NPC bobber; only the original
+    // client-side return needs a custom line after native reel removes it.
+    if f.phase==1{lines.push(WorldLine::new(f.start,f.end,0xff30251e,1.5,WorldDepth::Tested));}
+    if f.shield{if let Some(model)=v.model{
+      let yaw=(f.end[0]-f.start[0]).atan2(f.end[2]-f.start[2])+(now.rem_euclid(18) as f64*std::f64::consts::TAU/18.);
+      let(c,s)=(yaw.cos()as f32*0.8,yaw.sin()as f32*0.8);
+      let tr=[c,0.,s,-(c+s)*0.5,0.,0.8,0.,-0.4,-s,0.,c,-(c-s)*0.5];
+      let _=e.draw.draw_model_instances(model,&[ModelInstance::new(f.end,tr,0xffffffff,LightCoords::FULL_BRIGHT,Overlay::NONE)]);
+    }}
+   }
+  }
+  let usage=e.draw.usage();lines.truncate(usage.line_capacity.saturating_sub(usage.lines)as usize);if !lines.is_empty(){let _=e.draw.lines(&lines);}
+ }
+ fn tick_returns(&self,h:&mut dyn ServerHost,now:u64){
+  let entries=self.state.lock().map(|s|s.returns.clone()).unwrap_or_default();
+  for (id,mut v) in entries{
+   let owner=h.entity(id).filter(|e|e.known_uuid(h)==Some(v.uuid)&&e.is_alive(h)==Some(true));
+   let Some(o)=owner else{if let Ok(mut s)=self.state.lock(){s.returns.remove(&id);}continue};
+   let Some(at)=cast_origin(h,o)else{if let Ok(mut s)=self.state.lock(){s.returns.remove(&id);}continue};
+   let (next,finished)=return_step(v.cursor,at);
+   if finished||now.saturating_sub(v.start)>=55||super::dist2(at,v.cursor)>48.*48.{
+    send_visual(h,o,2,false,at);if let Ok(mut s)=self.state.lock(){s.returns.remove(&id);}continue
+   }
+   v.cursor=next;send_visual(h,o,1,v.shield,next);if let Ok(mut s)=self.state.lock(){if s.returns.get(&id).is_some_and(|r|r.uuid==v.uuid){s.returns.insert(id,v);}}
+  }
+ }
  pub fn join(&self,e:&EntityJoinLevelEvent<'_>){if supports(e.kind){if let Ok(mut s)=self.state.lock(){if s.recovery.len()<128&&!s.recovery.contains(&e.entity){s.recovery.push_back(e.entity);}}}}
  pub fn busy(&self,h:&dyn Host,e:EntityRef)->bool{self.state.lock().is_ok_and(|s|s.recovery.contains(&e.id())||s.sessions.get(&e.id()).is_some_and(|x|e.known_uuid(h)==Some(x.uuid)&&x.flight.is_some()))}
  pub fn stopping(&self,h:&mut dyn ServerHost){let ids=self.state.lock().map(|s|s.sessions.keys().copied().chain(s.recovery.iter().copied()).collect::<Vec<_>>()).unwrap_or_default();for id in ids{if let Some(e)=h.entity(id){self.pause(h,e,0);}}self.reset();}
  pub fn pause(&self,h:&mut dyn ServerHost,e:EntityRef,now:u64)->bool{
-  let session=self.state.lock().ok().and_then(|mut s|s.sessions.remove(&e.id()));
+  let session=self.state.lock().ok().and_then(|mut s|{s.returns.remove(&e.id());s.sessions.remove(&e.id())});
+  if let Some(at)=cast_origin(h,e){send_visual(h,e,2,false,at);}
   if let Some(s)=session{if e.known_uuid(h)==Some(s.uuid){let _=e.reel_in_fishing_hook(h);if s.flight.is_some(){super::poses::send(h,e,super::poses::CLEAR);}if let Ok(mut map)=self.state.lock(){map.gate.insert(s.uuid,now+interval(s.uuid,now,17,60,60));}}}
   let restored=restore(h,e);
   if let Ok(mut s)=self.state.lock(){s.recovery.retain(|id|*id!=e.id());if !restored&&s.recovery.len()<128{s.recovery.push_back(e.id());}}
@@ -182,17 +255,19 @@ impl NpcRods{
   let action=choose_action(k,chance(u,now,4),d,escaping,s.sticky.is_some());
   let anchor=select_anchor(h,o,t,action,escaping);
   let Some(destination)=anchor.or_else(||mid(h,t,if action.victim(){0.55}else{0.45}))else{return false};
-  let Some(origin)=o.eye_position(h)else{return false};let Some((dir,_))=unit(delta(destination,origin))else{return false};
+  let Some(origin)=cast_origin(h,o)else{return false};let Some((dir,_))=unit(delta(destination,origin))else{return false};
   if !ranged.pause(h,o)||!take_temp(h,o){return false}
   face(h,o,destination);
   if l.used_item_hand(h).is_some(){let _=l.release_using_item(h);}
   if o.launch_fishing_hook(h,dir.map(|v|v*1.65)).is_none(){self.pause(h,o,now);return false}
   let _=l.swing(h,Hand::Off,true);let _=o.play_sound(h,"minecraft:entity.fishing_bobber.throw",1.,1.);
   super::poses::send(h,o,super::poses::ROD_CAST);
+  if action==Action::Jessica{send_visual(h,o,0,true,origin);}
   s.uses=s.uses.saturating_add(1);s.target=target_id;s.flight=Some(Flight{action,anchor,cursor:origin,start:now});
   if let Ok(mut st)=self.state.lock(){st.sessions.insert(o.id(),s);}true
  }
  pub fn tick(&self,h:&mut dyn ServerHost,now:u64,blocked:impl Fn(&dyn ServerHost,EntityRef)->bool){
+  self.tick_returns(h,now);
   let recovery=self.state.lock().map(|mut s|{let n=s.recovery.len().min(8);s.recovery.drain(..n).collect::<Vec<_>>()}).unwrap_or_default();
   for id in recovery{if let Some(o)=h.entity(id).filter(|e|e.is_alive(h)==Some(true)&&super::kind_of(h,*e).is_some_and(|k|supports(&k))){
    let _=o.uuid(h);if !restore(h,o){if let Ok(mut s)=self.state.lock(){if s.recovery.len()<128{s.recovery.push_back(id);}}}
@@ -216,7 +291,7 @@ impl NpcRods{
      if !level.is_loaded(h,next.map(|v|v.floor()as i32)){finish=true}
      else if let Some(hit)=hit{
       if !hit.miss||hit.world_border{
-       finish=true;
+       finish=true;if !hit.world_border{f.cursor=hit.location;}
        // A true block anchor may end the cast at its surface, not on
        // the far side of an intervening wall.
        if !f.action.victim()&&!hit.world_border&&f.anchor.is_some()&&super::dist2(hit.location,to)<=1.5*1.5{success=true;dest=hit.location;}
@@ -246,14 +321,39 @@ impl NpcRods{
       }
      }else{let _=pull(h,o,dest,1.25,0.25);}
     }
+    let at=if success{dest}else{f.cursor};let shield=f.action==Action::Jessica;
+    if let Some(origin)=cast_origin(h,o){
+     if super::dist2(origin,at)<=48.*48.{send_visual(h,o,1,shield,at);if let Ok(mut st)=self.state.lock(){if st.sessions.get(&id).is_some_and(|q|q.uuid==s.uuid){st.returns.insert(id,ReturnFx{uuid:s.uuid,cursor:at,shield,start:now});}}}
+    }
     s.next=now+interval(s.uuid,now,11,30,20);
-   }else{s.flight=Some(f);}
+   }else{if f.action==Action::Jessica{send_visual(h,o,0,true,f.cursor);}s.flight=Some(f);}
    if let Ok(mut st)=self.state.lock(){if st.sessions.get(&id).is_some_and(|v|v.uuid==s.uuid){st.sessions.insert(id,s);}}
   }
  }
 }
+impl IPayloadHandler for NpcRods{
+ fn handle(&self,b:PayloadBytes,c:&mut dyn IPayloadContext)->Result<(),PayloadHandleError>{
+  let Some(f)=RodFrame::decode(&b.0)else{return Ok(())};
+  let(Ok(p),Ok(h))=(c.player(),c.client_host())else{return Ok(())};
+  let Some(l)=p.level(h)else{return Ok(())};let Some(tick)=l.game_time(h)else{return Ok(())};let Some(dim)=l.dimension().id(h)else{return Ok(())};
+  if f.phase==2{if let Ok(mut map)=self.visuals.lock(){map.remove(&f.owner);}return Ok(())}
+  if !p.entity().position(h).is_some_and(|at|super::dist2(at,f.start)<=64.*64.){return Ok(())}
+  let model=if f.shield{Identifier::parse_namespaced(JESSICA_MODEL).and_then(|id|h.render_assets().model(&id).ok())}else{None};
+  if let Ok(mut map)=self.visuals.lock(){
+   map.retain(|_,v|v.dim==dim&&tick>=v.tick&&tick-v.tick<7);
+   if map.len()<MAX||map.contains_key(&f.owner){map.insert(f.owner,Visual{frame:f,dim,tick,model});}
+  }
+  Ok(())
+ }
+}
 #[cfg(test)]mod tests{
  use super::*;
+ #[test]fn source_return_line_and_real_shield_payload(){
+  let f=RodFrame{owner:3,phase:1,shield:true,start:[0.;3],end:[9.,2.,-1.]};assert_eq!(RodFrame::decode(&f.encode()),Some(f));
+  let mut b=f.encode();b[5]=2;assert!(RodFrame::decode(&b).is_none());
+  let(next,done)=return_step([10.,0.,0.],[0.;3]);assert!(!done);assert!((next[0]-8.15).abs()<1e-9);
+  assert_eq!(return_step([1.,0.,0.],[0.;3]),([0.;3],true));
+ }
  #[test]fn source_users_and_totem_gate(){assert!(!phase_allowed(STEVE,false));assert!(phase_allowed(STEVE,true));assert!(phase_allowed(ANGRY,false));assert!(!phase_allowed("annoying_villagers_nclr:alex",true));}
  #[test]fn source_combat_weights_session_and_escape(){assert_eq!(choose_action(STEVE,0.49,8.,false,false),Action::Jessica);assert_eq!(choose_action(STEVE,0.69,8.,false,false),Action::Pull);assert_eq!(choose_action(STEVE,0.89,8.,false,false),Action::SelfPull);assert_eq!(choose_action(ANGRY,0.7,9.,false,false),Action::SelfPull);assert_eq!(choose_action(ANGRY,0.99,4.,true,true),Action::Around);assert!(escape(5.,50.,50.,1.));assert!(escape(10.,22.5,50.,0.39));assert!(!escape(10.,22.6,50.,0.0));assert!(!should_restore(1,false,0.));assert!(should_restore(2,false,0.49));assert!(!should_restore(2,true,0.49));assert!(should_restore(3,true,0.99));for k in 1..100{assert!((60..=120).contains(&interval(k,40,2,60,60)));assert!((30..=50).contains(&interval(k,40,5,30,20)));}}
  #[test]fn real_offhand_journal_codec_is_exact(){let n=Compound::from([("id".into(),Tag::String("minecraft:diamond_sword".into())),("count".into(),Tag::Int(1)),("components".into(),Tag::Compound(Compound::from([("minecraft:damage".into(),Tag::Int(9))])))]);let j=Custody{original:Some(n)};assert_eq!(decode(&encode(&j).unwrap()).unwrap(),j);assert!(decode(&Compound::new()).is_err());assert!(decode(&encode(&Custody{original:None}).unwrap()).unwrap().original.is_none());}

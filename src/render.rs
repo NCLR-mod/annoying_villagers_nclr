@@ -461,6 +461,21 @@ fn armor_part(
         tint,
     );
 }
+// Split a conventional 12-pixel limb into two 6-pixel rig segments;
+ // preserve the authored skin/armor side UVs instead of stretching the atlas.
+fn segment_uv(u:f32,v:f32,w:f32,depth:f32,offset:f32,height:u8)->[[f32;4];6]{
+    let mut uv=armor_uv(u,v,w,12.,depth,height);
+    let y=if height==32{2.}else{4.};
+    for r in &mut uv[2..]{r[1]+=offset/y;r[3]=r[1]+6./y;}
+    uv
+}
+fn segment_skin(draw:&mut dyn BlockEntityDrawContext,tex:&str,lo:[f32;3],hi:[f32;3],u:f32,v:f32,w:f32,offset:f32,inflate:f32,tint:u32)->bool{
+    draw.cube(lo.map(|x|x-inflate),hi.map(|x|x+inflate),segment_uv(u,v,w,4.,offset,64).map(|p|Some(CubeFace::new(tex).with_uv(p))),tint)
+}
+fn segment_armor(draw:&mut dyn BlockEntityDrawContext,armor:Option<&(String,u8,u32)>,lo:[f32;3],hi:[f32;3],u:f32,v:f32,offset:f32,inflate:f32,tint:u32){
+    let Some((tex,height,glint))=armor else{return};
+    let _=draw.cube(lo.map(|x|x-inflate),hi.map(|x|x+inflate),segment_uv(u,v,4.,4.,offset,*height).map(|p|Some(CubeFace::new(tex).with_uv(p))),if tint==0xffffff{*glint}else{tint});
+}
 fn armor_from_state(e: &EntityRenderState, i: usize) -> Option<(String, u8, u32)> {
     let Tag::String(value) = e.values.get(&format!("av_armor_{i}"))? else {
         return None;
@@ -507,8 +522,13 @@ impl EntityRenderer for SkinRenderer {
             }
             _ => (0., 0., 0., 0.),
         };
+        use super::rig_pose::{self,Anchor};
+        let rig=match(e.values.get("av_rig_combo"),e.values.get("av_rig_combo_tick")){
+            (Some(Tag::Int(id)),Some(Tag::Int(t))) if l.death_time<=0. =>rig_pose::sample(*id as u8,*t as f32+e.age.fract()),
+            _=>None
+        };
         let combo=match(e.values.get("av_rig_combo"),e.values.get("av_rig_combo_tick")){
-            (Some(Tag::Int(id)),Some(Tag::Int(t))) if l.death_time<=0. =>super::rig_combo::by_code(*id as u8).map(|spec|super::rig_combo::motion(spec,*t as f32+e.age.fract())),
+            (Some(Tag::Int(id)),Some(Tag::Int(t))) if l.death_time<=0. && rig.is_none() =>super::rig_combo::by_code(*id as u8).map(|spec|super::rig_combo::motion(spec,*t as f32+e.age.fract())),
             _=>None
         };
         let blue=match e.values.get("av_blue_pose"){Some(Tag::Int(v))=>*v as u8,_=>0};
@@ -534,6 +554,8 @@ impl EntityRenderer for SkinRenderer {
         }
         let armor: [Option<(String, u8, u32)>; 4] = std::array::from_fn(|i| armor_from_state(e, i));
         // torso, feet at zero, and independently posed head.
+        draw.push();
+        if let Some(frame)=rig{rig_pose::top(draw,frame,Anchor::Body,[0.,1.5,0.]);}
         let mut ok = part(
             draw,
             tex,
@@ -585,10 +607,14 @@ impl EntityRenderer for SkinRenderer {
             tint,
         );
         super::character_visuals::body(self.role,draw,tint);
+        draw.pop();
         let hands = self.held.lock().ok().and_then(|m|m.get(&e.id).cloned()).unwrap_or_default();
         draw.push();
-        draw.rotate_about([0., 1., 0.], head_yaw(l.y_rot), [0., 1.5, 0.]);
-        draw.rotate_about([1., 0., 0.], l.x_rot, [0., 1.5, 0.]);
+        if let Some(frame)=rig{rig_pose::top(draw,frame,Anchor::Head,[0.,1.5,0.]);}
+        else{
+            draw.rotate_about([0., 1., 0.], head_yaw(l.y_rot), [0., 1.5, 0.]);
+            draw.rotate_about([1., 0., 0.], l.x_rot, [0., 1.5, 0.]);
+        }
         ok &= part(
             draw,
             tex,
@@ -632,6 +658,21 @@ impl EntityRenderer for SkinRenderer {
                 (0., 4., 16., 48., 0., 48.)
             };
             draw.push();
+            if let Some(frame)=rig{
+                let mid=(x0+x1)/32.;
+                let (leg,lower)=if i==0{(Anchor::RightLeg,Anchor::RightLowerLeg)}else{(Anchor::LeftLeg,Anchor::LeftLowerLeg)};
+                rig_pose::top(draw,frame,leg,[mid,0.75,0.]);
+                for seg in 0..2{
+                    draw.push();
+                    let (y0,y1,offset)=if seg==0{(6.,12.,0.)}else{rig_pose::child(draw,frame,lower,[mid,0.375,0.]);(0.,6.,6.)};
+                    let lo=[x0,y0,-2.];let hi=[x1,y1,2.];
+                    ok &= segment_skin(draw,tex,lo,hi,u,v,4.,offset,0.,tint);
+                    let _=segment_skin(draw,tex,lo,hi,ou,ov,4.,offset,0.22,tint);
+                    segment_armor(draw,armor[2].as_ref(),lo,hi,0.,16.,offset,0.30,tint);
+                    segment_armor(draw,armor[3].as_ref(),lo,hi,0.,16.,offset,0.48,tint);
+                    draw.pop();
+                }
+            }else{
             draw.rotate_about([1., 0., 0.], step * sign, [(x0 + x1) / 32., 0.75, 0.]);
             ok &= part(
                 draw,
@@ -683,6 +724,7 @@ impl EntityRenderer for SkinRenderer {
                 0.48,
                 tint,
             );
+            }
             draw.pop();
             let width = if self.slim { 3.0 } else { 4.0 };
             let (ax0, ax1, au, av, ou, ov) = if i == 0 {
@@ -692,6 +734,33 @@ impl EntityRenderer for SkinRenderer {
             };
             let mid = (ax0 + ax1) / 32.;
             draw.push();
+            if let Some(frame)=rig{
+                let (arm,hand,tool)=if i==0{(Anchor::RightArm,Anchor::RightHand,Anchor::RightTool)}else{(Anchor::LeftArm,Anchor::LeftHand,Anchor::LeftTool)};
+                rig_pose::top(draw,frame,arm,[mid,1.375,0.]);
+                for seg in 0..2{
+                    draw.push();
+                    let (y0,y1,offset)=if seg==0{(18.,24.,0.)}else{rig_pose::child(draw,frame,hand,[mid,1.125,0.]);(12.,18.,6.)};
+                    let lo=[ax0,y0,-2.];let hi=[ax1,y1,2.];
+                    ok &= segment_skin(draw,tex,lo,hi,au,av,width,offset,0.,tint);
+                    let _=segment_skin(draw,tex,lo,hi,ou,ov,width,offset,0.22,tint);
+                    segment_armor(draw,armor[1].as_ref(),lo,hi,40.,16.,offset,0.48,tint);
+                    let upper=matches!(self.role,super::character_visuals::Role::King|super::character_visuals::Role::IllagerGuard);
+                    if (seg==0)==upper{super::character_visuals::arm(self.role,draw,ax0,ax1,tint);}
+                    if seg==1{if let Some(stack)=&hands[i]{
+                        draw.push();
+                        rig_pose::child(draw,frame,tool,[mid,0.75,0.]);
+                        draw.translate([mid,0.81,0.06]);
+                        draw.rotate_about([1.,0.,0.],-90.,[0.;3]);
+                        draw.rotate_about([0.,1.,0.],180.,[0.;3]);
+                        let display=if i==0{ItemDisplayContext::ThirdPersonRightHand}else{ItemDisplayContext::ThirdPersonLeftHand};
+                        let _=draw.item(stack,display,Some(l.body_rot),e.id as i32);
+                        draw.pop();
+                    }}
+                    draw.pop();
+                }
+                draw.pop();
+                continue;
+            }
             let pose = match e.values.get(&format!("av_hand_{i}")) {
                 Some(Tag::Int(v)) => *v,
                 _ => 0,
@@ -814,7 +883,15 @@ impl EntityRenderer for SkinRenderer {
 
 #[cfg(test)]
 mod armor_uv_tests {
-    use super::{armor_uv,head_yaw,guard_helmet,helmet_fit};
+    use super::{armor_uv,head_yaw,guard_helmet,helmet_fit,segment_uv};
+    #[test]fn articulated_limb_uv_preserves_both_halves(){
+        for h in [32,64]{
+            let original=armor_uv(40.,16.,4.,12.,4.,h);
+            let top=segment_uv(40.,16.,4.,4.,0.,h);
+            let bottom=segment_uv(40.,16.,4.,4.,6.,h);
+            for face in 2..6{assert_eq!(top[face][1],original[face][1]);assert_eq!(top[face][3],bottom[face][1]);assert_eq!(bottom[face][3],original[face][3]);}
+        }
+    }
     #[test]fn original_helmet_inner_cavity_is_centered(){for scout in [false,true]{let (at,s)=helmet_fit(scout); let c=if scout{9.}else{7.}; assert!((at[0]-(c-8.)*s/16.).abs()<1e-6);assert!((at[1]+(7.-8.)*s/16.-28./16.).abs()<1e-6);assert!(s>1.&&s<1.1); assert!((8.*s-8.)<0.5);}}
     #[test]fn head_turn_is_bounded_and_guard_helmet_fitted(){assert_eq!(head_yaw(0.),0.);assert_eq!(head_yaw(160.),-70.);assert_eq!(head_yaw(-160.),70.);assert_eq!(head_yaw(380.),-20.);assert!(guard_helmet(Some(&(String::from("annoying_villagers_nclr:entity/equipment/humanoid/red_villager_knight"),32,0xffffff))));assert!(!guard_helmet(None));}
     #[test]

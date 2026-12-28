@@ -251,3 +251,7 @@
 - 生存玩家持高级鱼竿或托尼，普通抛钩、收钩、潜行收钩，确认原生钓鱼和实际耐久不受视觉二次影响；仅收钩确实成功后出现返回钩头与线。
 - 托尼拉实际敌对生物后重复右击：远距离拉近、两格内按朝向推开，黏附概率非必然（30–50%），每次成功重复拉/推使用真实五点基础耐久。切换武器/潜行/跨维度/死亡/墙阻断/超时清理，友军与创造/旁观不被黏附。普通回途中再次抛竿应仍可使用原生抛竿（从玩家手部而非原版的回途钩头）。
 - 对真实掉落物（含自定义名、附魔、有损装备、不可叠加组件）普通及潜行收钩，验证物品原实体向玩家返回，背包满时剩余真实物品在世界；另一玩家绑定拾取，永久不可拾取或中途障碍时不得绕过限制。不创建第二份物品，记录是否正常触发实际拾取。
+
+### Preview.73 pose timing and guard arbitration
+- Observe two humanoid NPCs in close combat from the start and while entering their 48-block range mid-chain. A sword clash still produces sharp sound and sparks; a running original swing, movement, stun or transformation must not suddenly restart as a generic guard. An idle NPC hit should still display the guard.
+- Leave and re-enter range through a long attack; the pose should continue at the current frame. Repeat after a different dimension, save exit/re-entry, source actor death and newly spawned actor; old poses must not transfer or persist. Test with multiple NPCs and measure FPS/TPS. An old peer may see initial actions but should not get a mid-action legacy restart.

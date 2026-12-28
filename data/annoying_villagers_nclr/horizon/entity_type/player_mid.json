@@ -4,5 +4,8 @@
     "minecraft:max_health": 36,
     "minecraft:movement_speed": 0.3,
     "minecraft:follow_range": 24
+  },
+  "sounds": {
+    "hurt": "annoying_villagers_nclr:blade_hit"
   }
 }

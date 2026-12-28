@@ -1,6 +1,6 @@
 id = "annoying_villagers_nclr"
 name = "烦人的村民"
-version = "0.7.0-preview.46"
+version = "0.7.0-preview.47"
 description = "烦人的村民 Java 3.0.7、公开基岩玩法及原动画角色的独立 NCLR 高完成度测试候选"
 authors = ["NCLR port project", "Based on gameplay concepts of Annoying Villagers by pla_is_me"]
 license = "GPL-3.0-only"
@@ -8,7 +8,3 @@ api = "0.2"
 side = "both"
 capabilities = ["registries"]
 wasm_memory_mib = 64
-
-[wasm]
-sha512 = "8b00fdaa51a8c5db88bae90f01fcc903efa35650538bbb1acd9349e8974dced5a7138f968ef8d0239b360bcdfdfc376695b65bb7cb560f039ad3201834f20d37"
-toolchain = "1.99.1 58cf8f9c35b355199727627d07ae34a4e2846d67"

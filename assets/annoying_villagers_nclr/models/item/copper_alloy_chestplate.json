@@ -1,6 +1,3 @@
 {
-  "parent": "minecraft:item/generated",
-  "textures": {
-    "layer0": "annoying_villagers_nclr:item/copper_alloy_chestplate"
-  }
+  "parent": "minecraft:item/copper_chestplate"
 }

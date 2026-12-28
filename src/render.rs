@@ -341,6 +341,14 @@ struct SkinRenderer {
     slim: bool,
     held: Held,
 }
+// In the SDK entity frame yaw zero faces +Z (south), unlike the vanilla
+// Java model-space convention (front -Z). A custom actor can report a stale
+// relative head angle after a target switch; avoid its head turning behind
+// the torso. Textures remain in their authored UV layout.
+fn head_yaw(delta:f32)->f32{if delta.is_finite(){-((delta+180.).rem_euclid(360.)-180.).clamp(-70.,70.)}else{0.}}
+fn guard_helmet(a:Option<&(String,u8,u32)>)->bool{
+ a.is_some_and(|(tex,_,_)|tex.ends_with("/villager_scout")||tex.ends_with("_villager_knight"))
+}
 fn rect(x: f32, y: f32, w: f32, h: f32) -> [f32; 4] {
     [x / 4., y / 4., (x + w) / 4., (y + h) / 4.]
 }
@@ -544,7 +552,7 @@ impl EntityRenderer for SkinRenderer {
             tint,
         );
         draw.push();
-        draw.rotate_about([0., 1., 0.], -l.y_rot, [0., 1.5, 0.]);
+        draw.rotate_about([0., 1., 0.], head_yaw(l.y_rot), [0., 1.5, 0.]);
         draw.rotate_about([1., 0., 0.], l.x_rot, [0., 1.5, 0.]);
         ok &= part(
             draw,
@@ -558,7 +566,8 @@ impl EntityRenderer for SkinRenderer {
             8.,
             tint,
         );
-        expanded(
+        let fitted=guard_helmet(armor[0].as_ref());
+        if !fitted {expanded(
             draw,
             tex,
             [-4., 24., -4.],
@@ -569,7 +578,7 @@ impl EntityRenderer for SkinRenderer {
             8.,
             8.,
             tint,
-        );
+        );}
         armor_part(
             draw,
             armor[0].as_ref(),
@@ -580,7 +589,7 @@ impl EntityRenderer for SkinRenderer {
             8.,
             8.,
             8.,
-            0.48,
+            if fitted {0.18}else{0.48},
             tint,
         );
         draw.pop();
@@ -774,7 +783,8 @@ impl EntityRenderer for SkinRenderer {
 
 #[cfg(test)]
 mod armor_uv_tests {
-    use super::armor_uv;
+    use super::{armor_uv,head_yaw,guard_helmet};
+    #[test]fn head_turn_is_bounded_and_guard_helmet_fitted(){assert_eq!(head_yaw(0.),0.);assert_eq!(head_yaw(160.),-70.);assert_eq!(head_yaw(-160.),70.);assert_eq!(head_yaw(380.),-20.);assert!(guard_helmet(Some(&(String::from("annoying_villagers_nclr:entity/equipment/humanoid/red_villager_knight"),32,0xffffff))));assert!(!guard_helmet(None));}
     #[test]
     fn normalized_armor_uv_accounts_for_sheet_aspect() {
         let sheet32 = armor_uv(0., 16., 4., 12., 4., 32);
@@ -799,9 +809,9 @@ impl EntityRenderer for AvWardenRenderer{
   let bite=if blue==super::poses::WARDEN_BITE{(t/24.*std::f32::consts::PI).sin().max(0.)}else{0.};
   cube(d,[-10.,14.,-6.],[10.,35.,6.],dark,tint);
   // Open ribs and visible cyan heart, distinct from a humanoid zombie.
-  for y in [18.,23.,28.] {cube(d,[-9.,y,-7.],[9.,y+2.,-4.],rib,tint);}
-  d.unlit(true);cube(d,[-3.,22.,-7.2],[3.,27.,-6.], "minecraft:block/sea_lantern",0x53d9d8);d.unlit(false);
-  d.push();d.rotate_about([0.,1.,0.],-l.y_rot,[0.,2.14,0.]);d.rotate_about([1.,0.,0.],l.x_rot-bite*12.,[0.,2.14,0.]);cube(d,[-8.,34.,-7.],[8.,43.,7.],dark,tint);
+  for y in [18.,23.,28.] {cube(d,[-9.,y,4.],[9.,y+2.,7.],rib,tint);}
+  d.unlit(true);cube(d,[-3.,22.,6.],[3.,27.,7.2], "minecraft:block/sea_lantern",0x53d9d8);d.unlit(false);
+  d.push();d.rotate_about([0.,1.,0.],head_yaw(l.y_rot),[0.,2.14,0.]);d.rotate_about([1.,0.,0.],l.x_rot-bite*12.,[0.,2.14,0.]);cube(d,[-8.,34.,-7.],[8.,43.,7.],dark,tint);
   for s in [-1.,1.]{let x=s*9.;d.push();d.rotate_about([0.,0.,1.],s*(15.+(e.age*0.15).sin()*6.),[x/16.,2.45,0.]);cube(d,[x-2.,38.,-2.],[x+2.,47.,2.],pale,tint);d.pop();}
   d.pop();
   let step=(l.walk_animation_pos*0.6662).cos()*l.walk_animation_speed.clamp(0.,1.)*28.;
@@ -856,7 +866,7 @@ impl EntityRenderer for NullSkeletonRenderer{
         d.push();d.rotate_about([0.,1.,0.],-l.body_rot,[0.;3]);d.scale([(l.scale*l.age_scale).clamp(0.05,8.);3]);
         if l.death_time>0.{d.rotate_about([0.,0.,1.],(l.death_time/20.).clamp(0.,1.).sqrt()*90.,[0.,0.15,0.]);}
         let _=part(d,[-4.,12.,-2.],[4.,24.,2.],16.,16.,8.,12.,4.);
-        d.push();d.rotate_about([0.,1.,0.],-l.y_rot,[0.,1.5,0.]);d.rotate_about([1.,0.,0.],l.x_rot,[0.,1.5,0.]);
+        d.push();d.rotate_about([0.,1.,0.],head_yaw(l.y_rot),[0.,1.5,0.]);d.rotate_about([1.,0.,0.],l.x_rot,[0.,1.5,0.]);
         let _=part(d,[-4.,24.,-4.],[4.,32.,4.],0.,0.,8.,8.,8.);
         armor_part(d,armor_from_state(e,0).as_ref(),[-4.,24.,-4.],[4.,32.,4.],0.,0.,8.,8.,8.,0.48,tint);d.pop();
         let hands=self.held.lock().ok().and_then(|m|m.get(&e.id).cloned()).unwrap_or_default();
@@ -928,16 +938,16 @@ impl EntityRenderer for Companion {
         d.rotate_about([0., 1., 0.], -l.body_rot, [0.; 3]);
         d.scale([l.scale * l.age_scale; 3]);
         if g {
-            part(d, [-4., 34., -9.], [8., 10., 8.], 0., 0., false);
-            part(d, [-1., 35., -11.], [2., 4., 2.], 24., 0., false);
+            part(d, [-4., 34., 1.], [8., 10., 8.], 0., 0., false);
+            part(d, [-1., 35., 9.], [2., 4., 2.], 24., 0., false);
             part(d, [-9., 22., -5.5], [18., 12., 11.], 0., 40., false);
             if self.variant==6||self.variant==7{part(d,[-10.,24.,-6.3],[20.,8.,12.6],0.,40.,false);}
             part(d, [-4.5, 17., -3.], [9., 5., 6.], 0., 70., false);
         } else {
-            part(d, [-2., 9., -6.], [4., 6., 3.], 0., 0., false);
-            part(d, [-2., 10., -8.], [4., 2., 2.], 14., 0., false);
-            part(d, [-1., 8., -7.], [2., 2., 2.], 14., 4., false);
-            part(d, [-3., 4., -3.], [6., 6., 8.], 0., 9., false);
+            part(d, [-2., 9., 3.], [4., 6., 3.], 0., 0., false);
+            part(d, [-2., 10., 6.], [4., 2., 2.], 14., 0., false);
+            part(d, [-1., 8., 5.], [2., 2., 2.], 14., 4., false);
+            part(d, [-3., 4., -5.], [6., 6., 8.], 0., 9., false);
         }
         for x in [-1., 1.] {
             d.push();
@@ -1045,7 +1055,7 @@ impl EntityRenderer for JoeRenderer{fn submit(&self,e:&EntityRenderState,d:&mut 
  let Some(l)=e.living else{return Ok(())};d.push();d.rotate_about([0.,1.,0.],-l.body_rot,[0.;3]);d.scale([l.scale*l.age_scale;3]);if matches!(e.values.get("av_guard"),Some(Tag::Int(1))){d.scale([1.12,0.92,1.12]);}let tint=if l.has_red_overlay{0xff8888}else{0xffffff};
  let part=|d:&mut dyn BlockEntityDrawContext,p:[f32;3],q:[f32;3],tex:&str|{let t=format!("{NS}item/animation/{tex}");let _=d.cube(p,q,std::array::from_fn(|_|Some(CubeFace::new(&t))),tint);};
  part(d,[-6.,2.,-6.],[6.,14.,6.],"joe_body");
- for x in [-1.,1.]{part(d,[x*6.-1.,6.,-4.],[x*6.+1.,10.,2.],"joe_fin");part(d,[x*3.-1.5,9.,-7.],[x*3.+1.5,12.,-6.],"joe_eye");part(d,[x*3.-0.7,9.5,-7.2],[x*3.+0.7,11.5,-7.],"joe_pupil");for z in [-4.,0.,4.]{part(d,[x*6.-0.6,4.,z-0.6],[x*6.+0.6,13.,z+0.6],"joe_spike");}}
- part(d,[-2.,6.,6.],[2.,11.,11.],"joe_fin");part(d,[-1.5,6.,-7.],[1.5,7.,-6.],"joe_pupil");
+ for x in [-1.,1.]{part(d,[x*6.-1.,6.,-4.],[x*6.+1.,10.,2.],"joe_fin");part(d,[x*3.-1.5,9.,6.],[x*3.+1.5,12.,7.],"joe_eye");part(d,[x*3.-0.7,9.5,7.],[x*3.+0.7,11.5,7.2],"joe_pupil");for z in [-4.,0.,4.]{part(d,[x*6.-0.6,4.,z-0.6],[x*6.+0.6,13.,z+0.6],"joe_spike");}}
+ part(d,[-2.,6.,-11.],[2.,11.,-6.],"joe_fin");part(d,[-1.5,6.,6.],[1.5,7.,7.],"joe_pupil");
  for x in [-4.,0.,4.]{for z in [-4.,0.,4.]{part(d,[x-0.6,14.,z-0.6],[x+0.6,16.,z+0.6],"joe_spike");}}
  d.pop();Ok(())}}

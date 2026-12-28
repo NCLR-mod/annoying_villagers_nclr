@@ -1,6 +1,3 @@
 {
-  "parent": "minecraft:item/handheld",
-  "textures": {
-    "layer0": "annoying_villagers_nclr:item/arsenal/knife"
-  }
+  "parent": "minecraft:item/iron_sword"
 }

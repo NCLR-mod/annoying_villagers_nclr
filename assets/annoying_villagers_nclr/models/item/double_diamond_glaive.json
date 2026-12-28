@@ -1,6 +1,3 @@
 {
-  "parent": "minecraft:item/handheld",
-  "textures": {
-    "layer0": "annoying_villagers_nclr:item/arsenal/double_diamond_glaive"
-  }
+  "parent": "annoying_villagers_nclr:item/diamond_spear"
 }

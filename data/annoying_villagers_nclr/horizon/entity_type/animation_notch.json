@@ -6,5 +6,8 @@
     "minecraft:follow_range": 40,
     "minecraft:armor": 8,
     "minecraft:knockback_resistance": 0.7
+  },
+  "sounds": {
+    "hurt": "annoying_villagers_nclr:blade_hit"
   }
 }

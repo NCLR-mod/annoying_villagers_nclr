@@ -2,6 +2,6 @@
   "parent": "annoying_villagers_nclr:custom/ender_glaive",
   "textures": {
     "0": "annoying_villagers_nclr:item/ender_glaive",
-    "particle": "annoyingvillager:item/ender_glaive"
+    "particle": "annoying_villagers_nclr:item/ender_glaive"
   }
 }

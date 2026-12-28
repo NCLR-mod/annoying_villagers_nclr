@@ -115,16 +115,30 @@ pub fn enchant_gear(h:&mut dyn ServerHost,e:EntityRef,k:&str){
  // Empty natural creatures must not acquire artificial gear.
  if any{let _=e.add_tag(h,INIT);}
 }
-fn near_broken(max:u32,old:u32)->u32{old.max(max.saturating_sub((max/20).clamp(1,10)))}
-pub fn wear_stack(h:&dyn Host,k:&str,s:&mut ItemStack){
- let Some(max)=max_damage(h,s)else{return};let id=s.item().id(h);let armor=matches!(id.rsplit('_').next(),Some("helmet"|"chestplate"|"leggings"|"boots"));
- enchant_stack(h,s,grade(k),armor);s.set_damage(near_broken(max,s.damage()));
+// Durability rolls use the dying mob's level RNG; no player inventory is edited.
+// A minimum of one remaining durability is necessary for unusually tiny items.
+fn durability_bounds(max:u32)->(u32,u32){
+ let lower=((u64::from(max)*10+99)/100).max(1).min(u64::from(max)) as u32;
+ let upper=((u64::from(max)*30)/100).max(u64::from(lower)).min(u64::from(max)) as u32;
+ (lower,upper)
 }
-pub fn wear_drops(h:&dyn Host,event:&mut LivingDropsEvent<'_>){
+fn remaining_damage(max:u32,roll:u32)->u32{
+ let (lo,hi)=durability_bounds(max);
+ max.saturating_sub(lo+roll%(hi.saturating_sub(lo)+1))
+}
+pub fn wear_stack(h:&mut dyn ServerHost,entity:Option<EntityRef>,k:&str,s:&mut ItemStack){
+ if !k.starts_with("annoying_villagers_nclr:"){return}
+ let Some(max)=max_damage(h,s)else{return};
+ let id=s.item().id(h);let armor=matches!(id.rsplit('_').next(),Some("helmet"|"chestplate"|"leggings"|"boots"));
+ let (lo,hi)=durability_bounds(max);let span=hi-lo+1;
+ let roll=entity.and_then(|e|e.level(h)).and_then(|l|l.with_random(h,|r|r.next_int_bound(span.min(i32::MAX as u32) as i32).unwrap_or(0)as u32))
+  .unwrap_or_else(||{let mut seed=entity.map_or(0,|e|u64::from(e.id()));for b in id.bytes(){seed=seed.wrapping_mul(131).wrapping_add(u64::from(b));}mix(seed as u128)as u32});
+ enchant_stack(h,s,grade(k),armor);s.set_damage(remaining_damage(max,roll));
+}
+pub fn wear_drops(h:&mut dyn ServerHost,event:&mut LivingDropsEvent<'_>){
  if !event.kind.starts_with("annoying_villagers_nclr:"){return}
- for item in event.drops.iter_mut(){
-  wear_stack(h,event.kind,&mut item.stack);
- }
+ let entity=h.entity(event.entity);
+ for item in event.drops.iter_mut(){wear_stack(h,entity,event.kind,&mut item.stack);}
 }
 #[cfg(test)]mod tests{
  use super::*;
@@ -143,7 +157,10 @@ pub fn wear_drops(h:&dyn Host,event:&mut LivingDropsEvent<'_>){
   }
   assert!(has_ench&&has_crystal);assert!(profile("minecraft:player").is_none());assert!(profile("minecraft:villager").is_none());
  }
- #[test]fn durability_never_refilled(){
-  for max in [1,10,32,60,100,250,1561,3000]{let d=near_broken(max,0);assert!(max-d<=10);assert!(max-d>=1);assert_eq!(near_broken(max,max-1),max-1);}
+ #[test]fn durability_ten_to_thirty_percent(){
+  for max in [1,2,3,10,32,60,100,250,1561,3000]{let (lo,hi)=durability_bounds(max);for roll in 0..1000{let left=max-remaining_damage(max,roll);assert!(left>=lo&&left<=hi&&left>=1);}
+   assert_eq!(max-remaining_damage(max,0),lo);assert_eq!(max-remaining_damage(max,hi-lo),hi);
+   if max>=4{assert!(u64::from(lo)*100>=u64::from(max)*10&&u64::from(hi)*100<=u64::from(max)*30);}
+  }
  }
 }

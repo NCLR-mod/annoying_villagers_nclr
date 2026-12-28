@@ -5,5 +5,8 @@
     "minecraft:movement_speed": 0.06,
     "minecraft:follow_range": 24,
     "minecraft:knockback_resistance": 1.0
+  },
+  "sounds": {
+    "hurt": "annoying_villagers_nclr:blade_hit"
   }
 }

@@ -1,6 +1,3 @@
 {
-  "parent": "minecraft:item/generated",
-  "textures": {
-    "layer0": "annoying_villagers_nclr:item/combat_stance_manual"
-  }
+  "parent": "minecraft:item/book"
 }

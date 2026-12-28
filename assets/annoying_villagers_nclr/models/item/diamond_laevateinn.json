@@ -1,6 +1,3 @@
 {
-  "parent": "minecraft:item/handheld",
-  "textures": {
-    "layer0": "annoying_villagers_nclr:item/arsenal/diamond_laevateinn"
-  }
+  "parent": "annoying_villagers_nclr:item/centranos_sword"
 }

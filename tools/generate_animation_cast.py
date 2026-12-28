@@ -3,6 +3,7 @@
 from pathlib import Path
 import json
 from PIL import Image, ImageDraw
+from native_item_visuals import apply_visual
 R=Path(__file__).resolve().parents[1]; NS='annoying_villagers_nclr'; D=R/'data'/NS/'horizon'; A=R/'assets'/NS
 def load(p):return json.loads(p.read_text())
 def save(p,v):p.parent.mkdir(parents=True,exist_ok=True);p.write_text(json.dumps(v,ensure_ascii=False,indent=2)+'\n')
@@ -40,15 +41,11 @@ for i,cn,en,hp,speed,armor,dark,accent,skin in roles:
  save(D/'entity_type'/f'{i}.json',doc)
  e=i+'_spawn_egg'
  save(D/'item'/f'{e}.json',{'template':'minecraft:villager_spawn_egg','components':{'minecraft:entity_data':{'id':name(i)}}})
- save(A/'items'/f'{e}.json',{'model':{'type':'minecraft:model','model':name('item/'+e)}})
- save(A/'models/item'/f'{e}.json',{'parent':'minecraft:item/generated','textures':{'layer0':name('item/'+e)}})
+ apply_visual(e)
  if name(e) not in tab['items']:tab['items'].append(name(e))
  for loc,word in [('zh_cn',cn),('en_us',en)]:
   langs[loc]['entity.'+NS+'.'+i]=word
   langs[loc]['item.'+NS+'.'+e]=word+('刷怪蛋' if loc=='zh_cn' else ' Spawn Egg')
- im=Image.new('RGBA',(32,32));d=ImageDraw.Draw(im);d.ellipse((7,3,25,29),fill=dark);d.ellipse((9,5,23,27),fill=accent)
- for p in [(13,10),(19,17),(14,23)]:d.ellipse((p[0]-2,p[1]-2,p[0]+2,p[1]+2),fill=dark)
- texture(e,im)
  if i=='animation_joe' or i.startswith('animation_mustard_'):continue
  # Human/villager-style in original 64x64 UV layout. Hand-drawn palette,
  # eyes, belt, crown or beard give each role its distinct readable silhouette.

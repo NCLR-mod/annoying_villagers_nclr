@@ -88,7 +88,8 @@ impl Defenses{
  pub fn shield(&self,e:&mut LivingShieldBlockEvent<'_>){
   if e.entity<=0||(!creature(e.kind)&&e.kind!="minecraft:player"){return}
   if !e.block.blocked||!e.block.blocked_damage.is_finite()||e.block.blocked_damage<=0.{return}
-  if e.kind=="minecraft:player"&&self.state.lock().is_ok_and(|s|s.active.contains_key(&(e.entity as u32))){
+  if e.kind=="minecraft:player"&&!self.state.lock().is_ok_and(|s|s.active.contains_key(&(e.entity as u32))){return}
+  if e.kind=="minecraft:player"{
    // Only change actual native successful weapon blocks. The engine owns
    // the damage, durability, shield animation, and blocked-angle rules.
    e.block.blocked_damage=e.block.blocked_damage.min(e.damage*0.8);
@@ -118,8 +119,7 @@ impl Defenses{
    if v.at[0].is_finite()&&super::dist2(at,v.at)>64.{continue}
    let vec=v.source.map(|p|[p[0]-at[0],p[2]-at[2]]).unwrap_or([0.,0.]);let d=vec[0].hypot(vec[1]).max(0.01);
    let eye=e.eye_position(h).unwrap_or([at[0],at[1]+1.,at[2]]);let p=[eye[0]+vec[0]/d*0.45,(eye[1]-0.35).max(at[1]+0.2),eye[2]+vec[1]/d*0.45];
-   let _=l.play_sound(h,"minecraft:item.shield.block",p,SoundSource::Players,0.85,1.15);
-   let _=l.play_sound(h,"minecraft:block.anvil.hit",p,SoundSource::Players,0.28,1.45);
+   let _=l.play_sound(h,"annoying_villagers_nclr:blade_clash",p,SoundSource::Players,0.85,1.08);
    for (i,n) in [10,8].into_iter().enumerate(){if let Some(k)=keys.get(i){let _=l.send_particles(h,&ParticleOptions::simple(*k),None,p,[0.24,0.2,0.24],0.08,n);}}
    if creature(&v.kind)&&e.is_alive(h)==Some(true){super::poses::send(h,e,super::poses::PARRY);}
 

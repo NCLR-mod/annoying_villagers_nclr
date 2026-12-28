@@ -1,6 +1,3 @@
 {
-  "parent": "minecraft:item/handheld",
-  "textures": {
-    "layer0": "annoying_villagers_nclr:item/arsenal/warden_axe"
-  }
+  "parent": "minecraft:item/netherite_axe"
 }

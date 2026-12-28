@@ -40,7 +40,7 @@ fn site(h:&dyn ServerHost,l:LevelRef,at:[f64;3],large:bool)->Option<[f64;3]>{
  let q=super::reinforcements::safe_column(h,l,at)?;let (w,y)=if large{(0.65,3.1)}else{(0.33,1.95)};
  (l.has_collisions(h,[q[0]-w,q[1],q[2]-w,q[0]+w,q[1]+y,q[2]+w])==Some(false)).then_some(q)
 }
-fn drop(h:&mut dyn ServerHost,e:EntityRef,id:&str,n:u32){if let Some(mut s)=super::make_stack(h,id){if s.set_count(n).is_ok(){super::combat_loot::wear_stack(h,KNOCKED,&mut s);let _=e.spawn_at_location(h,s,0.1);}}}
+fn drop(h:&mut dyn ServerHost,e:EntityRef,id:&str,n:u32){if let Some(mut s)=super::make_stack(h,id){if s.set_count(n).is_ok(){super::combat_loot::wear_stack(h,Some(e),KNOCKED,&mut s);let _=e.spawn_at_location(h,s,0.1);}}}
 fn delay_tag(slot:EquipmentSlot)->String{format!("{DELAYED}{}",if slot==EquipmentSlot::MainHand{"main"}else{"off"})}
 pub fn delayed_drop(h:&dyn ServerHost,e:&GetEquipmentDropChanceEvent<'_>)->bool{
  let Some(r)=role(e.kind)else{return false};matches!(e.slot,EquipmentSlot::MainHand|EquipmentSlot::OffHand)&&e.stack.item().id(h)==WEAPONS[r]&&h.entity(e.entity).is_some_and(|a|has(h,a,&delay_tag(e.slot)))
@@ -61,7 +61,7 @@ fn rewards(h:&mut dyn ServerHost,e:EntityRef,r:usize){
  for i in 0..2{let Some(mut s)=super::make_stack(h,"minecraft:enchanted_book")else{continue};let (k,v)=e.level(h).and_then(|l|l.with_random(h,|r|(r.next_int_bound(pool.len()as i32).unwrap_or(i)as usize,5+r.next_int_bound(5).unwrap_or(0)))).unwrap_or((0,5));let _=s.apply_components(&Compound::from([("minecraft:stored_enchantments".into(),Tag::compound([(pool[k],Tag::Int(v))]))]));let _=e.spawn_at_location(h,s,0.1);}
  if has(h,e,ORIGINAL){return}
  if r==2{drop(h,e,"annoying_villagers_nclr:demoniac_voltage_reaver_hilt",1);}
- else if has(h,e,HELD){if let Some(l)=h.living(e){if let Some(s)=l.equipment(h,EquipmentSlot::OffHand).filter(|s|s.item().id(h)==WEAPONS[r]){if l.set_equipment(h,EquipmentSlot::OffHand,None).ok()==Some(true){let mut s=s;super::combat_loot::wear_stack(h,KNOCKED,&mut s);let _=e.spawn_at_location(h,s,0.1);}}}}else{drop(h,e,WEAPONS[r],1);}
+ else if has(h,e,HELD){if let Some(l)=h.living(e){if let Some(s)=l.equipment(h,EquipmentSlot::OffHand).filter(|s|s.item().id(h)==WEAPONS[r]){if l.set_equipment(h,EquipmentSlot::OffHand,None).ok()==Some(true){let mut s=s;super::combat_loot::wear_stack(h,Some(e),KNOCKED,&mut s);let _=e.spawn_at_location(h,s,0.1);}}}}else{drop(h,e,WEAPONS[r],1);}
 }
 #[derive(Clone,Copy)]struct Bite{start:u64,series:usize,offset:usize}
 #[derive(Default)]struct State{bodies:HashMap<u32,u128>,wardens:HashMap<u32,u128>,guards:HashMap<u32,u128>,combos:HashMap<u128,Bite>,queue:VecDeque<u32>}

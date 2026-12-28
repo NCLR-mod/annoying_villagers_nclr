@@ -2,12 +2,12 @@
   "layers": {
     "humanoid": [
       {
-        "texture": "annoying_villagers_nclr:copper_alloy"
+        "texture": "minecraft:copper"
       }
     ],
     "humanoid_leggings": [
       {
-        "texture": "annoying_villagers_nclr:copper_alloy"
+        "texture": "minecraft:copper"
       }
     ]
   }

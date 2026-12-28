@@ -1,6 +1,3 @@
 {
-  "parent": "minecraft:item/generated",
-  "textures": {
-    "layer0": "annoying_villagers_nclr:item/animation_trained_zombie_spawn_egg"
-  }
+  "parent": "minecraft:item/husk_spawn_egg"
 }

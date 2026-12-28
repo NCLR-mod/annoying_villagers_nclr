@@ -1,6 +1,6 @@
 {
   "model": {
     "type": "minecraft:model",
-    "model": "annoying_villagers_nclr:item/combat_stance_manual"
+    "model": "minecraft:item/book"
   }
 }

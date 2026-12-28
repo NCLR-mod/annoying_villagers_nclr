@@ -212,11 +212,12 @@ fn fire(h:&mut dyn ServerHost,e:EntityRef,t:EntityRef,hand:Hand,enchanted:bool)-
     let (Some(level),Some(a),Some(b),Some(l))=(e.level(h),e.eye_position(h),aim(h,t),h.living(e))else{return false;};
     let Some(bow)=l.equipment(h,hand_slot(hand)).filter(|s|s.item().id(h)==BOW)else{return false;};
     if !eligible(h,e,t)||!clear(h,e,t,a,b,level){return false;}
-    let spread=match level.difficulty(h){Some("hard"|"minecraft:hard")=>2.,Some("normal"|"minecraft:normal")=>6.,_=>10.};
+    let kind=super::kind_of(h,e).unwrap_or_default();
+    let spread=match level.difficulty(h){Some("hard"|"minecraft:hard")=>2.,Some("normal"|"minecraft:normal")=>6.,_=>10.}*if kind==super::bedrock_extras::ARCHER{0.65}else{1.0};
     let noise=level.with_random(h,|r|std::array::from_fn(|_|f64::from(r.next_float()-r.next_float())*0.0172275*spread)).unwrap_or([0.;3]);
     let Some(velocity)=trajectory(a,b,noise)else{return false;};
     let power=bow.enchantments().iter().find(|(id,_)|id=="minecraft:power").map(|(_,n)|*n).unwrap_or(0);
-    let damage=2.+if power>0{0.5*f64::from(power)+0.5}else{0.};
+    let damage=2.+super::guard_balance::ranged_bonus(&kind)+if power>0{0.5*f64::from(power)+0.5}else{0.};
     let mut nbt=Compound::new();
     nbt.insert("Motion".into(),Tag::List(velocity.into_iter().map(|v|Tag::Double(v.to_bits())).collect()));
     nbt.insert("pickup".into(),Tag::Byte(0));nbt.insert("damage".into(),Tag::Double(damage.to_bits()));

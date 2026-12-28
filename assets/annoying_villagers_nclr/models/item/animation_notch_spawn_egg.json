@@ -1,6 +1,3 @@
 {
-  "parent": "minecraft:item/generated",
-  "textures": {
-    "layer0": "annoying_villagers_nclr:item/animation_notch_spawn_egg"
-  }
+  "parent": "annoying_villagers_nclr:item/steve_spawn_egg"
 }

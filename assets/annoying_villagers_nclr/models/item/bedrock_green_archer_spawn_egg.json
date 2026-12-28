@@ -1,6 +1,3 @@
 {
-  "parent": "minecraft:item/generated",
-  "textures": {
-    "layer0": "annoying_villagers_nclr:item/bedrock_green_archer_spawn_egg"
-  }
+  "parent": "annoying_villagers_nclr:item/green_villager_knight_spawn_egg"
 }

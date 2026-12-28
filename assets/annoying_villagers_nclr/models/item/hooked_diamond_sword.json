@@ -1,6 +1,3 @@
 {
-  "parent": "minecraft:item/handheld",
-  "textures": {
-    "layer0": "annoying_villagers_nclr:item/arsenal/hooked_diamond_sword"
-  }
+  "parent": "annoying_villagers_nclr:item/dnax_hooked_sword"
 }

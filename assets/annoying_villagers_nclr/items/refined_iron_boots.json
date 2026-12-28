@@ -1,6 +1,6 @@
 {
   "model": {
     "type": "minecraft:model",
-    "model": "annoying_villagers_nclr:item/refined_iron_boots"
+    "model": "minecraft:item/iron_boots"
   }
 }

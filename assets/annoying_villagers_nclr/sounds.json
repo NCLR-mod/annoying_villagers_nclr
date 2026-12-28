@@ -689,7 +689,8 @@
         "name": "annoying_villagers_nclr:entity/hit/blade_hit12",
         "stream": false
       }
-    ]
+    ],
+    "subtitle": "subtitles.annoying_villagers_nclr.blade_hit"
   },
   "blade_clash": {
     "sounds": [
@@ -697,7 +698,8 @@
         "name": "annoying_villagers_nclr:entity/hit/clash",
         "stream": false
       }
-    ]
+    ],
+    "subtitle": "subtitles.annoying_villagers_nclr.blade_clash"
   },
   "heavy_attack_legendary_sword": {
     "sounds": [

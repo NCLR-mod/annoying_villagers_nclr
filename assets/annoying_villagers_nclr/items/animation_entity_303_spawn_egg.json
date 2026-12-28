@@ -1,6 +1,6 @@
 {
   "model": {
     "type": "minecraft:model",
-    "model": "annoying_villagers_nclr:item/animation_entity_303_spawn_egg"
+    "model": "minecraft:item/enderman_spawn_egg"
   }
 }

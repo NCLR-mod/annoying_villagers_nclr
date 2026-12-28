@@ -1,6 +1,6 @@
 {
   "model": {
     "type": "minecraft:model",
-    "model": "annoying_villagers_nclr:item/diamond_battleaxe"
+    "model": "minecraft:item/diamond_axe"
   }
 }

@@ -1,6 +1,6 @@
 {
   "model": {
     "type": "minecraft:model",
-    "model": "annoying_villagers_nclr:item/animation_dinnerbone_spawn_egg"
+    "model": "minecraft:item/wandering_trader_spawn_egg"
   }
 }

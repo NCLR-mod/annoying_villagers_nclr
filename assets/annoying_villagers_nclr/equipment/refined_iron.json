@@ -2,12 +2,12 @@
   "layers": {
     "humanoid": [
       {
-        "texture": "annoying_villagers_nclr:refined_iron"
+        "texture": "minecraft:iron"
       }
     ],
     "humanoid_leggings": [
       {
-        "texture": "annoying_villagers_nclr:refined_iron"
+        "texture": "minecraft:iron"
       }
     ]
   }

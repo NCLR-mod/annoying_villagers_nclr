@@ -8,5 +8,8 @@
     "minecraft:follow_range": 48.0,
     "minecraft:armor_toughness": 0,
     "minecraft:knockback_resistance": 0.15
+  },
+  "sounds": {
+    "hurt": "annoying_villagers_nclr:herobrine_clone_say_on_hurt"
   }
 }

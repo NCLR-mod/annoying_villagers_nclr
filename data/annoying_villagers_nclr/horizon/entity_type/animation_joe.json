@@ -9,5 +9,8 @@
   },
   "width": 0.8,
   "height": 0.8,
-  "shadow_radius": 0.38
+  "shadow_radius": 0.38,
+  "sounds": {
+    "hurt": "annoying_villagers_nclr:blade_hit"
+  }
 }

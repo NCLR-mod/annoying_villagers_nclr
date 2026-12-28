@@ -49,7 +49,7 @@ fn give_rewards(h:&mut dyn ServerHost,e:EntityRef,from:&str){
  let pool=["minecraft:sharpness","minecraft:protection","minecraft:power","minecraft:unbreaking","minecraft:efficiency","minecraft:knockback","minecraft:smite","minecraft:looting"];
  let Some(level)=e.level(h)else{return};
  for (id,n) in rewards(from){if *id=="minecraft:enchanted_book"{for _ in 0..*n{if let Some(mut s)=reward_stack(h,id){let (i,v)=level.with_random(h,|r|(r.next_int_bound(pool.len()as i32).unwrap_or(0)as usize,5+r.next_int_bound(5).unwrap_or(0))).unwrap_or((0,5));let _=s.apply_components(&Compound::from([("minecraft:stored_enchantments".into(),Tag::compound([(pool[i],Tag::Int(v))]))]));let _=e.spawn_at_location(h,s,0.1);}}}
- else if let Some(mut s)=reward_stack(h,id){if s.set_count(*n).is_ok(){super::combat_loot::wear_stack(h,NPC,&mut s);let _=e.spawn_at_location(h,s,0.1);}}
+ else if let Some(mut s)=reward_stack(h,id){if s.set_count(*n).is_ok(){super::combat_loot::wear_stack(h,Some(e),NPC,&mut s);let _=e.spawn_at_location(h,s,0.1);}}
  }
 }
 #[derive(Default)]struct State{actors:HashMap<u32,u128>,queue:VecDeque<u32>}
@@ -68,7 +68,7 @@ impl Possession{
   let Some(e)=h.entity(event.entity)else{return};
   if corpse(event.kind){
    if let Some(from)=e.tags(h).unwrap_or_default().iter().find_map(|t|t.strip_prefix(FROM).map(str::to_owned)).or_else(||(event.kind==BURRITO).then_some("armored_herobrine".to_owned())){give_rewards(h,e,&from);}
-   if e.level(h).is_some_and(|l|matches!(l.game_rule(h,"minecraft:mob_drops"),Ok(Some(GameRuleValue::Bool(true))))){if let Some(l)=h.living(e){for slot in [EquipmentSlot::Head,EquipmentSlot::Chest,EquipmentSlot::Legs,EquipmentSlot::Feet]{if let Some(tag)=armor_tag(slot).filter(|t|has(h,e,t)){if let Some(item)=l.equipment(h,slot){if l.set_equipment(h,slot,None).ok()==Some(true){let _=e.remove_tag(h,&tag);let mut item=item;super::combat_loot::wear_stack(h,event.kind,&mut item);let _=e.spawn_at_location(h,item,0.1);}}}}}}return
+   if e.level(h).is_some_and(|l|matches!(l.game_rule(h,"minecraft:mob_drops"),Ok(Some(GameRuleValue::Bool(true))))){if let Some(l)=h.living(e){for slot in [EquipmentSlot::Head,EquipmentSlot::Chest,EquipmentSlot::Legs,EquipmentSlot::Feet]{if let Some(tag)=armor_tag(slot).filter(|t|has(h,e,t)){if let Some(item)=l.equipment(h,slot){if l.set_equipment(h,slot,None).ok()==Some(true){let _=e.remove_tag(h,&tag);let mut item=item;super::combat_loot::wear_stack(h,Some(e),event.kind,&mut item);let _=e.spawn_at_location(h,item,0.1);}}}}}}return
   }
   let Some(from)=origin(event.kind)else{return};if event.cancelled||matches!(event.source.damage_type,"minecraft:generic_kill"|"minecraft:out_of_world")||has(h,e,MADE){return}
   let (Some(l),Some(p))=(e.level(h),e.position(h))else{return};

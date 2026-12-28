@@ -31,7 +31,7 @@ fn mark(s:&mut ItemStack,u:u128)->bool{let mut d=custom(s);d.insert(MARK.into(),
 fn same(h:&dyn Host,actual:Option<&ItemStack>,expected:Option<&Compound>)->bool{match(actual,expected){(None,None)=>true,(Some(a),Some(n))=>a.to_saved_nbt(h).as_ref()==Some(n),_=>false}}
 fn stack(h:&dyn Host,n:Option<&Compound>)->Option<ItemStack>{n.and_then(|n|ItemStack::from_saved_nbt(h,n))}
 fn main(h:&dyn Host,e:EntityRef)->Option<ItemStack>{h.living(e)?.equipment(h,EquipmentSlot::MainHand)}
-fn set_pickup(h:&mut dyn ServerHost,e:EntityRef,wanted:bool)->bool{h.mob(e).is_some_and(|m|m.can_pick_up_loot(h)==Some(wanted)||m.set_can_pick_up_loot(h,wanted))}
+fn set_pickup(h:&mut dyn ServerHost,e:EntityRef,_wanted:bool)->bool{h.mob(e).is_some_and(|m|m.can_pick_up_loot(h)==Some(false)||m.set_can_pick_up_loot(h,false))}
 pub fn seed(h:&mut dyn ServerHost,e:EntityRef,mut bow:ItemStack)->bool{
     if read(h,e).is_some(){return true;}let Some(u)=e.uuid(h)else{return false;};if !mark(&mut bow,u){return false;}let Some(bow)=bow.to_saved_nbt(h)else{return false;};
     save(h,e,Journal{phase:READY,bow:Some(bow),main:None,pickup:false})

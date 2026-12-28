@@ -5,5 +5,8 @@
     "minecraft:movement_speed": 0.29,
     "minecraft:follow_range": 32,
     "minecraft:armor": 3
+  },
+  "sounds": {
+    "hurt": "annoying_villagers_nclr:blade_hit"
   }
 }

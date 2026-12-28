@@ -51,7 +51,7 @@ fn reward(alive:u8,held:u8)->Reward{
     Reward{trident_mask:t,chest,raw_tridents:missing}
 }
 fn give(h:&mut dyn ServerHost,e:EntityRef,id:&str,slot:EquipmentSlot)->bool{let (Some(l),Some(mut s))=(h.living(e),super::make_stack(h,id))else{return false;};super::combat_loot::enchant_new(h,BLUE,&mut s,id==CHEST);l.equipment(h,slot).is_none()&&l.set_equipment(h,slot,Some(s)).ok()==Some(true)}
-fn drop_raw(h:&mut dyn ServerHost,e:EntityRef,id:&str,count:u8){for _ in 0..count{if let Some(mut s)=super::make_stack(h,id){super::combat_loot::wear_stack(h,BLUE,&mut s);let _=e.spawn_at_location(h,s,0.1);}}}
+fn drop_raw(h:&mut dyn ServerHost,e:EntityRef,id:&str,count:u8){for _ in 0..count{if let Some(mut s)=super::make_stack(h,id){super::combat_loot::wear_stack(h,Some(e),BLUE,&mut s);let _=e.spawn_at_location(h,s,0.1);}}}
 impl BlueSauces{
     pub fn reset(&self){if let Ok(mut s)=self.state.lock(){*s=Runtime::default();}}
     pub fn register(&self,r:&mut dyn Registrar){if let Ok(mut p)=self.spark.lock(){*p=Some(r.particle_key("minecraft:electric_spark"));}}

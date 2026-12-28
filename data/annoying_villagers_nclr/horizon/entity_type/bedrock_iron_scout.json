@@ -1,8 +1,14 @@
 {
   "template": "minecraft:villager",
   "attributes": {
-    "minecraft:max_health": 26,
-    "minecraft:movement_speed": 0.35,
-    "minecraft:follow_range": 32.0
+    "minecraft:max_health": 42,
+    "minecraft:movement_speed": 0.36,
+    "minecraft:follow_range": 40,
+    "minecraft:armor": 4,
+    "minecraft:armor_toughness": 0,
+    "minecraft:knockback_resistance": 0.3
+  },
+  "sounds": {
+    "hurt": "annoying_villagers_nclr:blade_hit"
   }
 }

@@ -169,15 +169,6 @@
         ]
       },
       "faces": {
-        "north": {
-          "uv": [
-            0,
-            0,
-            3,
-            3
-          ],
-          "texture": "#missing"
-        },
         "east": {
           "uv": [
             3,
@@ -186,15 +177,6 @@
             9
           ],
           "texture": "#0"
-        },
-        "south": {
-          "uv": [
-            0,
-            0,
-            3,
-            3
-          ],
-          "texture": "#missing"
         },
         "west": {
           "uv": [
@@ -246,15 +228,6 @@
         ]
       },
       "faces": {
-        "north": {
-          "uv": [
-            0,
-            0,
-            3,
-            3
-          ],
-          "texture": "#missing"
-        },
         "east": {
           "uv": [
             0,
@@ -263,15 +236,6 @@
             3
           ],
           "texture": "#0"
-        },
-        "south": {
-          "uv": [
-            0,
-            0,
-            3,
-            3
-          ],
-          "texture": "#missing"
         },
         "west": {
           "uv": [
@@ -324,15 +288,6 @@
         ]
       },
       "faces": {
-        "north": {
-          "uv": [
-            0,
-            0,
-            3,
-            3
-          ],
-          "texture": "#missing"
-        },
         "east": {
           "uv": [
             4,
@@ -341,15 +296,6 @@
             9
           ],
           "texture": "#0"
-        },
-        "south": {
-          "uv": [
-            0,
-            0,
-            3,
-            3
-          ],
-          "texture": "#missing"
         },
         "west": {
           "uv": [
@@ -411,15 +357,6 @@
           ],
           "texture": "#0"
         },
-        "east": {
-          "uv": [
-            0,
-            0,
-            3,
-            3
-          ],
-          "texture": "#missing"
-        },
         "south": {
           "uv": [
             3,
@@ -428,15 +365,6 @@
             9
           ],
           "texture": "#0"
-        },
-        "west": {
-          "uv": [
-            0,
-            0,
-            3,
-            3
-          ],
-          "texture": "#missing"
         },
         "up": {
           "uv": [

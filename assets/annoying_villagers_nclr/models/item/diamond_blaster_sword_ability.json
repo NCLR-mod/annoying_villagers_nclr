@@ -1,6 +1,3 @@
 {
-  "parent": "minecraft:item/generated",
-  "textures": {
-    "layer0": "annoying_villagers_nclr:item/arsenal/diamond_blaster_sword_ability"
-  }
+  "parent": "minecraft:item/prismarine_crystals"
 }

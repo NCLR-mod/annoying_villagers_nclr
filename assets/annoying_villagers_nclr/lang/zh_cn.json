@@ -376,5 +376,7 @@
   "item.annoying_villagers_nclr.animation_mustard_doug_spawn_egg": "道格·黑曜石护卫傀儡刷怪蛋",
   "entity.annoying_villagers_nclr.animation_mustard_netherite": "芥末·下界合金傀儡",
   "item.annoying_villagers_nclr.animation_mustard_netherite_spawn_egg": "芥末·下界合金傀儡刷怪蛋",
-  "item.annoying_villagers_nclr.combat_stance_manual": "战斗姿态手册"
+  "item.annoying_villagers_nclr.combat_stance_manual": "战斗姿态手册",
+  "subtitles.annoying_villagers_nclr.blade_clash": "刀剑交鸣",
+  "subtitles.annoying_villagers_nclr.blade_hit": "武器击中"
 }

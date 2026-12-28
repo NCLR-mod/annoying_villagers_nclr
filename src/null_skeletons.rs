@@ -50,7 +50,7 @@ fn equip(h:&mut dyn ServerHost,e:EntityRef)->bool{
     let (Some(l),Some(m))=(h.living(e),h.mob(e))else{return false;};
     let Some(s)=enchanted(h,"minecraft:diamond_sword",&[("minecraft:fire_aspect",1),("minecraft:unbreaking",1),("minecraft:knockback",1),("minecraft:sharpness",1)])else{return false;};
     let Some(helmet)=enchanted(h,"minecraft:diamond_helmet",&[("minecraft:thorns",1),("minecraft:unbreaking",1),("minecraft:protection",1)])else{return false;};
-    let _=m.set_persistence_required(h);let _=m.set_can_pick_up_loot(h,true);let _=l.set_attribute_base(h,"minecraft:step_height",2.);let _=l.set_health(h,30.);
+    let _=m.set_persistence_required(h);let _=m.set_can_pick_up_loot(h,false);let _=l.set_attribute_base(h,"minecraft:step_height",2.);let _=l.set_health(h,30.);
     l.set_equipment(h,EquipmentSlot::MainHand,Some(s)).ok()==Some(true)&&l.set_equipment(h,EquipmentSlot::Head,Some(helmet)).ok()==Some(true)
 }
 impl NullSkeletons{

@@ -1,6 +1,3 @@
 {
-  "parent": "minecraft:item/generated",
-  "textures": {
-    "layer0": "annoying_villagers_nclr:item/arsenal/elite_obsidian_long"
-  }
+  "parent": "annoying_villagers_nclr:item/shadow_obsidian_pillar"
 }

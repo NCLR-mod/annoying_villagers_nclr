@@ -48,6 +48,31 @@ fn in_reach(h:&dyn ServerHost,o:EntityRef,t:EntityRef,style:Style)->bool{
 fn face(h:&mut dyn ServerHost,o:EntityRef,t:EntityRef){
  if let Some(m)=h.mob(o){m.stop(h);let _=m.set_target(h,None);if let Some(at)=t.position(h){let _=m.look_at(h,at);}}
 }
+// Apply the actual source horizontal root delta, using the fixed NCLR SDK's
+// swept block collisions and ground support. Never move through walls, into
+// unloaded chunks, or across a drop; mounted actors keep their normal physics.
+fn root_step(h:&mut dyn ServerHost,o:EntityRef,t:EntityRef,spec:Spec,age:u64){
+ if age==0||o.vehicle(h).is_some()||o.is_passenger(h)==Some(true){return}
+ let (Some(at),Some(target),Some(level),Some(bb))=(o.position(h),t.position(h),o.level(h),o.bounding_box(h))else{return};
+ let forward=[target[0]-at[0],target[2]-at[2]];
+ let Some(mut delta)=super::rig_pose::root_delta(spec.code,(age-1)as f32,age as f32,forward)else{return};
+ let distance=forward[0].hypot(forward[1]);
+ let min_distance=(o.dimensions(h).map(|d|d[0]as f64).unwrap_or(0.6)+t.dimensions(h).map(|d|d[0]as f64).unwrap_or(0.6))*0.5+0.15;
+ let towards=(delta[0]*forward[0]+delta[2]*forward[1])/distance.max(0.001);
+ let allowed=(distance-min_distance).max(0.);
+ if towards>allowed&&towards>0.{let excess=towards-allowed;delta[0]-=forward[0]/distance*excess;delta[2]-=forward[1]/distance*excess;}
+ let n=delta[0].hypot(delta[2]);if n<0.001{return}
+ let steps=(n/0.12).ceil()as usize;let mut dst=at;
+ for i in 1..=steps{
+  let d=delta.map(|v|v*i as f64/steps as f64);
+  let q=[at[0]+d[0],at[1],at[2]+d[2]];
+  let bounds=[bb[0][0]+d[0]+0.001,bb[0][1]+0.001,bb[0][2]+d[2]+0.001,bb[1][0]+d[0]-0.001,bb[1][1]-0.001,bb[1][2]+d[2]-0.001];
+  let floor=[bounds[0]+0.02,at[1]-0.35,bounds[2]+0.02,bounds[3]-0.02,at[1],bounds[5]-0.02];
+  if !level.is_loaded(h,q.map(|x|x.floor()as i32))||level.has_collisions(h,bounds)!=Some(false)||level.has_collisions(h,floor)!=Some(true){break}
+  dst=q;
+ }
+ if super::dist2(at,dst)>0.000001{let _=o.teleport_to(h,dst,None);}
+}
 fn start_pose(h:&mut dyn ServerHost,o:EntityRef,t:EntityRef,spec:Spec){face(h,o,t);super::poses::send(h,o,spec.code);}
 impl Combos{
  pub fn reset(&self){if let Ok(mut m)=self.states.lock(){m.clear();}if let Ok(mut m)=self.active_ids.lock(){m.clear();}if let Ok(mut v)=self.authorized_hit.lock(){*v=None;}}
@@ -89,7 +114,7 @@ impl Combos{
    if blocked(h,o)||h.mob(o).is_none_or(|m|m.no_ai(h)==Some(true))||o.is_passenger(h)==Some(true)||signature(h,o,&s.kind).as_ref()!=Some(&s.sig)||t.is_none(){
     s.active=false;s.last=now;if !blocked(h,o)&&h.mob(o).is_some_and(|m|m.no_ai(h)==Some(false)){super::poses::send(h,o,super::poses::CLEAR);}return true
    }
-   let t=t.unwrap();face(h,o,t);
+   let t=t.unwrap();face(h,o,t);root_step(h,o,t,s.spec,s.age(now));
    // Exact original window bounds. If the target dodges a swing, damage is
    // never delivered after its window closes, and no native damage is added.
    for i in 0..s.spec.windows.len(){

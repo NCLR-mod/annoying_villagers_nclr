@@ -49,12 +49,44 @@ fn rotated(draw:&mut dyn BlockEntityDrawContext,p:Pose,delta:[f32;3],pivot:[f32;
  draw.rotate_about([0.,1.,0.],-p.rot[1],pivot);
  draw.rotate_about([1.,0.,0.],p.rot[0],pivot);
 }
+// Source RigPoseClip flips authored position Y before sampling the Java
+// Y-down rig. Converting to world Y-up therefore restores the authored Y.
 pub fn top(draw:&mut dyn BlockEntityDrawContext,frame:Frame,a:Anchor,pivot:[f32;3]){
  let p=frame.get(a);let body=frame.get(Anchor::Body);
- rotated(draw,p,[(p.pos[0]-body.pos[0])/16.,-p.pos[1]/16.,-(p.pos[2]-body.pos[2])/16.],pivot)
+ rotated(draw,p,[(p.pos[0]-body.pos[0])/16.,p.pos[1]/16.,-(p.pos[2]-body.pos[2])/16.],pivot)
 }
 pub fn child(draw:&mut dyn BlockEntityDrawContext,frame:Frame,a:Anchor,pivot:[f32;3]){
- let p=frame.get(a);rotated(draw,p,[p.pos[0]/16.,-p.pos[1]/16.,-p.pos[2]/16.],pivot)
+ let p=frame.get(a);rotated(draw,p,[p.pos[0]/16.,p.pos[1]/16.,-p.pos[2]/16.],pivot)
+}
+// Preserve the source attack's non-reversing forward root movement: the
+// recovery frames must not drag an attacker backwards to its starting point.
+fn root(code:u8,tick:f32)->Option<[f32;3]>{
+ let clip=offset(code)?;let p=read32(clip)? as usize;
+ if p==0{return Some([0.;3])}
+ let n=read16(p)? as usize;let at=p+4;if n==0{return Some([0.;3])}
+ let time=tick.max(0.)/20.;let (_,start)=key(at,0)?;
+ let(mut min,mut max)=(start[2],start[2]);
+ for i in 0..n{let(_,v)=key(at,i)?;min=min.min(v[2]);max=max.max(v[2]);}
+ let forward=start[2]-min>=max-start[2];
+ let mut z=start[2];
+ for i in 0..n{let(t,v)=key(at,i)?;if t>time{break}z=if forward{z.min(v[2])}else{z.max(v[2])};}
+ let mut v=track(at,n,time)?;v[2]=if forward{z.min(v[2])}else{z.max(v[2])};Some(v)
+}
+pub fn root_delta(code:u8,previous:f32,current:f32,forward:[f64;2])->Option<[f64;3]>{
+ if !previous.is_finite()||!current.is_finite()||current<previous{return None}
+ let a=root(code,previous)?;let b=root(code,current)?;
+ let length=forward[0].hypot(forward[1]);if !length.is_finite()||length<0.001{return None}
+ let f=[forward[0]/length,forward[1]/length];
+ let side=f64::from(a[0]-b[0])/16.;let front=f64::from(a[2]-b[2])/16.;
+ let mut d=[-f[1]*side+f[0]*front,0.,f[0]*side+f[1]*front];
+ let n=d[0].hypot(d[2]);if n>0.55{d=d.map(|v|v*0.55/n);}
+ if d[0].hypot(d[2])<0.0001{return None}Some(d)
+}
+#[test]fn source_root_motion_does_not_reverse_during_recovery(){
+ let first=root(70,0.).unwrap();let mut last=first[2];
+ for t in 1..=20{let f=root(70,t as f32).unwrap();assert!(f[2]<=last+1e-5);last=f[2];}
+ assert!(last<first[2]);let d=root_delta(70,0.,1.,[0.,1.]).unwrap();assert!(d[2]>0.);assert!(d[0].hypot(d[2])<=0.55);
+ assert!(root_delta(70,1.,0.,[0.,1.]).is_none());
 }
 #[test]fn all_normal_clips_have_actual_upstream_tracks(){
  let mut n=0;for code in 64..=171{if let Some(spec)=super::rig_combo::by_code(code){

@@ -366,3 +366,7 @@ Original HookUtil calculates projectile weapon damage starting at 1, applying ac
 ### preview.62 HookGun wearable armor and food
 
 Original HookUtil food gives nutrition health (or magic damage to targets in inverted_healing_and_harm), then applies the actual loaded stack's on-consume effects through the native LivingRef API; no hand-built potion approximation. Armor binds actual wearables (helmet/chestplate/leggings/boots), equips one into an empty slot only, is denied for scripted/blacklisted boss and weapon entities, and transfers the real stack without cloning in survival. Mark the mob's equipped slot for source 100% drop chance where the native equipment-drop hook is invoked, leaving existing special death rules and player inventory behavior intact. Invalid equip restores binding. No new key.
+
+### preview.63 HookGun eggs and native entity spawning
+
+HookUtil's actual egg interaction uses 1/8 chance of hatching, with a conditional 1/32 chance of four chicks rather than one; the port spawns native chickens with baby state. Real egg item is consumed even when nothing hatches. Bound spawn eggs resolve their actual entity_data ID (or matching vanilla spawn-egg ID), require the region to be loaded and player may_build/may_interact/may_use_item_at, use the native collision face or living target block and entity dimensions, and consume only if native spawning succeeds. Arbitrary extended entity_data that cannot be applied is refused, keeping the source stack intact. Existing world content and IDs are untouched.

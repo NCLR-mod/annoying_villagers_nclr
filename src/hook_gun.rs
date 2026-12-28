@@ -27,14 +27,15 @@ fn unit(v:V)->V{let n=len(v);if n>1e-6{mul(v,1./n)}else{[0.;3]}}
 fn yaw(v:V,a:f64)->V{let (s,c)=a.to_radians().sin_cos();[v[0]*c-v[2]*s,v[1],v[0]*s+v[2]*c]}
 fn pickaxe(id:&str)->bool{id.ends_with("_pickaxe")&&Identifier::parse_namespaced(id).is_some()}
 #[derive(Clone,Copy,Debug,PartialEq,Eq)]
-enum Mode{Grapple,Snowball,Water,FireCharge,Flint,Shield,Weapon,Food,Armor}
+enum Mode{Grapple,Snowball,Water,FireCharge,Flint,Shield,Weapon,Food,Armor,Egg,SpawnEgg}
 fn mode(id:&str)->Option<Mode>{
  if pickaxe(id){return Some(Mode::Grapple)}
- Some(match id{"minecraft:snowball"=>Mode::Snowball,"minecraft:water_bucket"=>Mode::Water,"minecraft:fire_charge"=>Mode::FireCharge,"minecraft:flint_and_steel"=>Mode::Flint,"minecraft:shield"=>Mode::Shield,_=>return None})
+ Some(match id{"minecraft:snowball"=>Mode::Snowball,"minecraft:water_bucket"=>Mode::Water,"minecraft:fire_charge"=>Mode::FireCharge,"minecraft:flint_and_steel"=>Mode::Flint,"minecraft:shield"=>Mode::Shield,"minecraft:egg"|"minecraft:blue_egg"|"minecraft:brown_egg"=>Mode::Egg,_=>return None})
 }
 fn mode_for(h:&dyn Host,s:&ItemStack)->Option<Mode>{
  let id=s.item().id(h);
  if let Some(m)=mode(&id){return Some(m)}
+ if spawn_egg_kind(h,s).is_some(){return Some(Mode::SpawnEgg)}
  let r=ItemResource::of(s);
  // Native weapon/tool component plus main-hand attack modifier supports
  // vanilla swords/axes/hoes/shovels and AV custom melee items, not bows.
@@ -103,6 +104,50 @@ fn armor_target(h:&dyn ServerHost,t:EntityRef,slot:EquipmentSlot)->bool{
 pub fn equipped_drop(h:&dyn ServerHost,e:&GetEquipmentDropChanceEvent<'_>)->bool{
  armor_tag(e.slot).is_some_and(|tag|h.entity(e.entity).is_some_and(|t|t.tags(h).is_some_and(|s|s.iter().any(|v|v==tag))))
 }
+fn spawn_egg_kind(h:&dyn Host,s:&ItemStack)->Option<String>{
+ let id=s.item().id(h);let (ns,path)=id.split_once(':')?;let kind=path.strip_suffix("_spawn_egg")?;
+ let r=ItemResource::of(s);
+ // Source uses the egg's resolved entity type. Do not silently discard
+ // arbitrary extra entity_data that this API cannot apply during spawn.
+ let kind=match r.value(h,&ComponentId::new("minecraft:entity_data")?){
+  Some(Tag::Compound(c))=>{if c.len()!=1{return None}match c.get(&"id".into()){Some(Tag::String(v))=>v.to_string_lossy(),_=>return None}},
+  None=>format!("{ns}:{kind}"),_=>return None
+ };
+ if kind=="minecraft:player"||Identifier::parse_namespaced(&kind).is_none(){return None}
+ h.entity_type_dimensions(&kind).map(|_|kind)
+}
+fn egg_count(a:u32,b:u32)->usize{if a%8!=0{0}else if b%32==0{4}else{1}}
+fn face_valid(f:[i32;3])->bool{f.iter().all(|v|(-1..=1).contains(v))&&f.iter().map(|v|v.abs()).sum::<i32>()==1}
+fn block_site(block:[i32;3],face:[i32;3])->Option<[i32;3]>{
+ if !face_valid(face){return None}
+ Some(std::array::from_fn(|i|block[i].saturating_add(face[i])))
+}
+fn summon_egg(h:&mut dyn ServerHost,p:PlayerRef,k:&Hook,hit:Hit,t:Option<EntityRef>){
+ let Some(gun)=matching_gun(h,p,k)else{return};
+ let Some(item)=bound(h,&gun).filter(|s|s.item().id(h)==k.tool)else{return};
+ let Some(i)=slot(h,p,k.hand)else{return};
+ let target=t.and_then(|t|t.position(h)).map(|v|v.map(|n|n.floor()as i32));
+ let site=if let Some(site)=target{site}else{
+  let b=hit.block;let solid=k.level.has_collisions(h,[b[0]as f64+0.01,b[1]as f64+0.01,b[2]as f64+0.01,b[0]as f64+0.99,b[1]as f64+0.99,b[2]as f64+0.99])!=Some(false);
+  if solid{let Some(pos)=block_site(b,hit.face)else{return};pos}else{b}
+ };
+ if !k.level.is_loaded(h,site)||p.may_build(h)!=Some(true)||p.may_interact(h,site)!=Some(true)||p.may_use_item_at(h,site,BlockFace::Up,&item)!=Some(true){return}
+ let at=[site[0]as f64+0.5,site[1]as f64,site[2]as f64+0.5];
+ let creative=p.has_infinite_materials(h)==Some(true);
+ if k.mode==Mode::SpawnEgg{
+  let Some(kind)=spawn_egg_kind(h,&item)else{return};let Some(d)=h.entity_type_dimensions(&kind)else{return};let w=f64::from(d.width)*0.5;let y=f64::from(d.height);
+  if !w.is_finite()||!y.is_finite()||w<=0.||y<=0.||k.level.has_collisions(h,[at[0]-w,at[1],at[2]-w,at[0]+w,at[1]+y,at[2]+w])!=Some(false){return}
+  if !creative{let Some(next)=with_bound(h,&gun,None)else{return};if p.update_inventory_slot(h,i,next).is_err(){return}}
+  if k.level.spawn_mob(h,&kind,at,SpawnReason::SpawnItemUse).is_none()&&!creative&&matching_gun(h,p,k).is_some(){let _=p.update_inventory_slot(h,i,gun);}
+ }else{
+  if !creative{let Some(next)=with_bound(h,&gun,None)else{return};if p.update_inventory_slot(h,i,next).is_err(){return}}
+  let count=k.level.with_random(h,|r|{let a=r.next_int_bound(8).unwrap_or(1)as u32;if a==0{egg_count(0,r.next_int_bound(32).unwrap_or(1)as u32)}else{0}}).unwrap_or(0);
+  let _=k.level.play_sound(h,"minecraft:entity.egg.throw",at,SoundSource::Players,0.5,0.5);
+  for _ in 0..count{
+   if let Some(baby)=k.level.spawn_mob(h,"minecraft:chicken",at,SpawnReason::Triggered){if !h.mob(baby).is_some_and(|m|m.set_baby(h,true)){let _=baby.discard(h);}}
+  }
+ }
+}
 fn gun(s:&ItemStack,h:&dyn Host)->bool{s.item().id(h)==GUN}
 fn custom(h:&dyn Host,s:&ItemStack)->Compound{
  match ItemResource::of(s).value(h,&ComponentId::new("minecraft:custom_data").unwrap()){
@@ -162,7 +207,7 @@ fn bind(h:&mut dyn ServerHost,p:PlayerRef,hand:usize)->bool{
 enum Phase{Flight{id:u32,uuid:Option<u128>,until:u64},Anchor{block:[i32;3],until:u64},Returning}
 #[derive(Clone)]
 struct Hook{owner:u128,id:u32,level:LevelRef,hand:usize,tool:String,mode:Mode,token:String,phase:Phase,pos:V}
-#[derive(Clone,Copy)]struct Hit{projectile:u32,owner:u32,entity:Option<u32>,block:[i32;3],at:V}
+#[derive(Clone,Copy)]struct Hit{projectile:u32,owner:u32,entity:Option<u32>,block:[i32;3],face:[i32;3],at:V}
 #[derive(Default)]struct State{hooks:Vec<Hook>,hits:VecDeque<Hit>,stale:VecDeque<u32>,now:u64}
 #[derive(Clone,Debug)]struct RopeFrame{owner:u32,hand:u8,phase:u8,start:V,end:V,tool:String}
 impl RopeFrame{
@@ -241,7 +286,7 @@ fn item_hit(h:&mut dyn ServerHost,p:PlayerRef,k:&Hook,t:EntityRef,projectile:Opt
  let weapon=if k.mode==Mode::Weapon{let Some(v)=weapon_damage(h,&item,t)else{return};Some(v)}else{None};
  let mut replacement=None;
  match k.mode{
-  Mode::Grapple=>return,
+  Mode::Grapple|Mode::Egg|Mode::SpawnEgg=>return,
   Mode::Snowball|Mode::FireCharge|Mode::Food|Mode::Armor=>{},
   Mode::Water=>{
    let end=h.effect_key("annoying_villagers_nclr:end_fire_contact").zip(h.living(t)).is_some_and(|(e,l)|l.effect(h,e).is_some_and(|v|v.duration!=0));
@@ -283,7 +328,7 @@ fn item_hit(h:&mut dyn ServerHost,p:PlayerRef,k:&Hook,t:EntityRef,projectile:Opt
    let ok=armor_target(h,t,slot)&&l.set_equipment(h,slot,Some(source_item)).ok()==Some(true);
    if ok&&h.mob(t).is_some(){if let Some(tag)=armor_tag(slot){let _=t.add_tag(h,tag);}}ok
   }
-  Mode::Grapple=>false,
+  Mode::Grapple|Mode::Egg|Mode::SpawnEgg=>false,
  };
  if !ok&&!creative&&matching_gun(h,p,k).is_some(){let _=p.update_inventory_slot(h,i,g);}
 }
@@ -340,7 +385,7 @@ impl HookGun{
  }
  pub fn impact(&self,_h:&mut dyn ServerHost,e:&mut ProjectileImpactEvent<'_>)->Flow{
   if e.kind!=KIND{return Flow::Continue}
-  if let Ok(mut s)=self.state.lock(){if s.hits.len()<MAX_HOOKS&&!s.hits.iter().any(|v|v.projectile==e.projectile){s.hits.push_back(Hit{projectile:e.projectile,owner:e.owner,entity:e.entity,block:e.block,at:e.at});}}
+  if let Ok(mut s)=self.state.lock(){if s.hits.len()<MAX_HOOKS&&!s.hits.iter().any(|v|v.projectile==e.projectile){s.hits.push_back(Hit{projectile:e.projectile,owner:e.owner,entity:e.entity,block:e.block,face:e.face,at:e.at});}}
   Flow::Cancel // Hooking yanks/attaches, never does the snowball's damage.
  }
  fn visualize(h:&mut dyn ServerHost,o:EntityRef,hook:&Hook){
@@ -361,7 +406,10 @@ impl HookGun{
    let valid=h.player(hook.owner).filter(|p|p.entity().id()==hook.id&&p.level(h)==Some(hook.level)&&p.game_mode(h)!=Some(GameMode::Spectator)&&p.entity().is_alive(h)==Some(true)&&matching_gun(h,*p,hook).is_some());
    if valid.is_none(){if let Some(e)=proj{let _=e.discard(h);}hook.phase=Phase::Returning;continue}
    if hook.mode!=Mode::Grapple{
-    if let Some(t)=hit.entity.and_then(|id|h.entity(id)){item_hit(h,valid.unwrap(),hook,t,proj);}
+    let p=valid.unwrap();let t=hit.entity.and_then(|id|h.entity(id));
+    if matches!(hook.mode,Mode::SpawnEgg|Mode::Egg){
+     if t.is_none_or(|t|t!=p.entity()&&super::skills::safe_target(h,t)&&!super::friends(h,p.entity(),t)){summon_egg(h,p,hook,hit,t);}
+    }else if let Some(t)=t{item_hit(h,p,hook,t,proj);}
     if let Some(e)=proj{let _=e.discard(h);}
     hook.phase=Phase::Returning;continue
    }
@@ -479,4 +527,11 @@ impl IPayloadHandler for HookGun{
 #[test]fn source_hook_armor_marks(){
  for s in [EquipmentSlot::Head,EquipmentSlot::Chest,EquipmentSlot::Legs,EquipmentSlot::Feet]{assert!(armor_tag(s).is_some());}
  assert!(armor_tag(EquipmentSlot::MainHand).is_none());
+}
+
+#[test]fn source_egg_probability_and_faces(){
+ assert_eq!((0..8).map(|a|egg_count(a,1)).sum::<usize>(),1);
+ assert_eq!((0..32).map(|b|egg_count(0,b)).sum::<usize>(),35);
+ assert_eq!(block_site([1,2,3],[0,1,0]),Some([1,3,3]));
+ assert!(block_site([1,2,3],[1,1,0]).is_none());
 }

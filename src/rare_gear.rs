@@ -52,7 +52,7 @@ struct PearlUse(RareGear);
 #[mod_api::horizon_part]
 impl ItemPart for PearlUse{
  fn use_duration(&self,_:&dyn Host,e:&mut UseDurationEvent<'_>){e.duration=72000;}
- fn use_animation(&self,_:&dyn Host,e:&mut UseAnimationEvent<'_>){*e.animation=UseAnimation::Bow;}
+ fn use_animation(&self,_:&dyn ClientHost,e:&mut UseAnimationEvent<'_>){*e.animation=UseAnimation::Bow;}
  fn tooltip(&self,_:&dyn ClientHost,e:&mut TooltipEvent<'_>){e.lines.push((Text::translate("tooltip.annoying_villagers_nclr.pearl",vec![Text::literal((100u32.saturating_sub(e.stack.damage())).to_string())]),0x9bffd0ff));}
  fn release_using(&self,side:HostSide,e:&mut ReleaseUsingEvent<'_>){
   let HostSide::Server(h)=side else{return};if e.used{return}

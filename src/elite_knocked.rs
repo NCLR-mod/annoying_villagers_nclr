@@ -136,7 +136,7 @@ impl EliteKnocked{
    if !bind(h,w,EATING,u)||!bind(h,e,CALLED,wu){let _=w.discard(h);continue}self.observe(h,w);self.infect(h,w);let _=w.play_sound(h,"minecraft:entity.warden.emerge",1.,1.);return true
   }}false
  }
- fn burrow(&self,h:&mut dyn ServerHost,w:EntityRef,game:i64){if number(h,w,BURROW).is_none(){if update(h,w,BURROW,game+101){let _=w.set_pose(h,Pose::Digging,true);super::poses::send(h,w,super::poses::WARDEN_BURROW);let _=w.play_sound(h,"minecraft:entity.warden.dig",1.,1.);}}}
+ fn burrow(&self,h:&mut dyn ServerHost,w:EntityRef,game:i64){if number(h,w,BURROW).is_none(){if update(h,w,BURROW,game+101){if let Some(m)=h.mob(w){let _=m.stop(h);let _=m.set_no_ai(h,true);}let _=w.set_velocity(h,[0.;3]);super::poses::send(h,w,super::poses::WARDEN_BURROW);let _=w.play_sound(h,"minecraft:entity.warden.dig",1.,1.);}}}
  pub fn tick(&self,h:&mut dyn ServerHost,now:u64){
   let q=self.state.lock().map(|mut s|{let n=s.queue.len().min(12);s.queue.drain(..n).collect::<Vec<_>>()}).unwrap_or_default();for i in q{if let Some(e)=h.entity(i){self.observe(h,e);}}
   if now%2!=0{return}

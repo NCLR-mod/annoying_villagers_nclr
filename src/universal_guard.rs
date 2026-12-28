@@ -131,7 +131,7 @@ struct WeaponUse;
 impl ItemPart for WeaponUse{
  fn can_perform_action(&self,_:&dyn Host,e:&mut CanPerformActionEvent<'_>){if e.ability=="shield_block"{e.can_perform=true;}}
  fn use_duration(&self,_:&dyn Host,e:&mut UseDurationEvent<'_>){e.duration=HOLD;}
- fn use_animation(&self,_:&dyn Host,e:&mut UseAnimationEvent<'_>){*e.animation=UseAnimation::Block;}
+ fn use_animation(&self,_:&dyn ClientHost,e:&mut UseAnimationEvent<'_>){*e.animation=UseAnimation::Block;}
 }
 #[cfg(test)]mod tests{
  use super::*;

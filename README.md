@@ -14,7 +14,7 @@
 
 本候选以用户仓库0.6.5为基线，独立移植Java 3.0.7主要玩法、实体、武器及技能并扩展公开基岩玩法。当前源注册208/208物品、6/6原效果、54/66实体直接同名，另有真正原生兼容投射机制。见 [FINAL_COVERAGE.md](FINAL_COVERAGE.md) 与 [首轮实机测试](QUICK_TEST_ZH.md)。尚未通过iOS设备实机，不把静态校验称为正式验收。
 
-本地候选源码分支保留0.6.5原始工程版本。通过 python tools/build_candidate.py --version 0.7.0-preview.41 生成独立版本工作树、更新候选版本/真实WASM哈希并运行官方build/check/fits；固定Rust 1.99.1、SDK c666da0ce8ba97d5542e9d321d40f9df10455e29。脚本不覆盖已有HMOD，不改变原工程。
+NCLR Native26.3 必须使用 NCLR V2.2.1 私有 API 和实际标准库构建，不得使用 upstream SDK 的 fits 代替加载验证。参见 [兼容构建与验证](NCLR_COMPATIBILITY.md)。交付文件固定为 烦人的村民.hmod，内部ID始终为 annoying_villagers_nclr。
 
 以下为历史版本记录。
 
@@ -66,7 +66,7 @@ Steve、Alex、Chris 按源属性和真实原生图腾实现一次性满血转�
 
 # 烦人的村民 NCLR 兼容移植预览 0.4.0
 
-目标：NCLR 26.3 / Horizon API 0.2，SDK c666da0ce8ba97d5542e9d321d40f9df10455e29。
+目标：NCLR Native26.3 / Horizon API 0.2，NCLR V2.2.1 准备后的私有 API（Rust 1.99.1）。
 参考版本为用户提供的 AnnoyingVillagers-1.21.1-2.0.9.jar。用户已明确表示得到作者对模型和贴图使用的授权。
 
 ## 第四阶段（当前版本）
@@ -117,8 +117,7 @@ Steve、Alex、Chris 按源属性和真实原生图腾实现一次性满血转�
 python tools/import_authorized_assets.py /path/to/AnnoyingVillagers-1.21.1-2.0.9.jar
 python tools/extract_base_stats.py /path/to/AnnoyingVillagers-1.21.1-2.0.9.jar
 python tools/import_boss_assets.py /path/to/AnnoyingVillagers-1.21.1-2.0.9.jar /path/to/AnnoyingVillagers-26.1.2-3.0.3.jar
-cargo horizon-mod build --wasm
-cargo horizon-mod check target/horizon-mod/annoying_villagers_nclr.hmod
+python tools/build_candidate.py --engine <prepared-nclr-engine> --std-dir <nclr-release-wasm-std>
 ```
 第二条通过 JDK 21 的 javap 读取常量声明，不执行原 Java 模组。报告中的源 PNG SHA256 可和用户原始 JAR 核对。
 

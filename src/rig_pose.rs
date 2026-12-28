@@ -154,3 +154,10 @@ pub fn closing_distance(code:u8,end:u8)->f64{
  let f=sample(70,1.).unwrap().get(Anchor::Body);assert!((f.pos[2]+5.659).abs()<1e-4);
  let f=sample(70,0.5).unwrap().get(Anchor::Body);assert!((f.pos[2]-(-0.088-5.659)*0.5).abs()<1e-4);
 }
+
+#[test]fn source_tony_cast_uses_authored_left_arm_and_hand(){
+ let a=sample(super::poses::ROD_CAST,0.).unwrap();let b=sample(super::poses::ROD_CAST,8.).unwrap();
+ assert!((a.get(Anchor::LeftArm).rot[0]+144.325).abs()<0.001);
+ assert!((b.get(Anchor::LeftArm).rot[0]+89.605).abs()<0.001);
+ assert!((a.get(Anchor::LeftHand).rot[0]+92.055).abs()<0.001);
+}

@@ -5,6 +5,7 @@ import json,re,sys,pathlib,math
 ref,source,out=map(pathlib.Path,sys.argv[1:4])
 mapping={int(code):name for code,name in re.findall(r'\bspec\((\d+),[^\n]*?//\s*([A-Z0-9_]+)',source.read_text())}
 assert mapping
+mapping[54] = "POINT_LEFT_HAND_TOWARD"  # NPC combat rod source animation
 poses={}
 for f in ref.glob('*.java'):
  s=f.read_text(encoding='utf-8')

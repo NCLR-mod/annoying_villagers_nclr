@@ -172,13 +172,14 @@ impl Equipment {
             EquipmentSlot::Feet,
         ] {
             if let Some(item) = l.equipment(host, slot) {
-                if eligible(event.kind, &item.item().id(host)) {
+                if eligible(event.kind, &item.item().id(host))&&!super::npc_rods::temporary(host,&item) {
                     items.push(item);
                 }
             }
         }
         items.extend(super::ranged_npc::loot_ammo(host,e,event.kind));
         items.extend(super::npc_bow::loot(host,e));
+        items.extend(super::npc_rods::loot(host,e));
         if event.kind=="annoying_villagers_nclr:herobrine_greg"&&super::greg_escape::reward(host,e)&&!items.iter().any(|s|s.item().id(host)=="annoying_villagers_nclr:transporter_fragment"){
             if let Some(fragment)=super::make_stack(host,"annoying_villagers_nclr:transporter_fragment"){items.push(fragment);}
         }

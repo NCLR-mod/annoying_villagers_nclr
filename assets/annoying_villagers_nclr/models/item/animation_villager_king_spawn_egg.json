@@ -1,0 +1,6 @@
+{
+  "parent": "minecraft:item/generated",
+  "textures": {
+    "layer0": "annoying_villagers_nclr:item/animation_villager_king_spawn_egg"
+  }
+}

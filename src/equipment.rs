@@ -165,6 +165,7 @@ impl Equipment {
         let Some(e) = host.entity(event.entity) else {
             return;
         };
+        if super::animation_cast::summon_owner(host,e).is_some(){return;}
         let (Some(level), Some(pos), Some(l)) = (e.level(host), e.position(host), host.living(e))
         else {
             return;
@@ -236,6 +237,7 @@ impl Equipment {
         host: &mut dyn ServerHost,
         event: &mut GetEquipmentDropChanceEvent<'_>,
     ) {
+        if super::animation_cast::manual(event.kind)&&host.entity(event.entity).is_some_and(|e|super::animation_cast::summon_owner(host,e).is_some()){event.chance=0.;return;}
         if eligible(event.kind, &event.stack.item().id(host)) {
             event.chance = 1.0;
         }
@@ -492,5 +494,5 @@ fn registered_living_loadouts_have_drops() {
         }
         n += 1;
     }
-    assert_eq!(n, 43);assert_eq!(controlled,5);
+    assert_eq!(n, 52);assert_eq!(controlled,5);
 }

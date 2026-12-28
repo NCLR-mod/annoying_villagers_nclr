@@ -11,6 +11,14 @@ use std::sync::{Arc, Mutex};
 
 const NS: &str = "annoying_villagers_nclr:";
 const TYPES: &[(&str, &str, Option<&str>, bool)] = &[
+    ("animation_mustard","animation_mustard",None,false),
+    ("animation_notch","animation_notch",None,false),
+    ("animation_red_zombie","animation_red_zombie",None,false),
+    ("animation_trained_zombie","animation_trained_zombie",None,false),
+    ("animation_boop","animation_boop",None,false),
+    ("animation_dinnerbone","animation_dinnerbone",None,false),
+    ("animation_villager_king","animation_villager_king",None,false),
+
     ("bedrock_enchanted_blue_knight","blue_villager_knight",Some("blue_villager_knight_dead"),false),
     ("bedrock_illager_mage","bedrock_illager_mage",None,false),
     ("bedrock_illager_igniter","bedrock_illager_igniter",None,false),
@@ -133,11 +141,12 @@ pub struct SkinRenderers {
 }
 impl SkinRenderers {
     pub fn register(&self, event: &mut RegisterEntityRenderersEvent<'_>) {
-        for (id, g, axe,variant) in [("bbq",false,false,0),("iron_golem_warrior",true,false,0),("bedrock_axe_golem",true,true,1),("bedrock_enchanted_golem",true,false,2),("bedrock_squall_golem",true,false,3)] {
+        for (id, g, axe,variant) in [("bbq",false,false,0),("animation_mustard_golem",true,false,2),("iron_golem_warrior",true,false,0),("bedrock_axe_golem",true,true,1),("bedrock_enchanted_golem",true,false,2),("bedrock_squall_golem",true,false,3)] {
             event
                 .renderers
                 .register(format!("{NS}{id}"), Arc::new(Companion{g,axe,variant,held:Arc::clone(&self.held)}));
         }
+        event.renderers.register(super::animation_cast::JOE.to_string(),Arc::new(JoeRenderer));
         event.renderers.register(super::reaper_dragons::DRAGON.to_string(),Arc::new(DragonRenderer(false)));
         event.renderers.register(super::reaper_dragons::CRYSTAL.to_string(),Arc::new(DragonRenderer(true)));
         event.renderers.register(super::elite_knocked::WARDEN.to_string(),Arc::new(AvWardenRenderer));
@@ -1020,3 +1029,14 @@ impl EntityRenderer for SnakeRenderer{fn submit(&self,e:&EntityRenderState,d:&mu
 
 struct EarthRenderer(bool);
 impl EntityRenderer for EarthRenderer{fn submit(&self,e:&EntityRenderState,d:&mut dyn BlockEntityDrawContext)->Result<(),String>{let mat=e.living.map(|l|((l.scale-1.)*10.).round().max(0.)as usize).unwrap_or(0).min(super::earth::TEXTURES.len()-1);let tex=super::earth::TEXTURES[mat];d.push();if self.0{d.rotate_about([1.,1.,0.],e.age*12.,[0.,0.5,0.]);}let size=if mat==8{[-3.,0.,-3.]}else{[-8.,0.,-8.]};let max=if mat==8{[3.,24.,3.]}else{[8.,16.,8.]};d.cube(size,max,std::array::from_fn(|_|Some(CubeFace::new(tex))),0xffffff);d.pop();Ok(())}}
+
+// Original pufferfish silhouette. Native scale expands the actual body and collider during the wind-up.
+struct JoeRenderer;
+impl EntityRenderer for JoeRenderer{fn submit(&self,e:&EntityRenderState,d:&mut dyn BlockEntityDrawContext)->Result<(),String>{
+ let Some(l)=e.living else{return Ok(())};d.push();d.rotate_about([0.,1.,0.],-l.body_rot,[0.;3]);d.scale([l.scale*l.age_scale;3]);let tint=if l.has_red_overlay{0xff8888}else{0xffffff};
+ let part=|d:&mut dyn BlockEntityDrawContext,p:[f32;3],q:[f32;3],tex:&str|{let t=format!("{NS}item/animation/{tex}");let _=d.cube(p,q,std::array::from_fn(|_|Some(CubeFace::new(&t))),tint);};
+ part(d,[-6.,2.,-6.],[6.,14.,6.],"joe_body");
+ for x in [-1.,1.]{part(d,[x*6.-1.,6.,-4.],[x*6.+1.,10.,2.],"joe_fin");part(d,[x*3.-1.5,9.,-7.],[x*3.+1.5,12.,-6.],"joe_eye");part(d,[x*3.-0.7,9.5,-7.2],[x*3.+0.7,11.5,-7.],"joe_pupil");for z in [-4.,0.,4.]{part(d,[x*6.-0.6,4.,z-0.6],[x*6.+0.6,13.,z+0.6],"joe_spike");}}
+ part(d,[-2.,6.,6.],[2.,11.,11.],"joe_fin");part(d,[-1.5,6.,-7.],[1.5,7.,-6.],"joe_pupil");
+ for x in [-4.,0.,4.]{for z in [-4.,0.,4.]{part(d,[x-0.6,14.,z-0.6],[x+0.6,16.,z+0.6],"joe_spike");}}
+ d.pop();Ok(())}}

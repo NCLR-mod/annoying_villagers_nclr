@@ -31,6 +31,8 @@ fn eligible(kind: &str, item: &str) -> bool {
     if !super::npc(kind) {
         return false;
     }
+    if super::inventory_viewer::supports(kind){return item!="minecraft:air";}
+    if item=="minecraft:bow"&&super::ranged_npc::supports(kind){return true;}
     if item.starts_with(NS) {
         return true;
     }
@@ -130,14 +132,8 @@ const WEAPONS: &[&str] = &[
     "wooden_door",
     "woopie_the_sword",
 ];
-fn shield(id: &str) -> bool {
-    matches!(
-        id.strip_prefix(NS),
-        Some("ender_aegis" | "gem_shield" | "heater_shield" | "netherite_shield")
-    )
-}
-fn desired_bonuses(weapon: &str, off: &str, armor: &[&str]) -> [f64; 4] {
-    let attack = match weapon {
+fn desired_bonuses(weapon: &str, _off: &str, armor: &[&str]) -> [f64; 4] {
+    let attack = if super::native_stats::ATTACK.contains(&weapon){0.}else{match weapon {
         "annoying_villagers_nclr:legendary_sword" => 2.0,
         "annoying_villagers_nclr:blue_demon_trident" => 1.0,
         "annoying_villagers_nclr:shadow_obsidian_sword"
@@ -152,35 +148,18 @@ fn desired_bonuses(weapon: &str, off: &str, armor: &[&str]) -> [f64; 4] {
             1.0
         }
         _ => 0.0,
-    };
+    }};
     let pieces = armor
         .iter()
         .enumerate()
-        .filter(|(i, id)| id.starts_with(NS) && super::armor::armor_asset(id, *i).is_some())
+        .filter(|(i, id)| id.starts_with(NS) && !super::native_stats::ARMOR.contains(id) && !super::armor_rules::is_fix(id) && super::armor::armor_asset(id, *i).is_some())
         .count() as f64;
     let defense = pieces * 1.5;
-    let speed = if weapon == "annoying_villagers_nclr:blue_demon_trident"
-        || armor.contains(&"annoying_villagers_nclr:blue_demon_chestplate")
-    {
-        0.08
-    } else {
-        0.0
-    };
-    [
-        attack,
-        defense
-            + if shield(weapon) || shield(off) {
-                1.0
-            } else {
-                0.0
-            },
-        speed,
-        pieces * 2.0,
-    ]
+    [attack, defense, 0., pieces*2.0]
 }
 impl Equipment {
     pub fn capture(&self, host: &mut dyn ServerHost, event: &LivingDeathEvent<'_>) {
-        if !super::npc(event.kind) {
+        if !super::npc(event.kind)||event.kind==super::blue_phase::BLUE {
             return;
         }
         let Some(e) = host.entity(event.entity) else {
@@ -212,6 +191,11 @@ impl Equipment {
                     items.push(item);
                 }
             }
+        }
+        items.extend(super::ranged_npc::loot_ammo(host,e,event.kind));
+        items.extend(super::npc_bow::loot(host,e));
+        if event.kind=="annoying_villagers_nclr:herobrine_greg"&&super::greg_escape::reward(host,e)&&!items.iter().any(|s|s.item().id(host)=="annoying_villagers_nclr:transporter_fragment"){
+            if let Some(fragment)=super::make_stack(host,"annoying_villagers_nclr:transporter_fragment"){items.push(fragment);}
         }
         if event.kind == JEV && !items.iter().any(|s| s.item().id(host) == GUN) {
             if let Some(gun) = super::make_stack(host, GUN) {
@@ -331,7 +315,7 @@ impl Equipment {
                 })
                 .collect();
             let refs: Vec<&str> = armor.iter().map(String::as_str).collect();
-            super::additions::sets(host, player.entity(), &refs);
+            super::armor_rules::tick(host,player,now);
             let bonuses = desired_bonuses(&weapon, &off, &refs);
             for (i, (attribute, name, operation)) in [
                 (
@@ -399,7 +383,7 @@ mod tests {
                 "",
                 &["", "annoying_villagers_nclr:blue_demon_chestplate", "", ""]
             ),
-            [1., 1.5, 0.08, 2.]
+            [0.;4]
         );
         assert_eq!(
             desired_bonuses(
@@ -412,7 +396,7 @@ mod tests {
                     "annoying_villagers_nclr:ruby_boots"
                 ]
             ),
-            [2., 6., 0., 8.]
+            [0.;4]
         );
         assert_eq!(
             desired_bonuses("", "", &["", "minecraft:diamond_chestplate", "", ""]),
@@ -422,14 +406,14 @@ mod tests {
     #[test]
     fn weapon_and_shield_coverage() {
         for w in WEAPONS {
-            assert!(desired_bonuses(&format!("{NS}{w}"), "", &[])[0] >= 1.0);
+            let id=format!("{NS}{w}");let a=desired_bonuses(&id,"",&[])[0];if super::super::native_stats::ATTACK.contains(&id.as_str()){assert_eq!(a,0.);}else{assert!(a>=1.);}
         }
         let a = "annoying_villagers_nclr:gem_shield";
         let b = "annoying_villagers_nclr:ender_aegis";
-        assert_eq!(desired_bonuses(a, b, &[]), [0., 1., 0., 0.]);
+        assert_eq!(desired_bonuses(a, b, &[]), [0.;4]);
         assert_eq!(
             desired_bonuses("annoying_villagers_nclr:null_weapon", a, &[]),
-            [1., 1., 0., 0.]
+            [0.;4]
         );
         assert_eq!(
             desired_bonuses(
@@ -475,7 +459,7 @@ mod tests {
 fn registered_living_loadouts_have_drops() {
     let base = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("data/annoying_villagers_nclr/horizon");
-    let mut n = 0;
+    let mut n = 0;let mut controlled=0;
     for entry in std::fs::read_dir(base.join("entity_type")).unwrap() {
         let path = entry.unwrap().path();
         let name = path.file_stem().unwrap().to_str().unwrap();
@@ -483,7 +467,15 @@ fn registered_living_loadouts_have_drops() {
             continue;
         }
         let kind = format!("{NS}{name}");
+        if matches!(kind.as_str(),super::golem_arms::KIND|super::black_fire::KIND|super::vacuum_slice::KIND)||super::hazards::controlled(&kind){assert!(!super::npc(&kind));assert!(!eligible(&kind,"minecraft:iron_ingot"));continue;}
         assert!(super::team(&kind).is_some(), "{name}");
+        if super::null_weapons::is_weapon(&kind){
+            assert!(!super::npc(&kind));assert!(!eligible(&kind,&kind));assert!(base.join(format!("item/{name}.json")).exists());
+            controlled+=1;continue;
+        }
+        if matches!(kind.as_str(),super::reaper_dragons::DRAGON|super::reaper_dragons::CRYSTAL){assert!(!super::npc(&kind));continue;}
+        if kind==super::null_skeletons::KIND{assert!(!super::npc(&kind));assert!(!eligible(&kind,"minecraft:diamond_sword"));continue;}
+        if super::possession::corpse(&kind)||super::elite_knocked::controlled(&kind){assert!(!super::npc(&kind));continue;}
         if kind==super::BBQ||kind==super::IRON{continue}
         let (main, head) = super::loadout(&kind);
         for id in std::iter::once(main)
@@ -500,5 +492,5 @@ fn registered_living_loadouts_have_drops() {
         }
         n += 1;
     }
-    assert_eq!(n, 33);
+    assert_eq!(n, 43);assert_eq!(controlled,5);
 }

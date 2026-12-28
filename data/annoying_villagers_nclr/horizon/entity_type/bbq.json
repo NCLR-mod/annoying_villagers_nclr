@@ -1,7 +1,21 @@
 {
-  "template": "minecraft:chicken",
+  "template": "minecraft:parrot",
   "attributes": {
-    "minecraft:max_health": 26,
-    "minecraft:movement_speed": 0.34
+    "minecraft:max_health": 75,
+    "minecraft:movement_speed": 0.27
+  },
+  "width": 0.5,
+  "height": 0.9,
+  "passenger_attachments": [
+    0.0,
+    0.8,
+    0.0
+  ],
+  "shadow_radius": 0.3,
+  "sounds": {
+    "ambient": "minecraft:entity.chicken.ambient",
+    "hurt": "minecraft:entity.chicken.hurt",
+    "death": "minecraft:entity.chicken.death",
+    "step": "minecraft:entity.chicken.step"
   }
 }

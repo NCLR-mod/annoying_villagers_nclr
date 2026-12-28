@@ -4,6 +4,39 @@
     "minecraft:equippable": {
       "slot": "chest",
       "asset_id": "annoying_villagers_nclr:blue_demon"
+    },
+    "minecraft:max_damage": 775,
+    "minecraft:enchantable": {
+      "value": 9
+    },
+    "minecraft:attribute_modifiers": [
+      {
+        "type": "minecraft:armor",
+        "id": "minecraft:armor.chest",
+        "amount": 30,
+        "operation": "add_value",
+        "slot": "chest"
+      },
+      {
+        "type": "minecraft:armor_toughness",
+        "id": "minecraft:armor.chest",
+        "amount": 2,
+        "operation": "add_value",
+        "slot": "chest"
+      },
+      {
+        "type": "minecraft:knockback_resistance",
+        "id": "minecraft:armor.chest",
+        "amount": 0,
+        "operation": "add_value",
+        "slot": "chest"
+      }
+    ],
+    "minecraft:repairable": {
+      "items": [
+        "minecraft:prismarine_shard",
+        "minecraft:prismarine_crystals"
+      ]
     }
   }
 }

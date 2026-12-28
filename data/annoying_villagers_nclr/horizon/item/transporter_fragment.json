@@ -1,3 +1,11 @@
 {
-  "template": "minecraft:ender_pearl"
+  "template": "minecraft:stick",
+  "max_stack_size": 1,
+  "rarity": "epic",
+  "components": {
+    "minecraft:max_damage": 300,
+    "minecraft:damage_resistant": {
+      "types": "#minecraft:is_fire"
+    }
+  }
 }

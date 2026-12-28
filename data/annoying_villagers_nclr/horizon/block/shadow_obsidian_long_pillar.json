@@ -1,0 +1,23 @@
+{
+  "template": "minecraft:obsidian",
+  "properties": {
+    "hardness": 3,
+    "explosion_resistance": 50,
+    "light": 0,
+    "requires_tool": true,
+    "occludes": false,
+    "push_reaction": "IMMOVEABLE"
+  },
+  "shapes": {
+    "default": [
+      [
+        0.375,
+        -1.0,
+        0.75,
+        0.625,
+        2.0,
+        1.0
+      ]
+    ]
+  }
+}

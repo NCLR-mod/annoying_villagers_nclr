@@ -1,0 +1,22 @@
+{
+  "template": "minecraft:iron_chestplate",
+  "components": {
+    "minecraft:equippable": {
+      "slot": "chest",
+      "asset_id": "annoying_villagers_nclr:refined_iron"
+    },
+    "minecraft:max_damage": 340,
+    "minecraft:repairable": {
+      "items": "minecraft:iron_ingot"
+    },
+    "minecraft:attribute_modifiers": [
+      {
+        "type": "minecraft:armor",
+        "id": "minecraft:armor.chest",
+        "amount": 7,
+        "operation": "add_value",
+        "slot": "chest"
+      }
+    ]
+  }
+}

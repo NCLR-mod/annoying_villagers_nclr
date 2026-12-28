@@ -1,0 +1,11 @@
+{
+  "template": "minecraft:obsidian",
+  "properties": {
+    "hardness": 30,
+    "explosion_resistance": 40,
+    "light": 4,
+    "requires_tool": true,
+    "occludes": false,
+    "push_reaction": "IMMOVEABLE"
+  }
+}

@@ -4,6 +4,36 @@
     "minecraft:equippable": {
       "slot": "chest",
       "asset_id": "annoying_villagers_nclr:unlight_diamond"
-    }
+    },
+    "minecraft:max_damage": 736,
+    "minecraft:enchantable": {
+      "value": 10
+    },
+    "minecraft:repairable": {
+      "items": "minecraft:diamond"
+    },
+    "minecraft:attribute_modifiers": [
+      {
+        "type": "minecraft:armor",
+        "id": "minecraft:armor.chest",
+        "amount": 8,
+        "operation": "add_value",
+        "slot": "chest"
+      },
+      {
+        "type": "minecraft:armor_toughness",
+        "id": "minecraft:armor.chest",
+        "amount": 2.1,
+        "operation": "add_value",
+        "slot": "chest"
+      },
+      {
+        "type": "minecraft:knockback_resistance",
+        "id": "minecraft:armor.chest",
+        "amount": 0,
+        "operation": "add_value",
+        "slot": "chest"
+      }
+    ]
   }
 }

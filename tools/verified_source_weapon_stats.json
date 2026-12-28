@@ -1,0 +1,741 @@
+{
+  "legendary_sword": {
+    "source_class": "LegendarySwordItem",
+    "durability": 1561,
+    "damage": 9,
+    "attack_speed": -2.32,
+    "enchantability": 2,
+    "repair": [
+      "annoying_villagers_nclr:compressed_diamond"
+    ],
+    "fire_resistant": true
+  },
+  "shadow_obsidian_weapon": {
+    "source_class": "ShadowObsidianWeaponItem",
+    "durability": 3000,
+    "damage": 5,
+    "attack_speed": 0.5,
+    "enchantability": 0,
+    "repair": [
+      "annoying_villagers_nclr:shadow_obsidian"
+    ],
+    "fire_resistant": true
+  },
+  "obsidian_weapon": {
+    "source_class": "ObsidianWeaponItem",
+    "durability": 3000,
+    "damage": 5,
+    "attack_speed": 0.5,
+    "enchantability": 0,
+    "repair": [
+      "annoying_villagers_nclr:obsidian"
+    ],
+    "fire_resistant": true
+  },
+  "bedrock_weapon": {
+    "source_class": "BedrockWeaponItem",
+    "durability": 3000,
+    "damage": 3,
+    "attack_speed": 0.5,
+    "enchantability": 0,
+    "repair": [
+      "minecraft:bedrock"
+    ],
+    "fire_resistant": true
+  },
+  "null_weapon": {
+    "source_class": "NullWeaponItem",
+    "durability": 1561,
+    "damage": 6,
+    "attack_speed": -3,
+    "enchantability": 4,
+    "repair": [],
+    "fire_resistant": false
+  },
+  "ender_slayer_scythe": {
+    "source_class": "EnderSlayerScytheItem",
+    "durability": 1561,
+    "damage": 7,
+    "attack_speed": -2.3,
+    "enchantability": 2,
+    "repair": [
+      "annoying_villagers_nclr:elite_obsidian"
+    ],
+    "fire_resistant": true
+  },
+  "shadow_obsidian_sword": {
+    "source_class": "ShadowObsidianSwordItem",
+    "durability": 3000,
+    "damage": 6,
+    "attack_speed": -2.5,
+    "enchantability": 0,
+    "repair": [],
+    "fire_resistant": false
+  },
+  "diamond_claw": {
+    "source_class": "DiamondClawItem",
+    "durability": 1561,
+    "damage": 6,
+    "attack_speed": 0.8,
+    "enchantability": 21,
+    "repair": [
+      "minecraft:diamond"
+    ],
+    "fire_resistant": false
+  },
+  "warden_axe": {
+    "source_class": "WardenAxeItem",
+    "durability": 1680,
+    "damage": 6.4,
+    "attack_speed": -2.5,
+    "enchantability": 21,
+    "repair": [],
+    "fire_resistant": false
+  },
+  "blue_demon_trident": {
+    "source_class": "BlueDemonTridentItem",
+    "durability": 1561,
+    "damage": 6.5,
+    "attack_speed": -2.7,
+    "enchantability": 10,
+    "repair": [],
+    "fire_resistant": false
+  },
+  "darkness_sword": {
+    "source_class": "DarknessSwordItem",
+    "durability": 1561,
+    "damage": 9,
+    "attack_speed": -2,
+    "enchantability": 10,
+    "repair": [
+      "minecraft:diamond"
+    ],
+    "fire_resistant": false
+  },
+  "red_steel_axe": {
+    "source_class": "RedSteelAxeItem",
+    "durability": 1680,
+    "damage": 6.4,
+    "attack_speed": -1.5,
+    "enchantability": 21,
+    "repair": [
+      "minecraft:lapis_lazuli"
+    ],
+    "fire_resistant": false
+  },
+  "holy_llama_hammer": {
+    "source_class": "HolyLlamaHammerItem",
+    "durability": 1561,
+    "damage": 11,
+    "attack_speed": -1.4,
+    "enchantability": 20,
+    "repair": [
+      "annoying_villagers_nclr:dark_netherite"
+    ],
+    "fire_resistant": false
+  },
+  "black_fire_sword": {
+    "source_class": "BlackFireSwordItem",
+    "durability": 1561,
+    "damage": 6.5,
+    "attack_speed": -2.1,
+    "enchantability": 21,
+    "repair": [
+      "minecraft:diamond"
+    ],
+    "fire_resistant": false
+  },
+  "blue_flame_sword": {
+    "source_class": "BlueFlameSwordItem",
+    "durability": 1561,
+    "damage": 6,
+    "attack_speed": -2.4,
+    "enchantability": 21,
+    "repair": [
+      "minecraft:diamond"
+    ],
+    "fire_resistant": false
+  },
+  "centranos_sword": {
+    "source_class": "CentranosSwordItem",
+    "durability": 2031,
+    "damage": 7,
+    "attack_speed": -2.8,
+    "enchantability": 20,
+    "repair": [
+      "annoying_villagers_nclr:dark_netherite"
+    ],
+    "fire_resistant": false
+  },
+  "clow_sword": {
+    "source_class": "ClowSwordItem",
+    "durability": 1561,
+    "damage": 5.4,
+    "attack_speed": -2.2,
+    "enchantability": 21,
+    "repair": [
+      "minecraft:lapis_lazuli"
+    ],
+    "fire_resistant": false
+  },
+  "diamond_attractor_sword": {
+    "source_class": "DiamondAttractorSwordItem",
+    "durability": 1561,
+    "damage": 5.4,
+    "attack_speed": -2.8,
+    "enchantability": 21,
+    "repair": [
+      "minecraft:diamond"
+    ],
+    "fire_resistant": false
+  },
+  "diamond_blaster_sword": {
+    "source_class": "DiamondBlasterSwordItem",
+    "durability": 1561,
+    "damage": 7.4,
+    "attack_speed": -2.8,
+    "enchantability": 21,
+    "repair": [
+      "minecraft:diamond"
+    ],
+    "fire_resistant": false
+  },
+  "hacker_sword": {
+    "source_class": "HackerSwordItem",
+    "durability": 250,
+    "damage": 5.2,
+    "attack_speed": -1.4,
+    "enchantability": 21,
+    "repair": [
+      "minecraft:iron_ingot"
+    ],
+    "fire_resistant": false
+  },
+  "diamond_great_falchion": {
+    "source_class": "DiamondGreatFalchionItem",
+    "durability": 1561,
+    "damage": 7.6,
+    "attack_speed": -2.4,
+    "enchantability": 21,
+    "repair": [
+      "minecraft:diamond"
+    ],
+    "fire_resistant": false
+  },
+  "diamond_sabre": {
+    "source_class": "DiamondSabreItem",
+    "durability": 1561,
+    "damage": 6.4,
+    "attack_speed": -2.5,
+    "enchantability": 21,
+    "repair": [
+      "minecraft:diamond"
+    ],
+    "fire_resistant": false
+  },
+  "hooked_diamond_sword": {
+    "source_class": "HookedDiamondSwordItem",
+    "durability": 1561,
+    "damage": 6,
+    "attack_speed": -2.2,
+    "enchantability": 21,
+    "repair": [
+      "minecraft:diamond"
+    ],
+    "fire_resistant": false
+  },
+  "hooked_iron_sword": {
+    "source_class": "HookedIronSwordItem",
+    "durability": 250,
+    "damage": 5,
+    "attack_speed": -2.5,
+    "enchantability": 21,
+    "repair": [
+      "minecraft:iron_ingot"
+    ],
+    "fire_resistant": false
+  },
+  "hooked_golden_sword": {
+    "source_class": "HookedGoldenSwordItem",
+    "durability": 32,
+    "damage": 5.4,
+    "attack_speed": -2.4,
+    "enchantability": 21,
+    "repair": [
+      "minecraft:gold_ingot"
+    ],
+    "fire_resistant": false
+  },
+  "iron_cleaver": {
+    "source_class": "IronCleaverItem",
+    "durability": 250,
+    "damage": 5.4,
+    "attack_speed": -3.2,
+    "enchantability": 20,
+    "repair": [
+      "minecraft:iron_ingot"
+    ],
+    "fire_resistant": false
+  },
+  "diamond_longsword": {
+    "source_class": "DiamondLongSwordItem",
+    "durability": 1561,
+    "damage": 5.4,
+    "attack_speed": -2.2,
+    "enchantability": 21,
+    "repair": [
+      "minecraft:diamond"
+    ],
+    "fire_resistant": false
+  },
+  "golden_longsword": {
+    "source_class": "GoldenLongSwordItem",
+    "durability": 32,
+    "damage": 5,
+    "attack_speed": -2.5,
+    "enchantability": 21,
+    "repair": [
+      "minecraft:gold_ingot"
+    ],
+    "fire_resistant": false
+  },
+  "iron_longsword": {
+    "source_class": "IronLongSwordItem",
+    "durability": 250,
+    "damage": 4.4,
+    "attack_speed": -2.6,
+    "enchantability": 21,
+    "repair": [
+      "minecraft:iron_ingot"
+    ],
+    "fire_resistant": false
+  },
+  "diamond_greatsword": {
+    "source_class": "DiamondGreatswordItem",
+    "durability": 1561,
+    "damage": 6,
+    "attack_speed": -2.5,
+    "enchantability": 20,
+    "repair": [
+      "annoying_villagers_nclr:compressed_diamond"
+    ],
+    "fire_resistant": false
+  },
+  "dnax_hooked_sword": {
+    "source_class": "DNAxHookedSwordItem",
+    "durability": 500,
+    "damage": 5.4,
+    "attack_speed": -2.2,
+    "enchantability": 21,
+    "repair": [
+      "minecraft:iron_ingot"
+    ],
+    "fire_resistant": false
+  },
+  "flanker_hooked_sword": {
+    "source_class": "FlankerHookedSwordItem",
+    "durability": 1561,
+    "damage": 5.4,
+    "attack_speed": -2.6,
+    "enchantability": 21,
+    "repair": [
+      "minecraft:gold_ingot"
+    ],
+    "fire_resistant": false
+  },
+  "great_sword": {
+    "source_class": "GreatSwordItem",
+    "durability": 1650,
+    "damage": 6,
+    "attack_speed": -2.5,
+    "enchantability": 5,
+    "repair": [],
+    "fire_resistant": true
+  },
+  "iron_twin_blade_katana": {
+    "source_class": "IronTwinBladeKatanaItem",
+    "durability": 250,
+    "damage": 5.8,
+    "attack_speed": -2.5,
+    "enchantability": 21,
+    "repair": [
+      "minecraft:iron_ingot"
+    ],
+    "fire_resistant": false
+  },
+  "paladin_sword": {
+    "source_class": "PaladinSwordItem",
+    "durability": 1561,
+    "damage": 5.4,
+    "attack_speed": -1.5,
+    "enchantability": 21,
+    "repair": [
+      "minecraft:diamond"
+    ],
+    "fire_resistant": false
+  },
+  "ruby_greatsword": {
+    "source_class": "RubyGreatswordItem",
+    "durability": 2561,
+    "damage": 7.5,
+    "attack_speed": -2.5,
+    "enchantability": 21,
+    "repair": [
+      "annoying_villagers_nclr:ruby"
+    ],
+    "fire_resistant": false
+  },
+  "ruby_longsword": {
+    "source_class": "PurpleGemLongSwordItem",
+    "durability": 2561,
+    "damage": 6,
+    "attack_speed": -2,
+    "enchantability": 21,
+    "repair": [
+      "annoying_villagers_nclr:ruby"
+    ],
+    "fire_resistant": false
+  },
+  "diamond_knight_sword": {
+    "source_class": "DiamondKnightSwordItem",
+    "durability": 1561,
+    "damage": 6.4,
+    "attack_speed": -2.5,
+    "enchantability": 21,
+    "repair": [
+      "minecraft:diamond"
+    ],
+    "fire_resistant": false
+  },
+  "ruby_knight_sword": {
+    "source_class": "RubyKnightSwordItem",
+    "durability": 1561,
+    "damage": 9,
+    "attack_speed": -1.5,
+    "enchantability": 21,
+    "repair": [
+      "annoying_villagers_nclr:ruby"
+    ],
+    "fire_resistant": false
+  },
+  "ruby_sword": {
+    "source_class": "RubySwordItem",
+    "durability": 2561,
+    "damage": 6.5,
+    "attack_speed": -2,
+    "enchantability": 21,
+    "repair": [
+      "annoying_villagers_nclr:ruby"
+    ],
+    "fire_resistant": false
+  },
+  "thunder_diamond_blade": {
+    "source_class": "ThunderDiamondBladeItem",
+    "durability": 2561,
+    "damage": 7,
+    "attack_speed": -2,
+    "enchantability": 21,
+    "repair": [
+      "annoying_villagers_nclr:compressed_diamond"
+    ],
+    "fire_resistant": false
+  },
+  "jade_sword": {
+    "source_class": "JadeSwordItem",
+    "durability": 685,
+    "damage": 5.5,
+    "attack_speed": -2.5,
+    "enchantability": 18,
+    "repair": [
+      "minecraft:emerald"
+    ],
+    "fire_resistant": false
+  },
+  "red_diamond_sword": {
+    "source_class": "RedDiamondSwordItem",
+    "durability": 1890,
+    "damage": 5.5,
+    "attack_speed": -2.2,
+    "enchantability": 14,
+    "repair": [
+      "minecraft:diamond",
+      "minecraft:redstone"
+    ],
+    "fire_resistant": false
+  },
+  "woopie_the_sword": {
+    "source_class": "WoopieTheSwordItem",
+    "durability": 1850,
+    "damage": 6.5,
+    "attack_speed": -2.8,
+    "enchantability": 10,
+    "repair": [
+      "minecraft:diamond"
+    ],
+    "fire_resistant": true
+  },
+  "netherite_sabre": {
+    "source_class": "NetheriteSabreItem",
+    "durability": 2031,
+    "damage": 7.6,
+    "attack_speed": -2,
+    "enchantability": 25,
+    "repair": [
+      "annoying_villagers_nclr:dark_netherite"
+    ],
+    "fire_resistant": false
+  },
+  "diamond_halberd": {
+    "source_class": "DiamondHalberdItem",
+    "durability": 1561,
+    "damage": 6.4,
+    "attack_speed": -2.2,
+    "enchantability": 21,
+    "repair": [
+      "minecraft:diamond"
+    ],
+    "fire_resistant": false
+  },
+  "diamond_greataxe": {
+    "source_class": "DiamondGreataxeItem",
+    "durability": 1561,
+    "damage": 6,
+    "attack_speed": -2.9,
+    "enchantability": 21,
+    "repair": [
+      "minecraft:diamond"
+    ],
+    "fire_resistant": false
+  },
+  "earth_axe": {
+    "source_class": "EarthAxeItem",
+    "durability": 2031,
+    "damage": 9,
+    "attack_speed": -2.8,
+    "enchantability": 21,
+    "repair": [
+      "minecraft:netherite_ingot"
+    ],
+    "fire_resistant": false
+  },
+  "giant_netherite_axe": {
+    "source_class": "GiantNetheriteAxeItem",
+    "durability": 2031,
+    "damage": 8.5,
+    "attack_speed": -2.8,
+    "enchantability": 21,
+    "repair": [
+      "minecraft:netherite_ingot"
+    ],
+    "fire_resistant": false
+  },
+  "red_axe": {
+    "source_class": "RedAxeItem",
+    "durability": 1561,
+    "damage": 5.4,
+    "attack_speed": -3,
+    "enchantability": 21,
+    "repair": [
+      "minecraft:wooden_pickaxe"
+    ],
+    "fire_resistant": false
+  },
+  "iron_double_bladed_halberd": {
+    "source_class": "IronDoubleBladedHalberdItem",
+    "durability": 250,
+    "damage": 5.4,
+    "attack_speed": -2.4,
+    "enchantability": 21,
+    "repair": [
+      "minecraft:iron_ingot"
+    ],
+    "fire_resistant": false
+  },
+  "iron_greataxe": {
+    "source_class": "IronGreataxeItem",
+    "durability": 250,
+    "damage": 5.4,
+    "attack_speed": -3,
+    "enchantability": 21,
+    "repair": [
+      "minecraft:iron_ingot"
+    ],
+    "fire_resistant": false
+  },
+  "iron_halberd": {
+    "source_class": "IronHalberdItem",
+    "durability": 250,
+    "damage": 5,
+    "attack_speed": -2.6,
+    "enchantability": 21,
+    "repair": [
+      "minecraft:iron_ingot"
+    ],
+    "fire_resistant": false
+  },
+  "netherite_greataxe": {
+    "source_class": "NetheriteGreataxeItem",
+    "durability": 2031,
+    "damage": 8.2,
+    "attack_speed": -2.7,
+    "enchantability": 20,
+    "repair": [
+      "annoying_villagers_nclr:dark_netherite"
+    ],
+    "fire_resistant": false
+  },
+  "samantha_the_killer_axe": {
+    "source_class": "SamanthaTheKillerAxeItem",
+    "durability": 1561,
+    "damage": 5.4,
+    "attack_speed": -2.3,
+    "enchantability": 21,
+    "repair": [
+      "minecraft:iron_block"
+    ],
+    "fire_resistant": false
+  },
+  "spear_axe": {
+    "source_class": "SpearAxeItem",
+    "durability": 250,
+    "damage": 6.4,
+    "attack_speed": -2.6,
+    "enchantability": 21,
+    "repair": [
+      "minecraft:iron_ingot"
+    ],
+    "fire_resistant": false
+  },
+  "diamond_knife": {
+    "source_class": "DiamondKnifeItem",
+    "durability": 1561,
+    "damage": 5.4,
+    "attack_speed": -1.5,
+    "enchantability": 21,
+    "repair": [
+      "minecraft:diamond"
+    ],
+    "fire_resistant": false
+  },
+  "knife": {
+    "source_class": "KnifeItem",
+    "durability": 250,
+    "damage": 3.4,
+    "attack_speed": -1.5,
+    "enchantability": 21,
+    "repair": [
+      "minecraft:iron_ingot"
+    ],
+    "fire_resistant": false
+  },
+  "golden_moon_blade": {
+    "source_class": "GoldenMoonBladeItem",
+    "durability": 32,
+    "damage": 5.4,
+    "attack_speed": 0.8,
+    "enchantability": 21,
+    "repair": [
+      "minecraft:gold_ingot"
+    ],
+    "fire_resistant": false
+  },
+  "diamond_moon_blade": {
+    "source_class": "DiamondMoonBladeItem",
+    "durability": 1561,
+    "damage": 6.2,
+    "attack_speed": 1,
+    "enchantability": 21,
+    "repair": [
+      "minecraft:diamond"
+    ],
+    "fire_resistant": false
+  },
+  "netherite_knife": {
+    "source_class": "NetheriteKnifeItem",
+    "durability": 2031,
+    "damage": 6.6,
+    "attack_speed": -1.4,
+    "enchantability": 20,
+    "repair": [
+      "annoying_villagers_nclr:dark_netherite"
+    ],
+    "fire_resistant": false
+  },
+  "diamond_bolt": {
+    "source_class": "DiamondBoltItem",
+    "durability": 1561,
+    "damage": 5.4,
+    "attack_speed": -2.6,
+    "enchantability": 21,
+    "repair": [
+      "minecraft:diamond"
+    ],
+    "fire_resistant": false
+  },
+  "diamond_spear": {
+    "source_class": "DiamondSpearItem",
+    "durability": 1561,
+    "damage": 7,
+    "attack_speed": -2.4,
+    "enchantability": 21,
+    "repair": [
+      "minecraft:diamond"
+    ],
+    "fire_resistant": false
+  },
+  "double_diamond_glaive": {
+    "source_class": "DoubleDiamondGlaiveItem",
+    "durability": 1561,
+    "damage": 6.6,
+    "attack_speed": -2.3,
+    "enchantability": 21,
+    "repair": [
+      "minecraft:diamond"
+    ],
+    "fire_resistant": false
+  },
+  "netherite_spear": {
+    "source_class": "NetheriteSpearItem",
+    "durability": 2031,
+    "damage": 8,
+    "attack_speed": -2.2,
+    "enchantability": 20,
+    "repair": [
+      "annoying_villagers_nclr:dark_netherite"
+    ],
+    "fire_resistant": false
+  },
+  "twin_diamond_spear": {
+    "source_class": "TwinDiamondSpearItem",
+    "durability": 1561,
+    "damage": 6.8,
+    "attack_speed": -2.8,
+    "enchantability": 21,
+    "repair": [
+      "minecraft:diamond"
+    ],
+    "fire_resistant": false
+  },
+  "golden_mace": {
+    "source_class": "GoldenMaceItem",
+    "durability": 132,
+    "damage": 5,
+    "attack_speed": -2.8,
+    "enchantability": 21,
+    "repair": [
+      "minecraft:gold_ingot"
+    ],
+    "fire_resistant": false
+  },
+  "diamond_mace": {
+    "source_class": "DiamondMaceItem",
+    "durability": 1561,
+    "damage": 5.4,
+    "attack_speed": -3.2,
+    "enchantability": 21,
+    "repair": [
+      "minecraft:diamond"
+    ],
+    "fire_resistant": false
+  }
+}

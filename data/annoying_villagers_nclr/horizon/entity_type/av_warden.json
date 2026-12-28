@@ -1,0 +1,19 @@
+{
+  "template": "minecraft:zombie",
+  "attributes": {
+    "minecraft:max_health": 500,
+    "minecraft:movement_speed": 0.26,
+    "minecraft:attack_damage": 30,
+    "minecraft:armor": 20,
+    "minecraft:follow_range": 24
+  },
+  "width": 0.9,
+  "height": 2.9,
+  "shadow_radius": 0.9,
+  "sounds": {
+    "ambient": "minecraft:entity.warden.ambient",
+    "hurt": "minecraft:entity.warden.hurt",
+    "death": "minecraft:entity.warden.death",
+    "step": "minecraft:entity.warden.step"
+  }
+}

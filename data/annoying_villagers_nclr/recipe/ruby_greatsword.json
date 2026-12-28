@@ -1,0 +1,16 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    " R ",
+    " R ",
+    " L "
+  ],
+  "key": {
+    "R": "annoying_villagers_nclr:ruby",
+    "L": "annoying_villagers_nclr:ruby_longsword"
+  },
+  "result": {
+    "id": "annoying_villagers_nclr:ruby_greatsword",
+    "count": 1
+  }
+}

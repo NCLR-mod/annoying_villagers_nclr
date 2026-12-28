@@ -11,6 +11,13 @@ use std::sync::{Arc, Mutex};
 
 const NS: &str = "annoying_villagers_nclr:";
 const TYPES: &[(&str, &str, Option<&str>, bool)] = &[
+    ("bedrock_enchanted_blue_knight","blue_villager_knight",Some("blue_villager_knight_dead"),false),
+    ("bedrock_illager_mage","bedrock_illager_mage",None,false),
+    ("bedrock_illager_igniter","bedrock_illager_igniter",None,false),
+    ("bedrock_illager_guard","bedrock_illager_guard",None,false),
+    ("bedrock_copper_scout","villager_scout",Some("villager_scout_dead"),false),
+    ("bedrock_iron_scout","villager_scout",Some("villager_scout_dead"),false),
+    ("bedrock_green_archer","green_villager_knight",Some("green_villager_knight_dead"),false),
     (
         "villager_scout",
         "villager_scout",
@@ -54,6 +61,7 @@ const TYPES: &[(&str, &str, Option<&str>, bool)] = &[
         false,
     ),
     ("blue_demon", "blue_demon", None, false),
+    ("elite_herobrine_knocked", "boss_skin/elite_herobrine", None, false),
     ("steve", "steve", Some("steve_dead"), false),
     ("player_low", "steve", Some("steve_dead"), false),
     ("player_mid", "steve", Some("steve_dead"), false),
@@ -61,6 +69,9 @@ const TYPES: &[(&str, &str, Option<&str>, bool)] = &[
     ("angry_steve", "angry_steve", None, false),
     ("alex", "alex", Some("alex_dead"), true),
     ("chris", "chris", Some("chris_dead"), false),
+    ("infected_player_npc", "steve_dead", Some("steve_dead"), false),
+    ("infected_chris", "chris_dead", Some("chris_dead"), false),
+    ("infected_the_most_moist_burrit0","steve_dead",Some("steve_dead"),false),
     ("jev", "jev", Some("jev_dead"), true),
     ("herobrine_clone", "boss_skin/herobrine", None, false),
     (
@@ -122,10 +133,28 @@ pub struct SkinRenderers {
 }
 impl SkinRenderers {
     pub fn register(&self, event: &mut RegisterEntityRenderersEvent<'_>) {
-        for (id, g) in [("bbq", false), ("iron_golem_warrior", true)] {
+        for (id, g, axe,variant) in [("bbq",false,false,0),("iron_golem_warrior",true,false,0),("bedrock_axe_golem",true,true,1),("bedrock_enchanted_golem",true,false,2),("bedrock_squall_golem",true,false,3)] {
             event
                 .renderers
-                .register(format!("{NS}{id}"), Arc::new(Companion(g)));
+                .register(format!("{NS}{id}"), Arc::new(Companion{g,axe,variant,held:Arc::clone(&self.held)}));
+        }
+        event.renderers.register(super::reaper_dragons::DRAGON.to_string(),Arc::new(DragonRenderer(false)));
+        event.renderers.register(super::reaper_dragons::CRYSTAL.to_string(),Arc::new(DragonRenderer(true)));
+        event.renderers.register(super::elite_knocked::WARDEN.to_string(),Arc::new(AvWardenRenderer));
+        event.renderers.register(super::golem_arms::KIND.to_string(),Arc::new(GolemArmsRenderer));
+        event.renderers.register(super::black_fire::KIND.to_string(),Arc::new(BlackFireRenderer));
+        event.renderers.register(super::vacuum_slice::KIND.to_string(),Arc::new(VacuumRenderer));
+        for key in [super::hazards::PHASE,super::hazards::AREA]{event.renderers.register(key.to_string(),Arc::new(BlackFireRenderer));}
+        event.renderers.register(super::hazards::HOLE.to_string(),Arc::new(BlackHoleRenderer));
+        event.renderers.register(super::transport::KIND.to_string(),Arc::new(PortalRenderer));
+        event.renderers.register(super::snake::KIND.to_string(),Arc::new(SnakeRenderer));
+        event.renderers.register(super::earth::WALL.to_string(),Arc::new(EarthRenderer(false)));
+        event.renderers.register(super::earth::FLOAT.to_string(),Arc::new(EarthRenderer(false)));
+        event.renderers.register(super::earth::SHOT.to_string(),Arc::new(EarthRenderer(true)));
+        event.renderers.register(super::earth::SHOCK.to_string(),Arc::new(EarthRenderer(false)));
+        event.renderers.register(super::null_skeletons::KIND.to_string(),Arc::new(NullSkeletonRenderer{held:Arc::clone(&self.held)}));
+        for id in super::null_weapons::KINDS{
+            event.renderers.register(id.to_string(),Arc::new(FloatingNullTool{held:Arc::clone(&self.held)}));
         }
         for &(id, skin, dead, slim) in TYPES {
             event.renderers.register(
@@ -148,6 +177,12 @@ impl SkinRenderers {
         event
             .modifiers
             .register(format!("{NS}iron_golem_warrior"), capture.clone());
+        for k in [super::bedrock_extras::AXE_GOLEM,super::bedrock_extras::ENCHANT_GOLEM,super::bedrock_extras::SQUALL]{event.modifiers.register(k.to_string(),capture.clone());}
+        event.modifiers.register(super::null_skeletons::KIND.to_string(),capture.clone());
+        event.modifiers.register(super::elite_knocked::WARDEN.to_string(),capture.clone());
+        event.modifiers.register(super::golem_arms::KIND.to_string(),capture.clone());
+        event.modifiers.register(super::blue_sauces::BBQ.to_string(),capture.clone());
+        for id in super::null_weapons::KINDS{event.modifiers.register(id.to_string(),capture.clone());}
         for &(id, ..) in TYPES {
             event
                 .modifiers
@@ -196,6 +231,21 @@ impl EntityRenderStateModifier for EquipmentCapture {
         }
         // The synchronized equipment gives distinct ready poses without a Java animation engine.
         let action = self.1.read(host, entity);
+        if let Some((a,_))=action{if (super::poses::SAUCE_BBQ..=super::poses::SAUCE_ONION).contains(&a){values.set("av_sauce_role".to_owned(),Tag::Int(i32::from(a-super::poses::SAUCE_BBQ)));}}
+        if let Some((super::poses::NULL_SPIN,t))=action{values.set("av_null_spin".to_owned(),Tag::Int(t));}
+        if let Some((super::poses::NULL_STRIKE,t))=action{values.set("av_null_strike".to_owned(),Tag::Int(t));}
+        if let Some((a,t))=action.filter(|(a,_)|(super::poses::BLUE_THROW_MAIN..=super::poses::NULL_CHARGE).contains(a)){
+            values.set("av_blue_pose".to_owned(),Tag::Int(i32::from(a)));
+            values.set("av_blue_pose_tick".to_owned(),Tag::Int(t));
+            // Original weapon remains in inventory; only hide the released
+            // trident in this client's short compatible follow-through.
+            if t<9{
+                if matches!(a,super::poses::BLUE_THROW_MAIN|super::poses::BLUE_THROW_BOTH)&&hands[0].as_ref().is_some_and(|s|s.item().id(host)==super::blue_tridents::ITEM){hands[0]=None;}
+                if matches!(a,super::poses::BLUE_THROW_OFF|super::poses::BLUE_THROW_BOTH)&&hands[1].as_ref().is_some_and(|s|s.item().id(host)==super::blue_tridents::ITEM){hands[1]=None;}
+            }
+        }
+
+
         if let Some((a, _)) = action {
             if a == super::poses::EAT || a == super::poses::PEARL {
                 let id = if a == super::poses::EAT {
@@ -209,6 +259,13 @@ impl EntityRenderStateModifier for EquipmentCapture {
                     .map(ItemStack::of);
             }
         }
+        let bow_pose=match action{
+            Some((super::poses::BOW_MAIN,_)) if hands[0].as_ref().is_some_and(|s|s.item().id(host)=="minecraft:bow")=>Some(0usize),
+            Some((super::poses::BOW_OFF,_)) if hands[1].as_ref().is_some_and(|s|s.item().id(host)=="minecraft:bow")=>Some(1usize),
+            _=>None,
+        };
+        // Hide the other held item for this visual draw pose only.
+        if let Some(i)=bow_pose{hands[1-i]=None;}
         if let Some((super::poses::STRIKE, t)) = action {
             values.set("av_strike".to_string(), Tag::Int(t));
             let heavy = hands[0].as_ref().is_some_and(|v| {
@@ -251,6 +308,7 @@ impl EntityRenderStateModifier for EquipmentCapture {
                 (1, Some((super::poses::PEARL, _))) => 7,
                 _ => pose,
             };
+            let pose=if let Some(bow)=bow_pose{if i==bow{8}else{9}}else{pose};
             values.set(format!("av_hand_{i}"), Tag::Int(pose));
         }
         if let Ok(mut cache) = self.0.lock() {
@@ -398,7 +456,15 @@ impl EntityRenderer for SkinRenderer {
             }
             _ => (0., 0., 0., 0.),
         };
+        let blue=match e.values.get("av_blue_pose"){Some(Tag::Int(v))=>*v as u8,_=>0};
+        let bt=match e.values.get("av_blue_pose_tick"){Some(Tag::Int(v))=>*v as f32,_=>0.};
         draw.rotate_about([0., 1., 0.], -l.body_rot, [0.; 3]);
+        if blue==super::poses::STUN_BACK{draw.rotate_about([1.,0.,0.],-16.*(1.-bt/21.).max(0.),[0.,0.8,0.]);}
+        if blue==super::poses::STUN_LEFT||blue==super::poses::STUN_RIGHT{draw.rotate_about([0.,0.,1.],if blue==super::poses::STUN_LEFT{-18.}else{18.},[0.,0.9,0.]);}
+        if blue==super::poses::STUN_DOWN{draw.rotate_about([1.,0.,0.],(bt/5.).clamp(0.,1.)*77.,[0.,0.2,0.]);}
+        if blue==super::poses::KNOCKED{draw.rotate_about([1.,0.,0.],57.,[0.,0.35,0.]);}
+        if blue==super::poses::BLUE_DEATH{draw.rotate_about([1.,0.,0.],35.,[0.,0.6,0.]);}
+        if blue==super::poses::BLUE_TRANSFORM{draw.rotate_about([1.,0.,0.],8.+(bt*0.17).sin()*4.,[0.,0.7,0.]);}
         draw.rotate_about([0., 1., 0.], twist * 0.48, [0., 0.8, 0.]);
         draw.rotate_about([1., 0., 0.], -weight * 6., [0., 0.8, 0.]);
         draw.scale([size; 3]);
@@ -593,7 +659,12 @@ impl EntityRenderer for SkinRenderer {
                     [mid, 1.375, 0.],
                 );
             }
+            if matches!(pose,8|9){
+                draw.rotate_about([0.,1.,0.],if pose==8{if i==0{12.}else{-12.}}else if i==0{38.}else{-38.},[mid,1.375,0.]);
+            }
             let angle = match pose {
+                8 => -90. + l.x_rot * 0.5,
+                9 => -82. + l.x_rot * 0.5,
                 5 => -102. + (e.age * 0.9).sin() * 6.,
                 6 => -69.,
                 7 => -95.,
@@ -611,6 +682,17 @@ impl EntityRenderer for SkinRenderer {
                 angle - weight * 26.
             } else {
                 angle
+            };
+            let angle=match blue{
+                super::poses::NULL_CHARGE=>{draw.rotate_about([0.,1.,0.],sign*20.,[mid,1.375,0.]);if i==0{-85.-(bt/30.).min(1.)*35.+((bt-30.).max(0.)/30.)*100.}else{-35.}},
+                super::poses::BLUE_THROW_MAIN if i==0=>-118.+(bt/16.).clamp(0.,1.)*80.,
+                super::poses::BLUE_THROW_OFF if i==1=>-118.+(bt/16.).clamp(0.,1.)*80.,
+                super::poses::BLUE_THROW_BOTH=>-118.+(bt/16.).clamp(0.,1.)*80.,
+                super::poses::BLUE_BEAM=>{draw.rotate_about([0.,1.,0.],if i==0{30.}else{-30.},[mid,1.375,0.]);-88.+l.x_rot*0.4},
+                super::poses::BLUE_ULT=>{draw.rotate_about([0.,0.,1.],sign*35.,[mid,1.375,0.]);-58.+(bt*0.18).sin()*6.},
+                super::poses::BLUE_TRANSFORM=>{draw.rotate_about([0.,0.,1.],sign*20.,[mid,1.375,0.]);-34.+(bt*0.2).sin()*5.},
+                super::poses::BLUE_DEATH|super::poses::KNOCKED=>-10.,
+                _=>angle,
             };
             draw.rotate_about([1., 0., 0.], angle, [mid, 1.375, 0.]);
             ok &= part(
@@ -687,7 +769,105 @@ mod armor_uv_tests {
     }
 }
 
-struct Companion(bool);
+// Fixed SDK does not admit a Warden entity template. Render the actual
+// custom NoAI entity with a separate articulated sculk-block silhouette,
+// using only built-in texture sprites and independent geometrical choices.
+struct AvWardenRenderer;
+impl EntityRenderer for AvWardenRenderer{
+ fn submit(&self,e:&EntityRenderState,d:&mut dyn BlockEntityDrawContext)->Result<(),String>{
+  let Some(l)=e.living else{return Ok(())};let blue=match e.values.get("av_blue_pose"){Some(Tag::Int(v))=>*v as u8,_=>0};let t=match e.values.get("av_blue_pose_tick"){Some(Tag::Int(v))=>*v as f32,_=>0.};let size=(l.scale*l.age_scale).clamp(0.1,5.);
+  let tint=if l.has_red_overlay{0xff7777}else{0xffffff};
+  let cube=|d:&mut dyn BlockEntityDrawContext,a:[f32;3],b:[f32;3],tex:&str,color:u32|d.cube(a,b,std::array::from_fn(|_|Some(CubeFace::new(tex))),color);
+  let dark="minecraft:block/sculk";let rib="minecraft:block/sculk_catalyst_side";let pale="minecraft:block/sculk_sensor_top";
+  d.push();d.rotate_about([0.,1.,0.],-l.body_rot,[0.;3]);d.scale([size;3]);if blue==super::poses::WARDEN_BURROW{d.translate([0.,-2.9*(t/101.).clamp(0.,1.).powf(1.5),0.]);}
+  let bite=if blue==super::poses::WARDEN_BITE{(t/24.*std::f32::consts::PI).sin().max(0.)}else{0.};
+  cube(d,[-10.,14.,-6.],[10.,35.,6.],dark,tint);
+  // Open ribs and visible cyan heart, distinct from a humanoid zombie.
+  for y in [18.,23.,28.] {cube(d,[-9.,y,-7.],[9.,y+2.,-4.],rib,tint);}
+  d.unlit(true);cube(d,[-3.,22.,-7.2],[3.,27.,-6.], "minecraft:block/sea_lantern",0x53d9d8);d.unlit(false);
+  d.push();d.rotate_about([0.,1.,0.],-l.y_rot,[0.,2.14,0.]);d.rotate_about([1.,0.,0.],l.x_rot-bite*12.,[0.,2.14,0.]);cube(d,[-8.,34.,-7.],[8.,43.,7.],dark,tint);
+  for s in [-1.,1.]{let x=s*9.;d.push();d.rotate_about([0.,0.,1.],s*(15.+(e.age*0.15).sin()*6.),[x/16.,2.45,0.]);cube(d,[x-2.,38.,-2.],[x+2.,47.,2.],pale,tint);d.pop();}
+  d.pop();
+  let step=(l.walk_animation_pos*0.6662).cos()*l.walk_animation_speed.clamp(0.,1.)*28.;
+  for s in [-1.,1.]{d.push();d.rotate_about([1.,0.,0.],step*s,[s*0.29,0.95,0.]);let x=s*4.6;cube(d,[x-3.6,0.,-3.8],[x+3.6,15.,3.8],dark,tint);d.pop();
+   d.push();d.rotate_about([1.,0.,0.],-step*s*0.5-bite*95.,[s*0.74,2.04,0.]);let x=s*13.;cube(d,[x-4.,12.,-4.],[x+4.,34.,4.],dark,tint);cube(d,[x-4.3,10.,-4.3],[x+4.3,14.,4.3],rib,tint);d.pop();}
+  d.pop();Ok(())
+ }
+}
+
+// SDK-native segmented dragon silhouette, with vanilla dark-block palette.
+// No unlicensed upstream mesh or texture is copied; source Rig poses remain a gap.
+struct DragonRenderer(bool);
+impl EntityRenderer for DragonRenderer{
+    fn submit(&self,e:&EntityRenderState,d:&mut dyn BlockEntityDrawContext)->Result<(),String>{
+        let Some(l)=e.living else{return Ok(());};let tint=if l.has_red_overlay{0xff8888}else{0xffffff};
+        let block=|d:&mut dyn BlockEntityDrawContext,lo:[f32;3],hi:[f32;3],tex:&str|d.cube(lo,hi,std::array::from_fn(|_|Some(CubeFace::new(tex))),tint);
+        d.push();d.rotate_about([0.,1.,0.],-l.body_rot,[0.;3]);d.scale([(l.scale*l.age_scale).clamp(0.05,8.);3]);
+        if self.0{
+            d.translate([0.,0.35,0.]);d.rotate_about([0.,1.,0.],e.age*3.4,[0.;3]);
+            let _=block(d,[-4.,-4.,-4.],[4.,4.,4.],"minecraft:block/amethyst_block");
+            d.rotate_about([1.,0.,1.],45.,[0.;3]);let _=block(d,[-6.,-6.,-6.],[6.,6.,6.],"minecraft:block/purple_stained_glass");d.pop();return Ok(());
+        }
+        if l.death_time>0.{d.rotate_about([0.,0.,1.],(l.death_time/20.).clamp(0.,1.).sqrt()*90.,[0.,0.85,0.]);}
+        let dark="minecraft:block/obsidian";let membrane="minecraft:block/black_concrete";let joint="minecraft:block/polished_blackstone";
+        let _=block(d,[-14.,8.,-21.],[14.,31.,22.],dark);
+        let _=block(d,[-10.,14.,17.],[10.,30.,33.],joint);
+        d.push();d.rotate_about([1.,0.,0.],l.x_rot.clamp(-40.,40.),[0.,1.5,1.8]);
+        let _=block(d,[-13.,13.,28.],[13.,34.,52.],dark);
+        let _=block(d,[-12.,12.,49.],[12.,24.,64.],joint);
+        for s in [-1.0_f32,1.]{let x=s*8.;let _=block(d,[x-2.,26.,51.],[x+2.,29.,53.],"minecraft:block/purple_concrete");let _=block(d,[s*8.-2.,33.,29.],[s*8.+2.,44.,37.],joint);}
+        d.pop();
+        // Articulated segmented tail instead of a flat entity billboard.
+        for i in 0..4{let z=-22.-i as f32*15.;let w=8.-i as f32*1.4;let sway=(e.age*0.1+i as f32*0.8).sin()*4.;let _=block(d,[-w+sway,15.-i as f32,z-17.],[w+sway,26.-i as f32,z],dark);}
+        for sign in [-1.0_f32,1.]{
+            let x=sign*12.;d.push();let flap=(e.age*0.38).sin()*26.;d.rotate_about([0.,0.,1.],sign*(flap+10.),[x/16.,1.65,0.]);
+            let pair=|a:f32,b:f32|{let a=a*sign;let b=b*sign;(a.min(b),a.max(b))};
+            for (a,b,z0,z1) in [(12.,35.,-10.,20.),(33.,55.,-24.,14.),(53.,68.,-36.,4.)]{let (x0,x1)=pair(a,b);let _=block(d,[x0,25.,z0],[x1,28.,z1],membrane);let _=block(d,[x0,27.,z1-3.],[x1,31.,z1],joint);}
+            d.pop();
+            for z in [-14.,15.]{let _=block(d,[x-4.,2.,z-5.],[x+4.,15.,z+5.],joint);let _=block(d,[x-5.,0.,z-4.],[x+5.,5.,z+9.],dark);}
+        }
+        d.pop();Ok(())
+    }
+}
+struct NullSkeletonRenderer{held:Held}
+impl EntityRenderer for NullSkeletonRenderer{
+    fn submit(&self,e:&EntityRenderState,d:&mut dyn BlockEntityDrawContext)->Result<(),String>{
+        let Some(l)=e.living else{return Ok(());};
+        let tex="minecraft:entity/skeleton/wither_skeleton";
+        let tint=if l.has_red_overlay{0xff8888}else{0xffffff};
+        let step=(l.walk_animation_pos*0.6662).cos()*l.walk_animation_speed.clamp(0.,1.)*60.;
+        let part=|d:&mut dyn BlockEntityDrawContext,lo,hi,u,v,w,h,dep|d.cube(lo,hi,armor_uv(u,v,w,h,dep,32).map(|uv|Some(CubeFace::new(tex).with_uv(uv))),tint);
+        d.push();d.rotate_about([0.,1.,0.],-l.body_rot,[0.;3]);d.scale([(l.scale*l.age_scale).clamp(0.05,8.);3]);
+        if l.death_time>0.{d.rotate_about([0.,0.,1.],(l.death_time/20.).clamp(0.,1.).sqrt()*90.,[0.,0.15,0.]);}
+        let _=part(d,[-4.,12.,-2.],[4.,24.,2.],16.,16.,8.,12.,4.);
+        d.push();d.rotate_about([0.,1.,0.],-l.y_rot,[0.,1.5,0.]);d.rotate_about([1.,0.,0.],l.x_rot,[0.,1.5,0.]);
+        let _=part(d,[-4.,24.,-4.],[4.,32.,4.],0.,0.,8.,8.,8.);
+        armor_part(d,armor_from_state(e,0).as_ref(),[-4.,24.,-4.],[4.,32.,4.],0.,0.,8.,8.,8.,0.48,tint);d.pop();
+        let hands=self.held.lock().ok().and_then(|m|m.get(&e.id).cloned()).unwrap_or_default();
+        for (i,sign) in [-1.0_f32,1.].into_iter().enumerate(){
+            let leg=sign*2.;d.push();d.rotate_about([1.,0.,0.],step*sign,[leg/16.,0.75,0.]);let _=part(d,[leg-1.,0.,-1.],[leg+1.,12.,1.],0.,16.,2.,12.,2.);d.pop();
+            let arm=sign*5.;d.push();d.rotate_about([1.,0.,0.],if hands[i].is_some(){-35.-step*sign*0.25}else{-step*sign},[arm/16.,1.375,0.]);
+            let _=part(d,[arm-1.,12.,-1.],[arm+1.,24.,1.],40.,16.,2.,12.,2.);
+            if let Some(s)=&hands[i]{d.push();d.translate([arm/16.,0.81,0.06]);d.rotate_about([1.,0.,0.],-90.,[0.;3]);d.rotate_about([0.,1.,0.],180.,[0.;3]);let _=d.item(s,if i==0{ItemDisplayContext::ThirdPersonRightHand}else{ItemDisplayContext::ThirdPersonLeftHand},Some(l.body_rot),e.id as i32);d.pop();}
+            d.pop();
+        }
+        d.pop();Ok(())
+    }
+}
+struct FloatingNullTool{held:Held}
+impl EntityRenderer for FloatingNullTool{
+    fn submit(&self,e:&EntityRenderState,d:&mut dyn BlockEntityDrawContext)->Result<(),String>{
+        let stack=self.held.lock().ok().and_then(|m|m.get(&e.id).and_then(|v|v[0].clone()));
+        let Some(stack)=stack else{return Ok(());};
+        let yaw=e.living.map(|l|l.body_rot).unwrap_or(0.);
+        let spin=match e.values.get("av_null_spin"){Some(Tag::Int(t))=>*t as f32*14.,_=>0.};
+        let swing=match e.values.get("av_null_strike"){Some(Tag::Int(t))=>(std::f32::consts::PI*(*t as f32/14.).clamp(0.,1.)).sin()*110.,_=>0.};
+        d.push();d.translate([0.,0.9,0.]);d.rotate_about([0.,1.,0.],-yaw+spin,[0.;3]);
+        d.rotate_about([0.,0.,1.],swing,[0.;3]);d.scale([1.25;3]);
+        let _=d.item(&stack,ItemDisplayContext::Fixed,None,e.id as i32);d.pop();Ok(())
+    }
+}
+struct Companion{g:bool,axe:bool,variant:u8,held:Held}
 impl EntityRenderer for Companion {
     fn submit(
         &self,
@@ -695,16 +875,12 @@ impl EntityRenderer for Companion {
         d: &mut dyn BlockEntityDrawContext,
     ) -> Result<(), String> {
         let Some(l) = e.living else { return Ok(()) };
-        let g = self.0;
+        let g = self.g;
         let tex = format!(
             "{NS}item/{}",
             if g { "iron_golem_warrior" } else { "chicken" }
         );
-        let tint = if l.has_red_overlay {
-            0xff8888
-        } else {
-            0xffffff
-        };
+        let tint = if l.has_red_overlay {0xff8888}else if !g{match e.values.get("av_sauce_role"){Some(Tag::Int(1))=>0xffd67c,Some(Tag::Int(2))=>0xb69c87,Some(Tag::Int(3))=>0xe5ffe3,_=>0xffffff}}else{match self.variant{1=>0xc9d8ed,2=>0x9ddfff,3=>0xabb2eb,_=>0xffffff}};
         let step =
             (l.walk_animation_pos * 0.666).cos() * l.walk_animation_speed.clamp(0., 1.) * 38.;
         let hit = match e.values.get("av_strike") {
@@ -771,6 +947,13 @@ impl EntityRenderer for Companion {
                         overlay,
                     )
                 }
+                if self.axe&&x<0.{
+                    let stack=self.held.lock().ok().and_then(|h|h.get(&e.id).and_then(|v|v[0].clone()));
+                    if let Some(stack)=stack{
+                        d.push();d.translate([-0.66,0.34,-0.14]);d.rotate_about([1.,0.,0.],-90.,[0.;3]);d.scale([1.8;3]);
+                        let _=d.item(&stack,ItemDisplayContext::ThirdPersonRightHand,Some(l.body_rot),e.id as i32);d.pop();
+                    }
+                }
             } else {
                 d.rotate_about(
                     [0., 0., 1.],
@@ -785,3 +968,55 @@ impl EntityRenderer for Companion {
         Ok(())
     }
 }
+
+// Independent block-geometry approximation of the source's upper-center,
+// lower-left and lower-right articulated mechanical arms.
+struct GolemArmsRenderer;
+impl EntityRenderer for GolemArmsRenderer{
+ fn submit(&self,e:&EntityRenderState,d:&mut dyn BlockEntityDrawContext)->Result<(),String>{
+  let Some(l)=e.living else{return Ok(())};let pose=match e.values.get("av_blue_pose"){Some(Tag::Int(v))=>*v as u8,_=>0};let time=match e.values.get("av_blue_pose_tick"){Some(Tag::Int(v))=>*v as f32,_=>0.};
+  let cube=|d:&mut dyn BlockEntityDrawContext,a:[f32;3],b:[f32;3],tex:&str,tint:u32|d.cube(a,b,std::array::from_fn(|_|Some(CubeFace::new(tex))),tint);
+  let open=if pose==super::poses::ARMS_GUARD_START{(time/10.).clamp(0.,1.)}else if pose==super::poses::ARMS_GUARD{1.}else if pose==super::poses::ARMS_FINISH{1.-(time/10.).clamp(0.,1.)}else{0.};
+  d.push();d.rotate_about([0.,1.,0.],-l.body_rot,[0.;3]);let rock="minecraft:block/iron_block";let joint="minecraft:block/polished_andesite";let vein="minecraft:block/moss_block";
+  for (i,x,y,z) in [(0,0.,32.,10.),(1,-15.,24.,9.),(2,15.,24.,9.)]{
+   let pulse=|lo:f32,hi:f32|if time>=lo&&time<=hi{((time-lo)/(hi-lo)*std::f32::consts::PI).sin()}else{0.};
+   let thrust=match pose{super::poses::ARMS_ONE=>if i==2{pulse(7.,17.)}else if i==0{pulse(15.,25.)}else{0.},super::poses::ARMS_TWO=>if i==0{pulse(7.,17.)}else if i==1{pulse(12.,22.)}else{0.},super::poses::ARMS_THREE=>pulse(7.,17.),super::poses::ARMS_RUN=>if i!=0{pulse(5.,15.)}else{0.},super::poses::ARMS_AIR=>pulse(4.,14.),_=>0.};
+   d.push();let side=x/15.;d.translate([side*(0.25+open*0.12),0.,0.]);d.rotate_about([1.,0.,0.],-thrust*72.+open*55.,[x/16.,y/16.,z/16.]);
+   cube(d,[x-3.,y-3.,z-4.],[x+3.,y+3.,z+4.],joint,0xffffff);
+   cube(d,[x-4.,y-10.,z-3.],[x+4.,y-2.,z+3.],rock,0xffffff);
+   cube(d,[x-3.,y-15.,z-4.],[x+3.,y-10.,z+4.],joint,0xffffff);
+   cube(d,[x-5.,y-23.,z-5.],[x+5.,y-15.,z+5.],rock,0xffffff);
+   cube(d,[x-5.2,y-19.,z-3.],[x-4.7,y-15.,z+3.],vein,0xffffff);
+   cube(d,[x-6.,y-27.,z-5.],[x+6.,y-22.,z+5.],rock,0xffffff);
+   d.unlit(true);cube(d,[x-1.,y-25.,z-5.1],[x+1.,y-23.,z-4.9],"minecraft:block/redstone_block",0xf44b30);d.unlit(false);d.pop();
+  }
+  d.pop();Ok(())
+ }
+}
+
+// The source fire is a particle entity, not a humanoid model.
+struct BlackFireRenderer;
+impl EntityRenderer for BlackFireRenderer{fn submit(&self,_:&EntityRenderState,_:&mut dyn BlockEntityDrawContext)->Result<(),String>{Ok(())}}
+
+// The user-supplied white-alpha vacuum-slice sprite, on a broad thin plane.
+struct VacuumRenderer;
+impl EntityRenderer for VacuumRenderer{fn submit(&self,e:&EntityRenderState,d:&mut dyn BlockEntityDrawContext)->Result<(),String>{if let Some(l)=e.living{d.push();d.rotate_about([0.,1.,0.],-l.body_rot,[0.;3]);d.rotate_about([1.,0.,0.],24.,[0.;3]);d.unlit(true);d.cube([-68.,-0.4,-68.],[68.,0.4,68.],std::array::from_fn(|_|Some(CubeFace::new("annoying_villagers_nclr:item/boss_skill/vacuum_slice"))),0xc7dcff);d.unlit(false);d.pop();}Ok(())}}
+
+// Animated crossed planes with an original stylised gravitational lens.
+struct BlackHoleRenderer;
+impl EntityRenderer for BlackHoleRenderer{fn submit(&self,e:&EntityRenderState,d:&mut dyn BlockEntityDrawContext)->Result<(),String>{
+    d.push();d.unlit(true);for i in 0..3{d.push();d.rotate_about([0.,1.,0.],i as f32*60.+e.age*2.,[0.;3]);d.cube([-21.,-21.,-0.15],[21.,21.,0.15],std::array::from_fn(|_|Some(CubeFace::new("annoying_villagers_nclr:item/boss_skill/black_hole"))),0xffffff);d.pop();}d.unlit(false);d.pop();Ok(())
+}}
+
+struct PortalRenderer;
+impl EntityRenderer for PortalRenderer{fn submit(&self,e:&EntityRenderState,d:&mut dyn BlockEntityDrawContext)->Result<(),String>{d.push();d.rotate_about([0.,1.,0.],-e.yaw,[0.;3]);d.unlit(true);d.cube([-17.6,0.,-0.15],[17.6,35.2,0.15],std::array::from_fn(|_|Some(CubeFace::new("annoying_villagers_nclr:item/boss_skill/portal"))),0xffffff);d.unlit(false);d.pop();Ok(())}}
+
+// Native scale carries the actual segment length; render it only along the
+// directed chain axis instead of enlarging the cross section.
+struct SnakeRenderer;
+impl EntityRenderer for SnakeRenderer{fn submit(&self,e:&EntityRenderState,d:&mut dyn BlockEntityDrawContext)->Result<(),String>{
+ let length=e.living.map(|l|l.scale).unwrap_or(1.).clamp(0.0625,16.)*16.;d.push();d.rotate_about([0.,1.,0.],-e.yaw,[0.;3]);d.rotate_about([1.,0.,0.],e.pitch,[0.;3]);let tex="annoying_villagers_nclr:item/boss_skill/snake_segment";let chain=[-1.4,-1.4,-length];let tip=[1.4,1.4,0.2];d.cube(chain,tip,std::array::from_fn(|_|Some(CubeFace::new(tex))),0xffffff);d.unlit(true);d.cube([-0.55,-0.55,-length],[0.55,0.55,1.],std::array::from_fn(|_|Some(CubeFace::new(tex))),0xaa66ff);d.unlit(false);d.pop();Ok(())
+}}
+
+struct EarthRenderer(bool);
+impl EntityRenderer for EarthRenderer{fn submit(&self,e:&EntityRenderState,d:&mut dyn BlockEntityDrawContext)->Result<(),String>{let mat=e.living.map(|l|((l.scale-1.)*10.).round().max(0.)as usize).unwrap_or(0).min(super::earth::TEXTURES.len()-1);let tex=super::earth::TEXTURES[mat];d.push();if self.0{d.rotate_about([1.,1.,0.],e.age*12.,[0.,0.5,0.]);}let size=if mat==8{[-3.,0.,-3.]}else{[-8.,0.,-8.]};let max=if mat==8{[3.,24.,3.]}else{[8.,16.,8.]};d.cube(size,max,std::array::from_fn(|_|Some(CubeFace::new(tex))),0xffffff);d.pop();Ok(())}}

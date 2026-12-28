@@ -1,0 +1,6 @@
+{
+  "parent": "minecraft:item/generated",
+  "textures": {
+    "layer0": "annoying_villagers_nclr:item/bedrock_illager_igniter_spawn_egg"
+  }
+}

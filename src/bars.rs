@@ -7,6 +7,9 @@ fn theme(id: &str) -> Option<(&'static str, BossBarColor)> {
         "angry_steve" => ("史蒂夫 · 暴怒", Red),
         "steve" => ("史蒂夫 · 传奇之剑", Yellow),
         "blue_demon" => ("蓝魔 · 雷霆", Blue),
+        "bedrock_enchanted_golem" => ("附魔铁傀儡 · 电击", Blue),
+        "bedrock_squall_golem" => ("暴风傀儡 · 风暴", White),
+        "bedrock_axe_golem" => ("战斧铁傀儡 · 重装", Red),
         "iron_golem_warrior" => ("铁傀儡战士 · 铁壁", Red),
         "null" => ("Null · 虚无", White),
         "elite_raider" => ("精英袭击者", Red),
@@ -28,7 +31,7 @@ fn theme(id: &str) -> Option<(&'static str, BossBarColor)> {
     })
 }
 #[derive(Default)]
-pub struct View(BTreeMap<String, (&'static str, BossBarColor, i32, i32, Vec<PlayerRef>)>);
+pub struct View(BTreeMap<String, (String, BossBarColor, i32, i32, Vec<PlayerRef>)>);
 impl View {
     pub fn collect(
         &mut self,
@@ -53,7 +56,9 @@ impl View {
             if hp <= 0. || max <= 0. {
                 continue;
             }
-            let fighting = hp < max
+            let phase=if super::boss_phase::supported(k){super::boss_phase::form(h,*e)}else{0};
+            let name=match phase{1=>format!("{name} · 献祭中"),2=>format!("{name} · 第二形态"),_=>name.to_owned()};
+            let fighting = phase==1||hp < max
                 || l.last_attacker(h).is_some()
                 || h.mob(*e).and_then(|m| m.target(h)).is_some();
             if !fighting && (d > 144. || matches!(super::team(k), Some(super::Team::Players))) {
@@ -92,13 +97,15 @@ impl View {
             let b = if let Some(b) = h.boss_bar(&id) {
                 b
             } else {
-                let Ok(Some(b)) = h.create_boss_bar(&id, Text::literal(name)) else {
+                let Ok(Some(b)) = h.create_boss_bar(&id, Text::literal(name.clone())) else {
                     continue;
                 };
                 b.set_color(h, color);
                 b.set_overlay(h, BossBarOverlay::Progress);
                 b
             };
+            let title=Text::literal(name);
+            if b.name(h).ok().flatten().as_ref()!=Some(&title){let _=b.set_name(h,title);}
             if b.max(h) != Some(max) {
                 b.set_max(h, max);
             }

@@ -4,6 +4,34 @@
     "minecraft:equippable": {
       "slot": "legs",
       "asset_id": "annoying_villagers_nclr:red_villager_knight"
-    }
+    },
+    "minecraft:max_damage": 375,
+    "minecraft:enchantable": {
+      "value": 10
+    },
+    "!minecraft:repairable": {},
+    "minecraft:attribute_modifiers": [
+      {
+        "type": "minecraft:armor",
+        "id": "minecraft:armor.legs",
+        "amount": 5,
+        "operation": "add_value",
+        "slot": "legs"
+      },
+      {
+        "type": "minecraft:armor_toughness",
+        "id": "minecraft:armor.legs",
+        "amount": 2,
+        "operation": "add_value",
+        "slot": "legs"
+      },
+      {
+        "type": "minecraft:knockback_resistance",
+        "id": "minecraft:armor.legs",
+        "amount": 0,
+        "operation": "add_value",
+        "slot": "legs"
+      }
+    ]
   }
 }

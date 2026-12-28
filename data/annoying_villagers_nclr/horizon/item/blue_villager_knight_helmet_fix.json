@@ -1,9 +1,11 @@
 {
-  "template": "minecraft:iron_helmet",
+  "template": "minecraft:stick",
   "components": {
     "minecraft:equippable": {
       "slot": "head",
       "asset_id": "annoying_villagers_nclr:blue_villager_knight"
     }
-  }
+  },
+  "max_stack_size": 1,
+  "rarity": "common"
 }

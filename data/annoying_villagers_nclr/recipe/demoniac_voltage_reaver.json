@@ -1,0 +1,17 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    " FB",
+    "FF ",
+    "H  "
+  ],
+  "key": {
+    "F": "annoying_villagers_nclr:demoniac_voltage_reaver_fragment",
+    "B": "annoying_villagers_nclr:demoniac_voltage_reaver_blade",
+    "H": "annoying_villagers_nclr:demoniac_voltage_reaver_hilt"
+  },
+  "result": {
+    "id": "annoying_villagers_nclr:demoniac_voltage_reaver",
+    "count": 1
+  }
+}

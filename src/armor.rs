@@ -1,5 +1,12 @@
 pub(crate) fn armor_asset(id:&str,slot:usize)->Option<(&'static str,u8)> {
     match (id,slot) {
+        ("annoying_villagers_nclr:copper_alloy_helmet",0)=>Some(("annoying_villagers_nclr:entity/equipment/humanoid/copper_alloy",32)),
+        ("annoying_villagers_nclr:copper_alloy_chestplate",1)=>Some(("annoying_villagers_nclr:entity/equipment/humanoid/copper_alloy",32)),
+        ("annoying_villagers_nclr:copper_alloy_leggings",2)=>Some(("annoying_villagers_nclr:entity/equipment/humanoid_leggings/copper_alloy",32)),
+        ("annoying_villagers_nclr:copper_alloy_boots",3)=>Some(("annoying_villagers_nclr:entity/equipment/humanoid/copper_alloy",32)),
+        ("annoying_villagers_nclr:refined_iron_chestplate",1)=>Some(("annoying_villagers_nclr:entity/equipment/humanoid/refined_iron",32)),
+        ("annoying_villagers_nclr:refined_iron_leggings",2)=>Some(("annoying_villagers_nclr:entity/equipment/humanoid_leggings/refined_iron",32)),
+        ("annoying_villagers_nclr:refined_iron_boots",3)=>Some(("annoying_villagers_nclr:entity/equipment/humanoid/refined_iron",32)),
         ("annoying_villagers_nclr:blue_demon_chestplate",1)=>Some(("annoying_villagers_nclr:entity/equipment/humanoid/blue_demon",32)),
         ("annoying_villagers_nclr:blue_villager_knight_chestplate",1)=>Some(("annoying_villagers_nclr:entity/equipment/humanoid/blue_villager_knight",32)),
         ("annoying_villagers_nclr:blue_villager_knight_helmet",0)=>Some(("annoying_villagers_nclr:entity/equipment/humanoid/blue_villager_knight",32)),

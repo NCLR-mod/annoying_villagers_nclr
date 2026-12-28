@@ -1,0 +1,22 @@
+{
+  "template": "minecraft:iron_helmet",
+  "components": {
+    "minecraft:equippable": {
+      "slot": "head",
+      "asset_id": "annoying_villagers_nclr:copper_alloy"
+    },
+    "minecraft:max_damage": 165,
+    "minecraft:repairable": {
+      "items": "annoying_villagers_nclr:copper_alloy_ingot"
+    },
+    "minecraft:attribute_modifiers": [
+      {
+        "type": "minecraft:armor",
+        "id": "minecraft:armor.head",
+        "amount": 2,
+        "operation": "add_value",
+        "slot": "head"
+      }
+    ]
+  }
+}

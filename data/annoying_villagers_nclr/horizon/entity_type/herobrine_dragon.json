@@ -1,0 +1,25 @@
+{
+  "template": "minecraft:zombie",
+  "width": 2.75,
+  "height": 2.75,
+  "attributes": {
+    "minecraft:max_health": 150,
+    "minecraft:movement_speed": 0.3,
+    "minecraft:attack_damage": 8,
+    "minecraft:follow_range": 16,
+    "minecraft:knockback_resistance": 1.0
+  },
+  "sounds": {
+    "ambient": "none",
+    "hurt": "minecraft:entity.ender_dragon.hurt",
+    "death": "minecraft:entity.ender_dragon.death",
+    "step": "none"
+  },
+  "passenger_attachments": [
+    [
+      0.0,
+      2.7,
+      0.0
+    ]
+  ]
+}

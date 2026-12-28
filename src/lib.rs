@@ -6,6 +6,58 @@ mod fx;
 mod bars;
 mod poison;
 mod combat_rules;
+mod combat_schedule;
+mod reinforcements;
+mod signal_firework;
+mod encounters;
+mod rare_spawn;
+mod progression;
+mod invasion;
+mod boss_phase;
+mod shadow_pillars;
+mod ranged_npc;
+mod heart_trial;
+mod greg_escape;
+mod null_weapons;
+mod null_skeletons;
+mod player_null;
+mod reaper_dragons;
+mod enchanted_arrows;
+mod npc_bow;
+mod obsidian_blocks;
+mod enchant_bed;
+mod blue_phase;
+mod blue_tridents;
+mod blue_chest;
+mod blue_combat;
+mod hero_life;
+mod possession;
+mod rare_gear;
+mod elite_knocked;
+mod villager_society;
+mod player_ender_eye;
+mod golem_arms;
+mod inventory_viewer;
+mod black_fire;
+mod rig_stun;
+mod arsenal;
+mod bedrock_extras;
+mod bedrock_combat;
+mod hazards;
+mod transport;
+mod snake;
+mod diamond_bolt;
+mod earth;
+mod legendary;
+mod native_stats;
+mod armor_rules;
+mod ender_aegis;
+mod player_dragon;
+mod ground_stuck;
+mod end_fire;
+mod vacuum_slice;
+mod blue_sauces;
+mod blue_effect;
 mod elite;
 mod commanded;
 mod blades;
@@ -21,7 +73,7 @@ mod equipment;
 use std::collections::{HashSet, VecDeque};
 use std::sync::Mutex;
 use mod_api::{ClipBlock, ClipFluid, EntityJoinLevelEvent, EntityRef, EquipmentSlot, Flow, GameMode, Hand, Hooks,
-    Identifier, ItemStack, ServerHost, ServerTickEvent, ServerTickPhase};
+    Identifier, ItemStack, Host, ServerHost, ServerTickEvent, ServerTickPhase};
 
 const SCOUT: &str = "annoying_villagers_nclr:villager_scout";
 const CAPTAIN: &str = "annoying_villagers_nclr:villager_scout_captain";
@@ -38,9 +90,11 @@ enum Team { Guard, Players, Raider, Herobrine, Special }
 const BBQ:&str="annoying_villagers_nclr:bbq";
 fn hostile(a:Team,b:Team)->bool{a!=b}
 const HUMAN:&str="minecraft:player";
-fn npc(k:&str)->bool{k!=HUMAN && k!=BBQ && team(k).is_some()}
+fn npc(k:&str)->bool{k!=HUMAN && k!=BBQ && !null_weapons::is_weapon(k) && k!=null_skeletons::KIND && !possession::corpse(k) && !elite_knocked::controlled(k) && !matches!(k,reaper_dragons::DRAGON|reaper_dragons::CRYSTAL) && team(k).is_some()}
 fn team(kind: &str) -> Option<Team> {
-    if skills::is_boss(kind){return Some(Team::Herobrine);}
+    if elite_knocked::controlled(kind)||possession::corpse(kind)||skills::is_boss(kind)||null_weapons::is_weapon(kind)||(kind==null_skeletons::KIND||matches!(kind,reaper_dragons::DRAGON|reaper_dragons::CRYSTAL)){return Some(Team::Herobrine);}
+    if bedrock_extras::guard(kind){return Some(Team::Guard);}
+    if bedrock_extras::raider(kind){return Some(Team::Raider);}
     match kind { IRON | SCOUT | CAPTAIN | KNIGHT |
         "annoying_villagers_nclr:red_villager_knight" |
         "annoying_villagers_nclr:blue_villager_knight" |
@@ -52,15 +106,42 @@ fn team(kind: &str) -> Option<Team> {
         BBQ | "annoying_villagers_nclr:blue_demon" | "annoying_villagers_nclr:angry_steve" => Some(Team::Special),
         HUMAN | "annoying_villagers_nclr:steve" | "annoying_villagers_nclr:alex" | "annoying_villagers_nclr:chris" | "annoying_villagers_nclr:jev" => Some(Team::Players), _=>None }
 }
-fn friends(h:&dyn ServerHost,a:EntityRef,b:EntityRef)->bool{tactics::allied(kind_of(h,a),kind_of(h,b))}
+fn team_for(h:&dyn ServerHost,e:EntityRef,k:&str)->Option<Team>{if k==reaper_dragons::DRAGON{if let Some(u)=player_dragon::owner(h,e){return Some(if h.entity_by_uuid(mod_api::EntityUuid(u)).is_some_and(|o|villager_society::disguise(h,o)){Team::Guard}else{Team::Players})}}if villager_society::disguise(h,e)||villager_society::ally_mount(h,e){Some(Team::Guard)}else{team(k)}}
+fn friends(h:&dyn ServerHost,a:EntityRef,b:EntityRef)->bool{if commanded::friendly(h,a,b){return true}let (ka,kb)=(kind_of(h,a),kind_of(h,b));match (ka.as_deref().and_then(|k|team_for(h,a,k)),kb.as_deref().and_then(|k|team_for(h,b,k))){(Some(x),Some(y))=>x==y,_=>tactics::allied(ka,kb)}}
+// One eligibility policy for selecting new enemies and abandoning old native AI targets.
+fn enemy_candidate(side:Team,tier:Option<tiers::Tier>,faction:Option<Team>,vanilla_enemy:bool,retaliated:bool,is_player:bool,player_attackable:bool,d2:f64)->bool {
+    if !d2.is_finite() || (is_player&&!player_attackable) {return false;}
+    if let Some(t)=tier {
+        return tiers::willing(t,faction,vanilla_enemy,retaliated,is_player,player_attackable,d2);
+    }
+    match side {
+        Team::Guard|Team::Players => faction.is_some_and(|b|hostile(side,b)) || (faction.is_none()&&vanilla_enemy),
+        Team::Raider|Team::Herobrine|Team::Special => faction.is_some_and(|b|hostile(side,b)) || (is_player&&player_attackable),
+    }
+}
+#[test]
+fn faction_enemy_policy_keeps_creative_and_allies_safe() {
+    for side in [Team::Guard,Team::Players,Team::Raider,Team::Herobrine,Team::Special] {
+        assert!(!enemy_candidate(side,None,Some(Team::Players),false,true,true,false,9.));
+        assert!(!enemy_candidate(side,None,Some(side),false,true,false,false,9.));
+    }
+    assert!(enemy_candidate(Team::Guard,None,None,true,false,false,false,9.));
+    assert!(!enemy_candidate(Team::Herobrine,None,None,true,false,false,false,9.));
+    assert!(enemy_candidate(Team::Herobrine,None,Some(Team::Guard),false,false,false,false,9.));
+    assert!(enemy_candidate(Team::Raider,None,Some(Team::Players),false,false,true,true,9.));
+    assert!(!enemy_candidate(Team::Players,Some(tiers::Tier::High),Some(Team::Players),false,true,true,true,9.));
+    assert!(!enemy_candidate(Team::Guard,None,Some(Team::Raider),false,false,false,false,f64::NAN));
+}
+
 fn loadout(kind:&str)->(&'static str,Option<&'static str>){
+    if let Some(kit)=bedrock_extras::loadout(kind){return kit;}
     if skills::is_boss(kind){
         return match kind{
             "annoying_villagers_nclr:null"=>("annoying_villagers_nclr:null_weapon",None),
             "annoying_villagers_nclr:herobrine_clone"=>("annoying_villagers_nclr:obsidian_weapon",None),
             "annoying_villagers_nclr:shadow_herobrine_clone"=>("annoying_villagers_nclr:shadow_obsidian_pillar",None),
             "annoying_villagers_nclr:transporter_herobrine_clone"=>("annoying_villagers_nclr:transporter_fragment",None),
-            "annoying_villagers_nclr:herobrine_greg"=>("minecraft:diamond_sword",Some("annoying_villagers_nclr:broken_diamond_helmet")),
+            "annoying_villagers_nclr:herobrine_greg"=>("minecraft:air",Some("annoying_villagers_nclr:broken_diamond_helmet")),
             "annoying_villagers_nclr:herobrine_7"=>("annoying_villagers_nclr:shadow_obsidian_weapon",None),
             "annoying_villagers_nclr:reaper_herobrine"=>("annoying_villagers_nclr:ender_slayer_scythe",None),
             "annoying_villagers_nclr:swordsman_herobrine"=>("annoying_villagers_nclr:demoniac_voltage_reaver",None),
@@ -72,7 +153,7 @@ fn loadout(kind:&str)->(&'static str,Option<&'static str>){
         }
     }
     match kind {
-        SCOUT=>("annoying_villagers_nclr:netherite_sabre",Some("annoying_villagers_nclr:villager_scout_helmet_fix")),
+        SCOUT=>("minecraft:iron_sword",Some("annoying_villagers_nclr:villager_scout_helmet_fix")),
         CAPTAIN=>("minecraft:diamond_sword",Some("annoying_villagers_nclr:villager_scout_helmet_fix")),
         KNIGHT|"annoying_villagers_nclr:red_villager_knight"=>("annoying_villagers_nclr:red_steel_axe",Some("annoying_villagers_nclr:red_villager_knight_helmet_fix")),
         "annoying_villagers_nclr:blue_villager_knight"=>("annoying_villagers_nclr:diamond_spear",Some("annoying_villagers_nclr:blue_villager_knight_helmet_fix")),
@@ -92,6 +173,7 @@ fn loadout(kind:&str)->(&'static str,Option<&'static str>){
     }
 }
 fn other_equipment(kind:&str)->Vec<(EquipmentSlot,&'static str)>{
+    if let Some(gear)=bedrock_extras::gear(kind){return gear;}
     use EquipmentSlot::{OffHand,Chest,Legs,Feet};
     match kind{
         "annoying_villagers_nclr:armored_herobrine"=>vec![(Chest,"annoying_villagers_nclr:herobrine_obsidian_diamond_chestplate")],
@@ -101,7 +183,7 @@ fn other_equipment(kind:&str)->Vec<(EquipmentSlot,&'static str)>{
         "annoying_villagers_nclr:player_low"=>vec![(Chest,"minecraft:iron_chestplate")],
         "annoying_villagers_nclr:player_mid"=>vec![(Chest,"minecraft:iron_chestplate"),(Legs,"minecraft:iron_leggings"),(Feet,"minecraft:iron_boots")],
         "annoying_villagers_nclr:player_high"=>vec![(OffHand,"minecraft:shield"),(Chest,"minecraft:diamond_chestplate"),(Legs,"minecraft:diamond_leggings"),(Feet,"minecraft:diamond_boots")],
-        "annoying_villagers_nclr:blue_demon"=>vec![(OffHand,"annoying_villagers_nclr:blue_demon_trident")],
+        "annoying_villagers_nclr:blue_demon"=>vec![(OffHand,"annoying_villagers_nclr:blue_demon_trident"),(Chest,"annoying_villagers_nclr:blue_demon_chestplate")],
         "annoying_villagers_nclr:jev"=>vec![(OffHand,"annoying_villagers_nclr:jev_book")],
         "annoying_villagers_nclr:alex"|"annoying_villagers_nclr:chris"=>vec![(OffHand,"minecraft:ender_pearl")],
         _=>{
@@ -116,16 +198,19 @@ fn other_equipment(kind:&str)->Vec<(EquipmentSlot,&'static str)>{
         }
     }
 }
-fn strike_damage(kind: &str) -> f32 { if let Some(t)=tiers::tier(kind){return tiers::damage(t)} match kind { IRON=>13., "annoying_villagers_nclr:steve"=>9.,k if k.ends_with("_villager_knight")=>7., SCOUT=>4.0, CAPTAIN=>7.0, KNIGHT=>9.0, ELITE=>10.0, _=>6.0 } }
+fn strike_damage(kind: &str) -> f32 { if let Some(t)=tiers::tier(kind){return tiers::damage(t)} match kind { IRON=>13., bedrock_extras::AXE_GOLEM=>17., bedrock_extras::ENCHANT_GOLEM=>15., bedrock_extras::SQUALL=>14., bedrock_extras::BLUE_KNIGHT=>9., bedrock_extras::MAGE=>4., bedrock_extras::IGNITER=>5., bedrock_extras::GUARD=>8., bedrock_extras::COPPER_SCOUT=>5., bedrock_extras::IRON_SCOUT=>6., bedrock_extras::ARCHER=>4., "annoying_villagers_nclr:steve"=>9.,k if k.ends_with("_villager_knight")=>7., SCOUT=>4.0, CAPTAIN=>7.0, KNIGHT=>9.0, ELITE=>10.0, _=>6.0 } }
 fn dist2(a: [f64;3], b: [f64;3]) -> f64 { let d=[a[0]-b[0],a[1]-b[1],a[2]-b[2]]; d.iter().map(|x|x*x).sum() }
 fn kind_of(host: &dyn mod_api::Host, ent: EntityRef) -> Option<String> { ent.kind(host).map(|k|k.id(host)) }
 fn make_stack(host: &dyn mod_api::Host, id: &str) -> Option<ItemStack> { host.item_key(&Identifier::parse(id).ok()?).map(ItemStack::of) }
 
 #[derive(Default)]
-struct VillageCombat { extras:additions::Extras, fx:fx::Fx, eggs:poison::Eggs, elite:elite::Elite, blades:blades::Blades, shields:tactics::Shields, pending: Mutex<VecDeque<(u32, String)>>, skins: render::SkinRenderers, skills: skills::Skills, story: story::Story, equipment: equipment::Equipment }
+struct VillageCombat { progression:progression::Progression, reinforcements:reinforcements::Reinforcements, bedrock_combat:bedrock_combat::Combat, signals:signal_firework::SignalFirework, phases:boss_phase::BossPhases, shadow:shadow_pillars::ShadowPillars, ranged:ranged_npc::RangedNpc, heart:heart_trial::HeartTrial, greg:greg_escape::GregEscape, null_arms:null_weapons::NullWeapons, null_hole:hazards::NullHole, transport:transport::Transport, snakes:snake::Snakes, diamond_bolt:diamond_bolt::DiamondBolt, earth:earth::Earth, legendary:legendary::Legendary, null_skeletons:null_skeletons::NullSkeletons, player_null:player_null::PlayerNull, reaper_dragons:reaper_dragons::ReaperDragons, enchanted_arrows:enchanted_arrows::EnchantedArrows, obsidian_blocks:obsidian_blocks::ObsidianBlocks, blue_phase:blue_phase::BluePhase, blue_tridents:blue_tridents::BlueTridents, blue_chest:blue_chest::BlueChest, blue_combat:blue_combat::BlueCombat, hero_life:hero_life::HeroLife, possession:possession::Possession, rare_gear:rare_gear::RareGear, elite_knocked:elite_knocked::EliteKnocked, blue_sauces:blue_sauces::BlueSauces, ender_eye:player_ender_eye::Eye, golem_arms:golem_arms::GolemArms, inventory_viewer:inventory_viewer::Viewer, black_fire:black_fire::BlackFire, stun:rig_stun::Stuns, arsenal:arsenal::Arsenal, aegis:ender_aegis::EnderAegis, player_dragon:player_dragon::PlayerDragons, ground_stuck:ground_stuck::GroundStuck, melee:combat_schedule::MeleeCadence, fx:fx::Fx, eggs:poison::Eggs, elite:elite::Elite, blades:blades::Blades, shields:tactics::Shields, pending: Mutex<VecDeque<(u32, String)>>, skins: render::SkinRenderers, skills: skills::Skills, story: story::Story, equipment: equipment::Equipment }
 
 #[mod_api::horizon_mod]
 impl Hooks for VillageCombat {
+    fn server_about_to_start(&self,_:&mut dyn ServerHost,_:&mut mod_api::ServerAboutToStartEvent){self.progression.reset();self.signals.reset();self.bedrock_combat.reset();self.phases.reset();self.shadow.reset();self.ranged.reset();self.heart.reset();self.greg.reset();self.null_arms.reset();self.null_hole.reset();self.transport.reset();self.snakes.reset();self.diamond_bolt.reset();self.earth.reset();self.legendary.reset();self.null_skeletons.reset();self.player_null.reset();self.reaper_dragons.reset();self.enchanted_arrows.reset();self.obsidian_blocks.reset();self.blue_phase.reset();self.blue_tridents.reset();self.blue_chest.reset();self.blue_combat.reset();self.hero_life.reset();self.possession.reset();self.rare_gear.reset();self.elite_knocked.reset();self.blue_sauces.reset();self.ender_eye.reset();self.golem_arms.reset();self.inventory_viewer.reset();self.blades.orders.reset();self.black_fire.reset();self.stun.reset();self.arsenal.reset();self.aegis.reset();self.player_dragon.reset();self.ground_stuck.reset();self.skills.vacuum.reset();}
+    fn server_stopped(&self,_:&mut dyn ServerHost,_:&mut mod_api::ServerStoppedEvent){self.progression.reset();self.signals.reset();self.bedrock_combat.reset();self.phases.reset();self.shadow.reset();self.ranged.reset();self.heart.reset();self.greg.reset();self.null_arms.reset();self.null_hole.reset();self.transport.reset();self.snakes.reset();self.diamond_bolt.reset();self.earth.reset();self.legendary.reset();self.null_skeletons.reset();self.player_null.reset();self.reaper_dragons.reset();self.enchanted_arrows.reset();self.obsidian_blocks.reset();self.blue_phase.reset();self.blue_tridents.reset();self.blue_chest.reset();self.blue_combat.reset();self.hero_life.reset();self.possession.reset();self.rare_gear.reset();self.elite_knocked.reset();self.blue_sauces.reset();self.ender_eye.reset();self.golem_arms.reset();self.inventory_viewer.reset();self.blades.orders.reset();self.black_fire.reset();self.stun.reset();self.arsenal.reset();self.aegis.reset();self.player_dragon.reset();self.ground_stuck.reset();self.skills.vacuum.reset();}
+    fn player_changed_dimension(&self,h:&mut dyn ServerHost,e:&mut mod_api::PlayerChangedDimensionEvent<'_>){self.progression.dimension(h,e);}
  fn play_level_sound_at_entity(&self,h:mod_api::HostSide,e:&mut mod_api::PlayLevelSoundAtEntityEvent<'_>)->Flow{
  if !elite::ambient(&e.sound.to_string()){return Flow::Continue}
  let skip=match h{mod_api::HostSide::Server(s)=>elite::muted(s,e.entity),mod_api::HostSide::Client(c)=>elite::muted(c,e.entity)};
@@ -136,30 +221,65 @@ impl Hooks for VillageCombat {
  let skip=match h{mod_api::HostSide::Server(s)=>elite::at(s,e.level,e.position),mod_api::HostSide::Client(c)=>elite::at(c,e.level,e.position)};
  if skip{Flow::Cancel}else{Flow::Continue}
  }
- fn living_incoming_damage(&self,_:&mut dyn mod_api::LevelRandomHost,e:&mut mod_api::LivingIncomingDamageEvent<'_>)->Flow{self.elite.defend(e)}
+ fn living_incoming_damage(&self,h:&mut dyn mod_api::LevelRandomHost,e:&mut mod_api::LivingIncomingDamageEvent<'_>)->Flow{if (matches!(e.kind,golem_arms::KIND|black_fire::KIND|vacuum_slice::KIND)||hazards::controlled(e.kind))&&!matches!(e.source.damage_type,"minecraft:generic_kill"|"minecraft:out_of_world"){return Flow::Cancel}if self.stun.block(e)||self.player_dragon.defend(e)||self.null_hole.defend(e)||self.legendary.defend(e){return Flow::Cancel}if matches!(self.elite_knocked.defend(e),Flow::Cancel)||matches!(self.blue_combat.defend(e),Flow::Cancel)||matches!(self.blue_phase.defend(e),Flow::Cancel)||matches!(self.enchanted_arrows.defend(e),Flow::Cancel)||matches!(self.phases.defend(e),Flow::Cancel)||matches!(self.greg.defend(e),Flow::Cancel)||matches!(self.null_arms.defend(h,e),Flow::Cancel)||matches!(self.null_skeletons.defend(h,e),Flow::Cancel)||matches!(self.reaper_dragons.defend(e),Flow::Cancel)||matches!(self.shadow.defend(h,e),Flow::Cancel){Flow::Cancel}else{self.elite.defend(e)}}
 
-    fn register(&self,registrar:&mut dyn mod_api::Registrar,_:&mod_api::RegistrationContext){self.fx.register(registrar);self.eggs.register(registrar);self.blades.register(registrar);self.skins.poses.register(registrar);self.skills.register(registrar);self.story.register(registrar);}
-    fn living_damage_post(&self,_:&mut dyn mod_api::LevelRandomHost,event:&mut mod_api::LivingDamagePostEvent<'_>){self.extras.hit(event);self.fx.hit(event);self.blades.hit(event);self.skills.damage_post(event);}
+    fn register(&self,registrar:&mut dyn mod_api::Registrar,_:&mod_api::RegistrationContext){self.blue_sauces.register(registrar);self.blue_phase.register(registrar);self.blue_tridents.register(registrar);self.null_hole.register(registrar);self.transport.register(registrar);self.snakes.register(registrar);self.diamond_bolt.register(registrar);self.earth.register(registrar);self.legendary.register(registrar);self.blue_chest.register(registrar);self.blue_combat.register(registrar);self.possession.register(registrar);self.rare_gear.register(registrar);self.inventory_viewer.register(registrar);self.black_fire.register(registrar);self.aegis.register(registrar);self.player_dragon.register(registrar);self.ground_stuck.register(registrar);end_fire::register(registrar);self.elite_knocked.register(registrar);enchant_bed::register(registrar);self.obsidian_blocks.register(registrar);self.enchanted_arrows.register(registrar);self.reaper_dragons.register(registrar);self.reinforcements.register(registrar);self.bedrock_combat.register(registrar);self.phases.register(registrar);self.greg.register(registrar);self.fx.register(registrar);self.eggs.register(registrar);self.blades.register(registrar);self.skins.poses.register(registrar);self.skills.register(registrar);self.story.register(registrar);}
+    fn critical_hit(&self,h:&mut dyn ServerHost,event:&mut mod_api::CriticalHitEvent<'_>){self.earth.critical(h,event);self.stun.critical(h,event);}
+    fn server_stopping(&self,h:&mut dyn ServerHost,_:&mut mod_api::ServerStoppingEvent){self.stun.stopping(h);self.arsenal.stopping(h);}
+    fn attack_entity(&self,h:&mut dyn ServerHost,e:&mut mod_api::AttackEntityEvent<'_>)->Flow{if matches!(self.earth.attack(h,e),Flow::Cancel){return Flow::Cancel}if matches!(self.player_dragon.attack(h,e,&self.reaper_dragons),Flow::Cancel){return Flow::Cancel}if matches!(self.snakes.attack(h,e,&self.transport),Flow::Cancel){return Flow::Cancel}self.golem_arms.attack(h,e)}
+    fn player_input(&self,_:&mut dyn ServerHost,e:&mut mod_api::PlayerInputEvent<'_>){self.player_dragon.input(e);}
+    fn living_shield_block(&self,_:&mut dyn mod_api::LevelRandomHost,e:&mut mod_api::LivingShieldBlockEvent<'_>){self.golem_arms.shield(e);self.aegis.blocked(e);}
+    fn living_damage_post(&self,_:&mut dyn mod_api::LevelRandomHost,event:&mut mod_api::LivingDamagePostEvent<'_>){if !self.ground_stuck.anchored(event.entity as u32){self.stun.post(event);}self.fx.hit(event);self.blades.hit(event);self.skills.damage_post(event);self.phases.hit(event);self.greg.hit(event);self.player_null.hit(event);self.blue_phase.hit(event);self.blue_chest.hit(event);self.rare_gear.damage_post(event);}
+    fn living_change_target(&self,h:&dyn Host,e:&mut mod_api::LivingChangeTargetEvent<'_>)->Flow{commanded::target_change(h,e);Flow::Continue}
+    fn mob_effect_remove(&self,h:&mut dyn ServerHost,e:&mut mod_api::MobEffectRemoveEvent)->Flow{self.ground_stuck.removed(h,e);Flow::Continue}
+    fn mob_effect_applicable(&self,h:&mut dyn ServerHost,e:&mut mod_api::MobEffectApplicableEvent)->Option<mod_api::EffectApplicable>{if e.effect.id(h)==commanded::EFFECT&&!kind_of(h,e.entity.entity()).is_some_and(|k|commanded::allowed(&k)){return Some(mod_api::EffectApplicable::Deny)}if kind_of(h,e.entity.entity()).as_deref()==Some(blue_phase::BLUE)&&e.effect.id(h)!="minecraft:glowing"&&e.effect.category(h).is_some_and(|v|v!=mod_api::EffectCategory::Beneficial){Some(mod_api::EffectApplicable::Deny)}else{None}}
+    fn should_apply_effect_tick_this_tick(&self,h:&dyn mod_api::Host,e:&mut mod_api::ShouldApplyEffectTickThisTickEvent){blue_effect::should(h,e);possession::should(h,e);commanded::should(h,e);ground_stuck::should(h,e);end_fire::should(h,e);}
+    fn apply_effect_tick(&self,h:&dyn mod_api::Host,e:&mut mod_api::ApplyEffectTickEvent<'_>){blue_effect::tick(h,e);possession::tick_effect(h,e);self.blades.orders.observe(h,e);self.ground_stuck.observe(h,e);end_fire::tick(h,e);}
+    fn living_damage_pre(&self,_:&mut dyn mod_api::LevelRandomHost,event:&mut mod_api::LivingDamagePreEvent<'_>){self.blue_phase.pre(event);self.hero_life.pre(event);self.elite_knocked.pre(event);self.ground_stuck.pre(event);}
+    fn ender_pearl_teleport(&self,h:&mut dyn ServerHost,e:&mut mod_api::EnderPearlTeleportEvent<'_>)->Flow{self.ground_stuck.pearl(h,e);Flow::Continue}
+    fn living_use_totem(&self,_:&mut dyn mod_api::LevelRandomHost,e:&mut mod_api::LivingUseTotemEvent<'_>)->Flow{self.hero_life.totem(e);Flow::Continue}
     fn living_death(&self,host:&mut dyn ServerHost,event:&mut mod_api::LivingDeathEvent<'_>)->Flow{
-        if let Some(f)=additions::save(host,event){return f}
+        if let Some(f)=enchant_bed::save(host,event).or_else(||additions::save(host,event)){return f}
+        if matches!(self.hero_life.death(host,event),Flow::Cancel){return Flow::Cancel}
+        if matches!(self.blue_phase.death(host,event),Flow::Cancel){return Flow::Cancel}
         if matches!(self.story.death(host,event),Flow::Cancel){return Flow::Cancel}
-        let result=self.skills.death(host,event);
-        if !matches!(result,Flow::Cancel){self.equipment.capture(host,event);}
+        if matches!(self.phases.death(host,event),Flow::Cancel){return Flow::Cancel}
+        if matches!(self.greg.death(host,event),Flow::Cancel){return Flow::Cancel}
+        let result=self.skills.death(host,event,self.progression.current());
+        if !matches!(result,Flow::Cancel){villager_society::death(host,event);self.signals.captain_death(host,event);self.elite_knocked.death(host,event);self.possession.death(host,event);self.equipment.capture(host,event);rare_spawn::death(host,event);self.heart.death(host,event);self.null_arms.death(host,event);self.null_skeletons.death(host,event);self.reaper_dragons.death(host,event);self.blue_sauces.death(host,event);invasion::death(host,event);}
         result
     }
-    fn get_equipment_drop_chance(&self,host:&mut dyn ServerHost,event:&mut mod_api::GetEquipmentDropChanceEvent<'_>){self.equipment.drop_chance(host,event)}
-    fn living_drops(&self,host:&mut dyn ServerHost,event:&mut mod_api::LivingDropsEvent<'_>)->Flow{self.equipment.drops(host,event)}
-    fn right_click_item(&self,mut side:mod_api::HostSide,event:&mut mod_api::RightClickItemEvent<'_>)->Flow{if let Some(flow)=additions::use_weapon(&mut side,event).or_else(||self.eggs.click(&mut side,event)).or_else(||self.blades.click(&mut side,event)).or_else(||self.story.click(&mut side,event)){flow}else{self.skills.click(side,event)}}
-    fn hears_projectile_impacts(&self,_:&dyn mod_api::Host,event:&mut mod_api::HearsProjectileImpactsEvent){if self.eggs.watching()||self.story.hears(){event.hears=true;}}
-    fn projectile_impact(&self,host:&mut dyn ServerHost,event:&mut mod_api::ProjectileImpactEvent<'_>)->Flow{self.eggs.impact(event);self.story.impact(host,event);Flow::Continue}
+    fn get_equipment_drop_chance(&self,host:&mut dyn ServerHost,event:&mut mod_api::GetEquipmentDropChanceEvent<'_>){if matches!(event.kind,blue_sauces::BBQ|blue_phase::BLUE){event.chance=blue_sauces::BlueSauces::drop_chance(host,event);}else if elite_knocked::controlled(event.kind)||elite_knocked::delayed_drop(host,event){event.chance=0.0;}else if possession::corpse(event.kind){event.chance=possession::drop_chance(host,event);}else if null_weapons::is_weapon(event.kind)||(event.kind==null_skeletons::KIND||matches!(event.kind,reaper_dragons::DRAGON|reaper_dragons::CRYSTAL)){event.chance=0.0;}else{self.equipment.drop_chance(host,event)}}
+    fn living_experience_drop(&self,_:&mut dyn ServerHost,event:&mut mod_api::LivingExperienceDropEvent<'_>)->Flow{if elite_knocked::controlled(event.kind)||possession::corpse(event.kind)||(matches!(event.kind,golem_arms::KIND|black_fire::KIND|vacuum_slice::KIND)||hazards::controlled(event.kind)){event.amount=0;}else if event.kind==SCOUT{event.amount=8;}else if event.kind==CAPTAIN{event.amount=0;}else if event.kind==null_skeletons::KIND{event.amount=2;}else if matches!(event.kind,blue_phase::BLUE|blue_sauces::BBQ){event.amount=0;}Flow::Continue}
+    fn living_drops(&self,host:&mut dyn ServerHost,event:&mut mod_api::LivingDropsEvent<'_>)->Flow{if (matches!(event.kind,golem_arms::KIND|black_fire::KIND|vacuum_slice::KIND)||hazards::controlled(event.kind))||null_weapons::is_weapon(event.kind)||elite_knocked::controlled(event.kind)||matches!(event.kind,reaper_dragons::DRAGON|reaper_dragons::CRYSTAL){return Flow::Cancel;}let flow=self.equipment.drops(host,event);if !matches!(flow,Flow::Cancel){self.null_arms.drops(host,event);inventory_viewer::drop_bag(host,event);}flow}
+    fn right_click_item(&self,mut side:mod_api::HostSide,event:&mut mod_api::RightClickItemEvent<'_>)->Flow{if let Some(flow)=self.legendary.click(&mut side,event).or_else(||self.earth.click(&mut side,event)).or_else(||self.transport.item(&mut side,event)).or_else(||self.snakes.click(&mut side,event,&self.transport)).or_else(||self.blue_tridents.electric.click(&mut side,event)).or_else(||self.player_dragon.click(&mut side,event,&self.reaper_dragons)).or_else(||self.arsenal.click(&mut side,event,&self.stun,&self.ranged,&self.inventory_viewer)).or_else(||self.black_fire.click(&mut side,event)).or_else(||self.golem_arms.click(&mut side,event)).or_else(||self.ender_eye.click(&mut side,event)).or_else(||self.player_null.click(&mut side,event)).or_else(||self.heart.click(&mut side,event,self.progression.current())).or_else(||self.reinforcements.click(&mut side,event)).or_else(||additions::use_weapon(&mut side,event)).or_else(||self.eggs.click(&mut side,event)).or_else(||self.blades.click(&mut side,event)).or_else(||self.story.click(&mut side,event)){flow}else{self.skills.click(side,event)}}
+    // The pinned SDK uses compatible living templates for these two
+    // custom companions. Do not expose their unrelated vanilla trade or taming UI.
+    fn entity_interact(&self,mut side:mod_api::HostSide,event:&mut mod_api::EntityInteractEvent<'_>)->Option<mod_api::InteractionResult>{
+        if let Some(r)=self.transport.interact(&mut side,event){return Some(r)}
+        if let Some(r)=self.player_dragon.interact(&mut side,event){return Some(r)}
+        if let Some(r)=self.arsenal.claw(&mut side,event){return Some(r)}
+        if let Some(r)=bedrock_extras::interact(&mut side,event,&self.ranged){return Some(r)}
+        if let Some(r)=self.inventory_viewer.interact(side,event,&self.ranged){return Some(r)}
+        ((matches!(event.kind,IRON|BBQ|golem_arms::KIND|black_fire::KIND|vacuum_slice::KIND)||hazards::controlled(event.kind))||null_weapons::is_weapon(event.kind)||possession::corpse(event.kind)||elite_knocked::controlled(event.kind)).then_some(mod_api::InteractionResult::Consume)
+    }
+    fn menu_closed(&self,_:&mut dyn ServerHost,event:&mut mod_api::MenuClosedEvent){self.inventory_viewer.closed(event);}
+    fn living_equipment_change(&self,h:&mut dyn ServerHost,e:&mut mod_api::LivingEquipmentChangeEvent<'_>){villager_society::equipment(h,e);}
+    fn right_click_block(&self,mut side:mod_api::HostSide,event:&mut mod_api::RightClickBlockEvent<'_>)->Flow{if let Some(flow)=self.transport.block(&mut side,event){return flow;}if let Some(flow)=villager_society::toggle(&mut side,event){return flow;}if let Some(flow)=self.blue_tridents.special(&mut side,event).or_else(||enchant_bed::place(&mut side,event)){flow}else{self.signals.click(side,event)}}
+    fn living_entity_use_item_start(&self,side:mod_api::HostSide,e:&mut mod_api::LivingEntityUseItemStartEvent<'_>)->Flow{self.aegis.start(side,e);Flow::Continue}
+    fn living_entity_use_item_stop(&self,mut side:mod_api::HostSide,e:&mut mod_api::LivingEntityUseItemStopEvent<'_>)->Flow{self.aegis.stop(side.reborrow(),e);self.rare_gear.stopped(side.reborrow(),e);self.diamond_bolt.stopped(side.reborrow(),e);self.blue_tridents.stopped(side,e);Flow::Continue}
+    fn entity_struck_by_lightning(&self,h:&mut dyn ServerHost,e:&mut mod_api::EntityStruckByLightningEvent)->Flow{self.blue_tridents.struck(h,e);Flow::Continue}
+    fn hears_projectile_impacts(&self,_:&dyn mod_api::Host,event:&mut mod_api::HearsProjectileImpactsEvent){if self.eggs.watching()||self.story.hears()||self.shadow.hears()||self.ranged.hears()||self.reaper_dragons.hears()||self.enchanted_arrows.hears()||self.obsidian_blocks.hears()||self.blue_tridents.hears()||self.rare_gear.hears()||self.aegis.hears()||self.player_dragon.hears(){event.hears=true;}}
+    fn entity_shoot_bow(&self,host:&mut dyn ServerHost,event:&mut mod_api::EntityShootBowEvent<'_>){self.enchanted_arrows.shoot(host,event);}
+    fn projectile_impact(&self,host:&mut dyn ServerHost,event:&mut mod_api::ProjectileImpactEvent<'_>)->Flow{if matches!(self.player_dragon.impact(host,event),Flow::Cancel)||matches!(self.aegis.impact(host,event,&self.stun),Flow::Cancel)||matches!(self.blue_tridents.impact(host,event),Flow::Cancel){return Flow::Cancel;}self.rare_gear.impact(host,event);self.eggs.impact(event);self.story.impact(host,event);self.reaper_dragons.impact(host,event);self.enchanted_arrows.impact(host,event);self.obsidian_blocks.impact(host,event);if matches!(self.shadow.impact(host,event),Flow::Cancel){Flow::Cancel}else{self.ranged.impact(host,event)}}
 
     fn register_entity_renderers(&self,_:&mod_api::RegistrationContext,event:&mut mod_api::RegisterEntityRenderersEvent<'_>){self.skins.register(event);}
     fn register_entity_render_state_modifiers(&self,_:&mod_api::RegistrationContext,event:&mut mod_api::RegisterEntityRenderStateModifiersEvent<'_>){self.skins.modifiers(event);}
 
-    fn entity_join_level(&self, _: &mut dyn ServerHost, event: &mut EntityJoinLevelEvent<'_>) -> Flow {
+    fn entity_join_level(&self, host: &mut dyn ServerHost, event: &mut EntityJoinLevelEvent<'_>) -> Flow {
         if event.loaded_from_disk && tiers::tier(event.kind)==Some(tiers::Tier::High){self.shields.schedule(event.entity,None,0);}
-        self.story.observe_load(event.kind,event.entity,event.loaded_from_disk);
-        if !event.loaded_from_disk && npc(event.kind) {
+        self.story.observe_load(event.kind,event.entity,event.loaded_from_disk);self.phases.join(event);self.shadow.join(event);self.ranged.join(event);self.heart.join(event);self.greg.join(event);self.null_arms.join(event);self.null_hole.join(event);self.transport.join(event);self.snakes.join(event);self.earth.join(event);self.null_skeletons.join(event);self.player_null.join(event);self.reaper_dragons.join(event);self.enchanted_arrows.join(event);self.obsidian_blocks.join(event);self.blue_phase.join(event);self.blue_tridents.join(event);self.blue_combat.join(event);self.hero_life.join(event);self.possession.join(event);self.elite_knocked.join(event);self.blue_sauces.join(event);self.ender_eye.join(event);self.golem_arms.join(event);self.black_fire.join(host,event);self.stun.join(event);self.arsenal.join(event);self.aegis.join(event);self.player_dragon.join(event);self.skills.vacuum.join(event);self.ground_stuck.join(event);
+        if !event.loaded_from_disk && (npc(event.kind)||event.kind==BBQ) {
             if let Ok(mut pending)=self.pending.lock() { if pending.len() < MAX_PENDING { pending.push_back((event.entity,event.kind.to_owned())); } }
         }
         Flow::Continue
@@ -167,28 +287,44 @@ impl Hooks for VillageCombat {
     fn server_tick(&self, host: &mut dyn ServerHost, event: &mut ServerTickEvent<'_>) {
         if !matches!(event.phase, ServerTickPhase::ServerTickEnd{world_running:true}) { return; }
         let tick=event.context.tick.get();
-        self.extras.tick(host,tick);self.fx.tick(host,tick);self.eggs.tick(host,tick);self.elite.tick(host,tick);
+        self.progression.tick(host,tick);self.signals.tick(host);self.phases.tick(host,tick);self.heart.tick(host,tick);self.greg.tick(host,tick);self.null_arms.tick(host,tick);self.null_hole.tick(host,tick);self.transport.tick(host,tick);self.snakes.tick(host,tick,&self.transport);self.diamond_bolt.tick(host);self.legendary.tick(host,tick,&self.earth);self.earth.tick(host,tick,&self.stun);self.bedrock_combat.tick(host,tick);self.null_skeletons.tick(host,tick);self.player_null.tick(host,tick);self.reaper_dragons.tick(host,tick);self.enchanted_arrows.tick(host,tick);self.obsidian_blocks.tick(host,tick);self.blue_tridents.tick(host,tick);self.blue_chest.tick(host,tick,&self.blue_tridents);self.blue_phase.tick(host,tick,&self.story,&self.blue_tridents);self.blue_combat.tick(host,tick,&self.blue_tridents);self.hero_life.tick(host,tick);self.possession.tick(host,tick);self.rare_gear.tick(host,tick);self.elite_knocked.tick(host,tick);self.blue_sauces.tick(host,tick,&self.blue_tridents);self.ender_eye.tick(host,tick);self.golem_arms.tick(host,tick);self.inventory_viewer.tick(host);self.black_fire.tick(host);self.stun.tick(host,tick);self.arsenal.tick(host);self.aegis.tick(host,tick);self.player_dragon.tick(host,tick,&self.reaper_dragons);self.ground_stuck.tick(host,tick);self.skills.vacuum.tick(host,&self.stun);
+        encounters::tick(host,tick,self.progression.current());
+        invasion::tick(host,tick,self.progression.current(),&self.greg);
+        self.fx.tick(host,tick);self.eggs.tick(host,tick);self.elite.tick(host,tick);
         let commanded=self.blades.orders.tick(host,tick);
         self.blades.tick(host,tick);self.shields.tick(host,tick);
-        self.skills.tick(host,tick);self.story.tick(host,tick);self.equipment.tick(host,tick);
+        self.skills.tick(host,tick);self.shadow.tick(host,tick,&self.skills);self.ranged.tick(host,tick);self.story.tick(host,tick);self.equipment.tick(host,tick);
         // Release the mutex before any host call. Host callbacks may reenter this package.
         let pending:Vec<_>=self.pending.lock().map(|mut q|{ let n=q.len().min(8);q.drain(..n).collect() }).unwrap_or_default();
         for (id,expected) in pending {
             let Some(entity)=host.entity(id) else {continue};
             if kind_of(host,entity).as_deref()!=Some(&expected) { continue; }
+            // Some SDK mob handles lack a known UUID until a writable host
+            // assigns one. Materialize it before persistent combat tracking.
+            let _=entity.uuid(host);
             let Some(living)=host.living(entity) else{continue};
-            if expected==IRON{continue}
+            if matches!(expected.as_str(),IRON|BBQ){if let Some(mob)=host.mob(entity){let _=mob.set_persistence_required(host);}continue}
             let (weapon,hat)=loadout(&expected);
-            if let Some(stack)=make_stack(host,weapon){let _=living.set_equipment(host,EquipmentSlot::MainHand,Some(stack));}
+            if weapon!="minecraft:air"{if let Some(stack)=make_stack(host,weapon){let _=living.set_equipment(host,EquipmentSlot::MainHand,Some(stack));}}else{let _=living.set_equipment(host,EquipmentSlot::MainHand,None);}
             if let Some(stack)=hat.and_then(|id|make_stack(host,id)){let _=living.set_equipment(host,EquipmentSlot::Head,Some(stack));}
             for (slot,id) in other_equipment(&expected){ if let Some(stack)=make_stack(host,id){let _=living.set_equipment(host,slot,Some(stack));} }
-            if let Some(mob)=host.mob(entity){ let _=mob.set_can_pick_up_loot(host,true); }
+            hero_life::seed(host,entity,&expected);elite_knocked::seed_guard(host,entity);villager_society::seed(host,entity,&expected);
+            ranged_npc::seed(host,entity,&expected);if villager_society::has_bow(host,entity){let _=ranged_npc::migrate_bag(host,entity);}
+            if let Some(mob)=host.mob(entity){ let _=mob.set_can_pick_up_loot(host,!bedrock_extras::golem(&expected));if bedrock_extras::guard(&expected)||bedrock_extras::raider(&expected){let _=mob.set_persistence_required(host);}}
             self.skills.voice(host,entity,&expected,skills::Voice::Spawn);
         }
         if tick % 5 != 0 { return; }
         // Inspect a bounded neighbourhood around each non-spectating online player.
-        let players=host.players().server_players();
+        let mut players=host.players().server_players();
+        // Use one epoch for both the five-tick defensive pass and the ten-tick
+        // offensive pass. Advancing twice per attack scan would starve half
+        // the candidates when the list is a multiple of the budget.
+        let epoch=tick/10;
+        players.sort_by_key(|p|p.uuid());
         let attackable_players:HashSet<_>=players.iter().filter(|p|matches!(p.game_mode(host),Some(GameMode::Survival|GameMode::Adventure))).map(|p|p.entity().id()).collect();
+        players.retain(|p| !matches!(p.game_mode(host),Some(GameMode::Spectator)|None));
+        let (player_start,scan_epoch,fighter_epoch)=combat_schedule::region_phase(epoch,players.len(),MAX_SCAN,MAX_FIGHTERS);
+        if !players.is_empty(){players.rotate_left(player_start);}
         let mut bars=bars::View::default();
         let mut updated=HashSet::new();
         for player in players.into_iter().take(MAX_PLAYERS) {
@@ -196,7 +332,9 @@ impl Hooks for VillageCombat {
             let Some(level)=player.level(host) else {continue};
             let Some(pos)=player.entity().position(host) else {continue};
             let radius=28.0;
-            let Some(entities)=level.entities_in(host,[pos[0]-radius,pos[1]-14.0,pos[2]-radius],[pos[0]+radius,pos[1]+14.0,pos[2]+radius]) else{continue};
+            let Some(mut entities)=level.entities_in(host,[pos[0]-radius,pos[1]-14.0,pos[2]-radius],[pos[0]+radius,pos[1]+14.0,pos[2]+radius]) else{continue};
+            entities.sort_by_key(|e|e.id());
+            combat_schedule::rotate_window(&mut entities,scan_epoch,MAX_SCAN);
             let nearby: Vec<_>=entities.into_iter().take(MAX_SCAN).filter_map(|e|{
                 if e.is_alive(host)!=Some(true) {return None;}
                 let p=e.position(host)?; let k=kind_of(host,e)?; Some((e,p,k))
@@ -205,22 +343,34 @@ impl Hooks for VillageCombat {
             let shots:Vec<_>=nearby.iter().filter(|(_,_,k)|matches!(k.as_str(),"minecraft:arrow"|"minecraft:spectral_arrow"|"minecraft:trident")).take(16).filter_map(|(e,p,_)|Some((e.id(),*p,e.velocity(host)?))).collect();
             if tick%10!=0 && shots.is_empty(){continue}
             let mut alarms=Vec::new();
-            for (ally,pos,faction) in nearby.iter().filter_map(|(e,p,k)|Some((e,p,team(k)?))).take(MAX_FIGHTERS){
+            for (ally,pos,faction) in nearby.iter().filter_map(|(e,p,k)|Some((e,p,team_for(host,*e,k)?))).take(MAX_FIGHTERS){
                 if faction==Team::Players && kind_of(host,*ally).as_deref()==Some(HUMAN) && !attackable_players.contains(&ally.id()){continue}
                 if let Some(a)=host.living(*ally).and_then(|l|l.last_attacker(host)){
                     alarms.push((a.id(),*pos,faction));
                 }
             }
-            for (entity,at,kind) in &nearby {
-                if kind=="annoying_villagers_nclr:bbq"{if tick%10==0&&updated.insert(entity.id()){additions::rescue(host,*entity,*at,&nearby)}continue}
-                if kind==HUMAN{continue}
-                if commanded.contains(&entity.id()){continue}
-                let Some(side)=team(kind) else{continue};
+            if tick%20==0{for (e,_,k) in nearby.iter().filter(|(_,_,k)|null_weapons::is_weapon(k)).take(8){self.null_arms.observe(host,*e,k);}}
+            let mut fighters:Vec<_>=nearby.iter().filter(|(e,_,k)|(npc(k)||k==BBQ)&&!commanded.contains(&e.id())).collect();
+            fighters.sort_by_key(|(e,_,_)|e.id());
+            combat_schedule::rotate_window(&mut fighters,fighter_epoch,MAX_FIGHTERS);
+            for (entity,at,kind) in fighters {
                 if updated.len()>=MAX_FIGHTERS {break;}
-                if !updated.insert(entity.id()) {continue;}
-                let Some(mob)=host.mob(*entity) else{continue};
-                if (kind!=IRON&&self.elite.intercept(host,*entity,kind,&shots,tick,&self.shields))||tick%10!=0{continue}
-                if (kind=="annoying_villagers_nclr:blue_demon"&&self.story.phase_tracked(host,*entity))||self.story.observe(host,*entity,kind,&nearby){continue;}
+                if kind=="annoying_villagers_nclr:bbq"{if !blue_sauces::controlled(host,*entity)&&tick%10==0&&updated.insert(entity.id()){additions::rescue(host,*entity,*at,&nearby)}continue}
+                if kind==HUMAN{continue}if kind==bedrock_extras::ARCHER&&bedrock_extras::captive(host,*entity){bedrock_extras::ensure_effect(host,*entity);continue}
+                if commanded.contains(&entity.id()){continue}
+                let Some(side)=team_for(host,*entity,kind) else{continue};
+                if !updated.insert(entity.id())||self.inventory_viewer.busy(entity.id()) {continue;}
+                let Some(rider_mob)=host.mob(*entity) else{continue};let mounted=villager_society::mount(host,*entity);let mob=mounted.and_then(|e|host.mob(e)).unwrap_or(rider_mob);
+                // Scripted transition is advanced separately; no ordinary AI while
+                // an entity has been immobilised or is riding another entity.
+                if tick%10==0 && ((kind=="annoying_villagers_nclr:blue_demon"&&self.blue_phase.active(host,*entity))||self.story.observe(host,*entity,kind,&nearby)){continue;}
+                if self.elite_knocked.protect_guard(host,*entity)||self.null_hole.active(host,*entity)||self.snakes.active(host,*entity)||self.legendary.active(host,*entity)||self.bedrock_combat.active(host,*entity){continue;}
+                if hero_life::hero(kind){self.hero_life.observe(host,*entity);if self.hero_life.transforming(host,*entity){continue;}}
+                self.null_arms.observe(host,*entity,kind);
+                if self.heart.observe(host,*entity,kind,tick)||self.phases.observe(host,*entity,kind)||self.greg.observe(host,*entity,kind){continue;}
+                ranged_npc::observe(host,*entity,kind,&nearby,tick);
+                if rider_mob.no_ai(host)==Some(true)||mob.no_ai(host)==Some(true)||entity.is_passenger(host)==Some(true)&&mounted.is_none()||self.skills.barrage_active(host,*entity){continue;}
+                if (kind!=IRON&&!bedrock_extras::golem(kind)&&self.elite.intercept(host,*entity,kind,&shots,tick,&self.shields))||tick%10!=0{continue}
                 if kind=="annoying_villagers_nclr:blue_demon"{if entity.vehicle(host).is_some(){continue}if entity.is_in_water(host)==Some(true){story::effect(host,*entity,"minecraft:dolphins_grace",30,0);story::effect(host,*entity,"minecraft:water_breathing",30,0);}}
                 let mut target=None;
                 let retaliate=host.living(*entity).and_then(|l|l.last_attacker(host)).or_else(||story::Story::partner(host,*entity,&nearby).and_then(|p|host.living(p)).and_then(|l|l.last_attacker(host))).map(|e|e.id());
@@ -228,56 +378,69 @@ impl Hooks for VillageCombat {
                 let mut rank=0;
                 let mut best=f64::INFINITY;
                 for (other,op,okind) in &nearby {
-                    if other.id()==entity.id() {continue;}
+                    if other.id()==entity.id()||matches!(okind.as_str(),golem_arms::KIND|black_fire::KIND|vacuum_slice::KIND)||hazards::controlled(okind)||null_weapons::is_weapon(okind) {continue;}
                     let d=dist2(*at,*op);
+                    if friends(host,*entity,*other){continue;}
                     if d>400.0{continue}
-                    let enemy=if let Some(t)=tier{
-                        let faction=team(okind);
-                        let hostile=t!=tiers::Tier::Low&&faction.is_none()&&okind!="minecraft:player"&&host.entity_type_is_enemy(okind);
-                        tiers::willing(t,faction,hostile,retaliate==Some(other.id()),okind=="minecraft:player",attackable_players.contains(&other.id()),d)
-                    }else{match side {
-                        Team::Guard | Team::Players => team(okind).is_some_and(|b|hostile(side,b)) || (team(okind).is_none() && host.entity_type_is_enemy(okind)),
-                        Team::Raider | Team::Special | Team::Herobrine => team(okind).is_some_and(|b|hostile(side,b)) || (okind=="minecraft:player" && attackable_players.contains(&other.id())),
-                        
-
-                    }};
-                    if !enemy || (okind=="minecraft:player"&&!attackable_players.contains(&other.id())){continue}
+                    let faction=team_for(host,*other,okind);
+                    let vanilla_enemy=faction.is_none()&&okind!=HUMAN&&host.entity_type_is_enemy(okind);
+                    if !bedrock_extras::extra_enemy(kind,okind)&&!enemy_candidate(side,tier,faction,vanilla_enemy,retaliate==Some(other.id()),okind==HUMAN,attackable_players.contains(&other.id()),d){continue;}
                     let assist=tactics::support(side,tier)&&alarms.iter().any(|(a,pos,f)|*f==side&&*a==other.id()&&dist2(*pos,*at)<=144.0);
-                    let score=2*tactics::rank(side,tier,retaliate==Some(other.id()),assist)+tactics::vessel_priority(side,okind);
+                    let score=2*tactics::rank(side,tier,retaliate==Some(other.id()),assist)+tactics::vessel_priority(side,okind)+if kind==blue_phase::BLUE{blue_combat::target_priority(okind,retaliate==Some(other.id()))}else{0};
                     if (score>rank || (score==rank && d<best)) && host.living(*other).is_some(){
                         rank=score;best=d;target=Some((*other,*op));
                     }
                 }
-                if matches!(side,Team::Raider|Team::Herobrine|Team::Special)&&mob.target(host).and_then(|l|kind_of(host,l.entity())).is_some_and(|k|team(&k).is_some_and(|t|!hostile(side,t))){
-                    let _=mob.set_target(host,None);
+                if matches!(side,Team::Raider|Team::Herobrine|Team::Special)||mounted.is_some(){
+                    if let Some(current)=mob.target(host).map(|l|l.entity()){
+                        let valid=current.id()!=entity.id()&&current.level(host)==Some(level)&&current.is_alive(host)==Some(true)
+                            &&kind_of(host,current).zip(current.position(host)).is_some_and(|(k,p)|{
+                                let f=team_for(host,current,&k);let d=dist2(*at,p);
+                                d<=2304.&&!matches!(k.as_str(),golem_arms::KIND|black_fire::KIND|vacuum_slice::KIND)&&!hazards::controlled(&k)&&!null_weapons::is_weapon(&k)&&enemy_candidate(side,tier,f,f.is_none()&&k!=HUMAN&&host.entity_type_is_enemy(&k),retaliate==Some(current.id()),k==HUMAN,attackable_players.contains(&current.id()),d)
+                            });
+                        if !valid||mounted.is_some(){let _=mob.set_target(host,None);if !valid{let _=mob.stop(host);}}
+                    }
                 }
                 if target.is_none()&&elite::veteran(kind){
                     if let Some(other)=mob.target(host).map(|l|l.entity()).or_else(||retaliate.and_then(|id|host.entity(id))){
                         if let (Some(op),Some(ok))=(other.position(host),kind_of(host,other)){
                             let d=dist2(*at,op);
-                            if d>400.&&combat_rules::pearl(d)&&other.level(host)==Some(level)&&other.is_alive(host)==Some(true)&&team(&ok).is_none_or(|b|hostile(side,b))&&(ok!="minecraft:player"||attackable_players.contains(&other.id())){
+                            if d>400.&&combat_rules::pearl(d)&&other.level(host)==Some(level)&&other.is_alive(host)==Some(true)&&enemy_candidate(side,tier,team_for(host,other,&ok),team_for(host,other,&ok).is_none()&&ok!=HUMAN&&host.entity_type_is_enemy(&ok),retaliate==Some(other.id()),ok==HUMAN,attackable_players.contains(&other.id()),d){
                                 self.elite.act(host,*entity,kind,other,d,tick);
                             }
                         }
                     }
                 }
+                if matches!(kind.as_str(),"annoying_villagers_nclr:herobrine_greg"|"annoying_villagers_nclr:transporter_herobrine_clone"){self.transport.support(host,*entity,&nearby,target.map(|(e,_)|e));}
+                if kind=="annoying_villagers_nclr:herobrine_greg"{self.greg.support(host,*entity,target,&nearby);continue;}
                 if let Some((other,op))=target {
                     // Villagers' brain does not provide a hostile melee goal; bounded path navigation
                     // and attributed manual hits supply that gameplay on this older SDK.
                     let _=mob.look_at(host,op);
-                    if kind==IRON{let _=mob.set_target(host,None);}else if self.elite.act(host,*entity,kind,other,best,tick){continue}
-                    self.skills.combat(host,*entity,kind,other,best);
+                    if kind==blue_phase::BLUE{self.skills.combat(host,*entity,kind,other,best);if self.blue_combat.engage(host,*entity,other,best,tick){continue;}}
+                    if kind==null_weapons::NULL{self.null_arms.engage(host,*entity,other);self.null_skeletons.engage(host,*entity,other);if self.null_hole.engage(host,*entity,other){continue;}}
+                    if kind==reaper_dragons::REAPER&&self.reaper_dragons.engage(host,*entity,other){continue;}
+                    if kind=="annoying_villagers_nclr:swordsman_herobrine"&&self.snakes.npc(host,*entity,other,&self.transport){continue;}
+                    if self.legendary.npc(host,*entity,other){continue;}
+                    if self.bedrock_combat.engage(host,*entity,kind,other,tick,&self.shields){continue;}
+                    if self.ranged.engage(host,*entity,kind,other){continue;}
+                    if kind==shadow_pillars::SHADOW{
+                        self.skills.combat(host,*entity,kind,other,best);
+                        if self.skills.barrage_active(host,*entity)||self.shadow.engage(host,*entity,other){continue;}
+                    }
+                    if kind==IRON||bedrock_extras::golem(kind){let _=mob.set_target(host,None);}else if self.elite.act(host,*entity,kind,other,best,tick){continue}
+                    if kind!=shadow_pillars::SHADOW{self.skills.combat(host,*entity,kind,other,best);}
                     self.story.combat(host,*entity,kind,other,best);
-                    if matches!(side,Team::Raider|Team::Special|Team::Herobrine) {
+                    if matches!(side,Team::Raider|Team::Special|Team::Herobrine)&&!bedrock_extras::raider(kind) {
                         if let Some(living)=host.living(other){let _=mob.set_target(host,Some(living));}
                     } else {
                         let visible=level.clip(host,[at[0],at[1]+1.3,at[2]],[op[0],op[1]+1.1,op[2]],ClipBlock::Collider,ClipFluid::None).is_some_and(|hit|hit.miss);
                         if visible && tier.is_some_and(|t|tactics::fight(host,*entity,t,*at,op,best,tick,&self.shields)){continue}
                         if best > 2.8*2.8 || !visible { let _=mob.move_to(host,if visible{additions::flank(kind,*at,op,&nearby)}else{op},tiers::tier(kind).map(tiers::speed).unwrap_or(1.12)); }
-                        else if tick % tiers::tier(kind).map(tiers::delay).unwrap_or(if kind==IRON{30}else{20})==0 {
+                        else if let Some(combo_beat)=entity.known_uuid(host).and_then(|uuid|self.melee.admit(uuid,tick,tiers::tier(kind).map(tiers::delay).unwrap_or(if kind==IRON||bedrock_extras::golem(kind){30}else{20}))) {
                             if let Some(living)=host.living(*entity) {let _=living.swing(host,Hand::Main,true);}
                             poses::send(host,*entity,poses::STRIKE);
-                            let combo=kind=="annoying_villagers_nclr:steve"&&tick%60==0; if other.hurt(host,"minecraft:mob_attack",if combo{12.}else{strike_damage(kind)},Some(*entity),Some(*entity))==Some(true)&&(kind==IRON||combo){let _=other.set_velocity(host,[0.,if combo{0.32}else{0.52},0.]);}
+                            let combo=kind=="annoying_villagers_nclr:steve"&&combo_beat; if other.hurt(host,"minecraft:mob_attack",if combo{12.}else{strike_damage(kind)},Some(*entity),Some(*entity))==Some(true)&&(kind==IRON||bedrock_extras::golem(kind)||combo){let _=other.set_velocity(host,[0.,if combo{0.32}else{0.52},0.]);}
                         }
                     }
                 }

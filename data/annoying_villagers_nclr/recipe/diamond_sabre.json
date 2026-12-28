@@ -1,0 +1,16 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    "FD ",
+    " P "
+  ],
+  "key": {
+    "D": "minecraft:diamond",
+    "P": "minecraft:stick",
+    "F": "minecraft:flint"
+  },
+  "result": {
+    "id": "annoying_villagers_nclr:diamond_sabre",
+    "count": 1
+  }
+}

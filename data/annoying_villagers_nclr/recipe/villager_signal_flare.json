@@ -1,0 +1,12 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "ingredients": [
+    "minecraft:firework_rocket",
+    "minecraft:red_dye",
+    "minecraft:emerald"
+  ],
+  "result": {
+    "id": "annoying_villagers_nclr:villager_signal_flare",
+    "count": 1
+  }
+}

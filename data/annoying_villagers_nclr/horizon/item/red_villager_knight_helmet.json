@@ -4,6 +4,34 @@
     "minecraft:equippable": {
       "slot": "head",
       "asset_id": "annoying_villagers_nclr:red_villager_knight"
-    }
+    },
+    "minecraft:max_damage": 275,
+    "minecraft:enchantable": {
+      "value": 10
+    },
+    "!minecraft:repairable": {},
+    "minecraft:attribute_modifiers": [
+      {
+        "type": "minecraft:armor",
+        "id": "minecraft:armor.head",
+        "amount": 5,
+        "operation": "add_value",
+        "slot": "head"
+      },
+      {
+        "type": "minecraft:armor_toughness",
+        "id": "minecraft:armor.head",
+        "amount": 2,
+        "operation": "add_value",
+        "slot": "head"
+      },
+      {
+        "type": "minecraft:knockback_resistance",
+        "id": "minecraft:armor.head",
+        "amount": 0,
+        "operation": "add_value",
+        "slot": "head"
+      }
+    ]
   }
 }

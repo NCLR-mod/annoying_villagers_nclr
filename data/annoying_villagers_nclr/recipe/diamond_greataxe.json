@@ -1,0 +1,17 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    "BHB",
+    "B B",
+    " P "
+  ],
+  "key": {
+    "B": "minecraft:diamond_block",
+    "H": "annoying_villagers_nclr:diamond_halberd",
+    "P": "minecraft:stick"
+  },
+  "result": {
+    "id": "annoying_villagers_nclr:diamond_greataxe",
+    "count": 1
+  }
+}

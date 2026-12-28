@@ -1,0 +1,22 @@
+{
+  "template": "minecraft:iron_leggings",
+  "components": {
+    "minecraft:equippable": {
+      "slot": "legs",
+      "asset_id": "annoying_villagers_nclr:copper_alloy"
+    },
+    "minecraft:max_damage": 225,
+    "minecraft:repairable": {
+      "items": "annoying_villagers_nclr:copper_alloy_ingot"
+    },
+    "minecraft:attribute_modifiers": [
+      {
+        "type": "minecraft:armor",
+        "id": "minecraft:armor.legs",
+        "amount": 5,
+        "operation": "add_value",
+        "slot": "legs"
+      }
+    ]
+  }
+}

@@ -1,3 +1,29 @@
 {
-  "template": "minecraft:netherite_sword"
+  "template": "minecraft:netherite_sword",
+  "components": {
+    "minecraft:max_damage": 3000,
+    "minecraft:attribute_modifiers": [
+      {
+        "type": "minecraft:attack_damage",
+        "id": "minecraft:base_attack_damage",
+        "amount": 5,
+        "operation": "add_value",
+        "slot": "mainhand"
+      },
+      {
+        "type": "minecraft:attack_speed",
+        "id": "minecraft:base_attack_speed",
+        "amount": 0.5,
+        "operation": "add_value",
+        "slot": "mainhand"
+      }
+    ],
+    "!minecraft:enchantable": {},
+    "minecraft:repairable": {
+      "items": "annoying_villagers_nclr:shadow_obsidian"
+    },
+    "minecraft:damage_resistant": {
+      "types": "#minecraft:is_fire"
+    }
+  }
 }

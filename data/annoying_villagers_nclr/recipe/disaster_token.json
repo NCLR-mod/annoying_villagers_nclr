@@ -1,0 +1,12 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "ingredients": [
+    "minecraft:ominous_bottle",
+    "minecraft:emerald",
+    "minecraft:iron_ingot"
+  ],
+  "result": {
+    "id": "annoying_villagers_nclr:disaster_token",
+    "count": 1
+  }
+}

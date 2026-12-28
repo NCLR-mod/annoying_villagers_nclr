@@ -1,0 +1,16 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    " I ",
+    " A ",
+    " I "
+  ],
+  "key": {
+    "I": "minecraft:iron_ingot",
+    "A": "minecraft:iron_boots"
+  },
+  "result": {
+    "id": "annoying_villagers_nclr:refined_iron_boots",
+    "count": 1
+  }
+}

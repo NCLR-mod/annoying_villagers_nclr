@@ -361,5 +361,11 @@
   "entity.annoying_villagers_nclr.animation_dinnerbone": "Dinnerbone (Creator)",
   "item.annoying_villagers_nclr.animation_dinnerbone_spawn_egg": "Dinnerbone (Creator) Spawn Egg",
   "entity.annoying_villagers_nclr.animation_villager_king": "Villager King",
-  "item.annoying_villagers_nclr.animation_villager_king_spawn_egg": "Villager King Spawn Egg"
+  "item.annoying_villagers_nclr.animation_villager_king_spawn_egg": "Villager King Spawn Egg",
+  "entity.annoying_villagers_nclr.animation_entity_303": "Entity 303",
+  "item.annoying_villagers_nclr.animation_entity_303_spawn_egg": "Entity 303 Spawn Egg",
+  "entity.annoying_villagers_nclr.animation_mrfudgemonkeyz": "MrFudgeMonkeyz",
+  "item.annoying_villagers_nclr.animation_mrfudgemonkeyz_spawn_egg": "MrFudgeMonkeyz Spawn Egg",
+  "entity.annoying_villagers_nclr.animation_grave": "Grave",
+  "item.annoying_villagers_nclr.animation_grave_spawn_egg": "Grave Spawn Egg"
 }

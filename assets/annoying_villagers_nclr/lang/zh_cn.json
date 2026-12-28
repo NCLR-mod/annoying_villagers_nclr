@@ -361,5 +361,11 @@
   "entity.annoying_villagers_nclr.animation_dinnerbone": "Dinnerbone（创世神）",
   "item.annoying_villagers_nclr.animation_dinnerbone_spawn_egg": "Dinnerbone（创世神）刷怪蛋",
   "entity.annoying_villagers_nclr.animation_villager_king": "村民国王",
-  "item.annoying_villagers_nclr.animation_villager_king_spawn_egg": "村民国王刷怪蛋"
+  "item.annoying_villagers_nclr.animation_villager_king_spawn_egg": "村民国王刷怪蛋",
+  "entity.annoying_villagers_nclr.animation_entity_303": "实体303",
+  "item.annoying_villagers_nclr.animation_entity_303_spawn_egg": "实体303刷怪蛋",
+  "entity.annoying_villagers_nclr.animation_mrfudgemonkeyz": "作者 MrFudgeMonkeyz",
+  "item.annoying_villagers_nclr.animation_mrfudgemonkeyz_spawn_egg": "作者 MrFudgeMonkeyz刷怪蛋",
+  "entity.annoying_villagers_nclr.animation_grave": "格雷夫",
+  "item.annoying_villagers_nclr.animation_grave_spawn_egg": "格雷夫刷怪蛋"
 }

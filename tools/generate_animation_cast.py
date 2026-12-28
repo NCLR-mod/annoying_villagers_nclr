@@ -20,6 +20,9 @@ roles=[
  ('animation_boop','Boop（村民王子）','Boop (Villager Prince)',64,.34,3,'#573473','#9b65b7','#c99b79'),
  ('animation_dinnerbone','Dinnerbone（创世神）','Dinnerbone (Creator)',160,.30,4,'#2b344d','#5087ad','#d7b198'),
  ('animation_villager_king','村民国王','Villager King',140,.28,8,'#842e37','#ddb652','#c89873'),
+ ('animation_entity_303','实体303','Entity 303',250,.34,7,'#e0dfe4','#f2f0f4','#292b33'),
+ ('animation_mrfudgemonkeyz','作者 MrFudgeMonkeyz','MrFudgeMonkeyz',80,.35,3,'#65412a','#ab7546','#e2ba84'),
+ ('animation_grave','格雷夫','Grave',100,.35,6,'#343648','#b64453','#b18d71'),
 ]
 tab=load(D/'creative_tab/village_combat.json')
 langs={loc:load(A/'lang'/f'{loc}.json') for loc in ['zh_cn','en_us']}
@@ -49,6 +52,7 @@ for i,cn,en,hp,speed,armor,dark,accent,skin in roles:
  d.rectangle((0,0,31,15),fill=skin);d.rectangle((8,0,15,7),fill=dark)
  d.rectangle((8,8,15,15),fill=skin);d.line((9,10,14,10),fill='#46372b',width=1)
  d.point((10,11),fill='#e9f5f2' if 'zombie' not in i else '#242b22');d.point((13,11),fill='#e9f5f2' if 'zombie' not in i else '#242b22')
+ if i=='animation_entity_303':d.rectangle((9,10,14,11),fill='#b21f34')
  d.rectangle((11,12,12,13),fill='#966f50' if 'zombie' not in i else '#526e35');d.line((10,14,13,14),fill='#59453c')
  if i=='animation_notch':d.rectangle((8,13,15,15),fill='#503528');d.rectangle((10,13,13,13),fill=skin)
  if i=='animation_villager_king':d.rectangle((8,8,15,9),fill='#eac763');d.point((9,7),fill='#eac763');d.point((12,7),fill='#eac763');d.point((14,7),fill='#eac763')

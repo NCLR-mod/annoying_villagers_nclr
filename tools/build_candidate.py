@@ -3,7 +3,7 @@
 import argparse, pathlib, re, shutil, subprocess, tempfile, tomllib
 ROOT=pathlib.Path(__file__).resolve().parents[1]
 p=argparse.ArgumentParser()
-p.add_argument('--version',default='0.7.0-preview.42')
+p.add_argument('--version',default='0.7.0-preview.43')
 p.add_argument('--output',type=pathlib.Path,default=ROOT/'dist')
 p.add_argument('--sdk-dir',type=pathlib.Path,default=ROOT/'.horizon'/'sdk')
 p.add_argument('--prepare-only',action='store_true')

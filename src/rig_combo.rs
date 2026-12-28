@@ -153,12 +153,53 @@ const DODGES:&[Spec]=&[
  spec(182,Style::Fist,4,8,&[]), // STEP_LEFT
  spec(183,Style::Fist,5,8,&[]), // STEP_RIGHT
 ];
+const APPROACH:&[Spec]=&[
+ spec(184,Style::Fist,0,27,&[w(6,15,RIGHT)]), // FIST_DASH_ATTACK
+ spec(185,Style::Fist,1,17,&[w(6,12,RIGHT)]), // FIST_JUMP_ATTACK
+ spec(186,Style::Basic,0,13,&[w(3,8,RIGHT)]), // BASIC_DASH_ATTACK
+ spec(187,Style::Basic,1,13,&[w(3,8,RIGHT)]), // BASIC_JUMP_ATTACK
+ spec(188,Style::DualBasic,0,15,&[w(3,8,RIGHT|LEFT)]), // DUAL_BASIC_DASH_ATTACK
+ spec(189,Style::DualBasic,1,13,&[w(3,8,RIGHT|LEFT)]), // DUAL_BASIC_JUMP_ATTACK
+ spec(190,Style::Axe,0,32,&[w(11,24,RIGHT)]), // AXE_DASH_ATTACK
+ spec(191,Style::Axe,1,32,&[w(4,24,RIGHT)]), // AXE_JUMP_ATTACK
+ spec(192,Style::Sword,0,37,&[w(11,20,RIGHT)]), // SWORD_DASH_ATTACK
+ spec(193,Style::Sword,1,27,&[w(7,15,RIGHT)]), // SWORD_JUMP_ATTACK
+ spec(194,Style::DualSword,0,33,&[w(5,8,LEFT),w(9,15,RIGHT)]), // DUAL_SWORD_DASH_ATTACK
+ spec(195,Style::DualSword,1,30,&[w(5,9,RIGHT),w(11,20,LEFT)]), // DUAL_SWORD_JUMP_ATTACK
+ spec(196,Style::Greatsword,0,40,&[w(11,20,RIGHT)]), // GREATSWORD_DASH_ATTACK
+ spec(197,Style::Greatsword,1,48,&[w(9,12,RIGHT)]), // GREATSWORD_JUMP_ATTACK
+ spec(198,Style::Greataxe,0,48,&[w(9,18,RIGHT)]), // GREATAXE_DASH_ATTACK
+ spec(199,Style::Greataxe,1,42,&[w(16,23,RIGHT)]), // GREATAXE_JUMP_ATTACK
+ spec(200,Style::Longsword,0,43,&[w(12,25,RIGHT)]), // LONGSWORD_DASH_ATTACK
+ spec(201,Style::Longsword,1,23,&[w(2,8,RIGHT)]), // LONGSWORD_JUMP_ATTACK
+ spec(202,Style::DualLongsword,0,42,&[w(14,24,RIGHT_FOOT)]), // DUAL_LONGSWORD_DASH_ATTACK
+ spec(203,Style::DualLongsword,1,37,&[w(2,4,RIGHT|LEFT),w(9,20,RIGHT|LEFT)]), // DUAL_LONGSWORD_JUMP_ATTACK
+ spec(204,Style::Spear,0,40,&[w(10,20,RIGHT)]), // SPEAR_DASH_ATTACK
+ spec(205,Style::Spear,1,40,&[w(10,15,RIGHT),w(16,23,RIGHT)]), // SPEAR_JUMP_ATTACK
+ spec(206,Style::Dagger,0,30,&[w(5,7,RIGHT),w(8,14,RIGHT)]), // DAGGER_DASH_ATTACK
+ spec(207,Style::Dagger,1,17,&[w(3,12,RIGHT)]), // DAGGER_JUMP_ATTACK
+ spec(208,Style::Tachi,0,33,&[w(6,15,RIGHT)]), // TACHI_DASH_ATTACK
+ spec(209,Style::Tachi,1,38,&[w(6,15,RIGHT)]), // TACHI_JUMP_ATTACK
+ spec(210,Style::Legendary,0,25,&[w(3,16,RIGHT)]), // LEGENDARY_SWORD_DASH_ATTACK
+ spec(211,Style::Legendary,1,53,&[w(2,6,RIGHT),w(16,18,RIGHT),w(19,25,RIGHT)]), // LEGENDARY_SWORD_JUMP_ATTACK
+ spec(212,Style::Obsidian,0,36,&[w(5,15,RIGHT)]), // OBSIDIAN_SWORD_DASH_ATTACK
+ spec(213,Style::Obsidian,1,46,&[w(9,15,RIGHT)]), // OBSIDIAN_SWORD_JUMP_ATTACK
+ spec(214,Style::DualObsidian,0,38,&[w(4,12,RIGHT),w(13,20,LEFT)]), // DUAL_OBSIDIAN_SWORD_DASH_ATTACK
+ spec(215,Style::DualObsidian,1,23,&[w(5,15,RIGHT|LEFT)]), // DUAL_OBSIDIAN_SWORD_JUMP_ATTACK
+ spec(216,Style::Aegis,0,45,&[w(3,8,LEFT_FOOT),w(9,20,LEFT_FOOT)]), // AEGIS_HEROBRINE_DASH_ATTACK
+ spec(217,Style::Aegis,1,70,&[w(12,20,RIGHT)]), // AEGIS_HEROBRINE_JUMP_ATTACK
+ spec(218,Style::Blue,0,29,&[w(7,20,RIGHT|LEFT)]), // BLUE_DEMON_DASH_ATTACK
+ spec(219,Style::Blue,1,41,&[w(5,15,RIGHT|LEFT),w(18,25,RIGHT|LEFT),w(28,35,RIGHT|LEFT)]), // BLUE_DEMON_JUMP_ATTACK
+];
 pub fn supports_kicks(style:Style)->bool{!matches!(style,Style::Legendary|Style::Obsidian|Style::DualObsidian|Style::Aegis|Style::Blue)}
+pub fn approach(code:u8)->bool{(184..=219).contains(&code)}
+pub fn approach_spec(style:Style,jump:bool)->Spec{APPROACH[style as usize*2+usize::from(jump)]}
+pub fn vertical(code:u8)->bool{matches!(code,185|187|189|191|193|195|197|199|201|205|207|209|211|213|215|217|219)}
 pub fn kick(code:u8)->bool{(172..=177).contains(&code)}
 pub fn dodge(code:u8)->bool{(178..=183).contains(&code)}
-pub fn damage_multiplier(code:u8)->f32{match code{176=>1.5,177=>2.5,_=>1.}}
+pub fn damage_multiplier(code:u8)->f32{match code{176=>1.5,177=>2.5,184=>1.2,185=>1.5,186=>1.2,187=>1.5,188=>1.2,189=>1.5,190=>1.2,191=>2.5,193=>1.2,195=>1.2,196=>1.2,197=>1.8,198=>1.5,199=>2.5,200=>1.5,202=>1.5,205=>1.5,206=>1.2,207=>1.5,209=>1.5,214=>1.2,_=>1.}}
 pub fn sequence(style:Style)->&'static[Spec]{match style{Style::Fist=>FIST,Style::Basic=>BASIC,Style::DualBasic=>DUAL_BASIC,Style::Axe=>AXE,Style::Sword=>SWORD,Style::DualSword=>DUAL_SWORD,Style::Greatsword=>GREATSWORD,Style::Greataxe=>GREATAXE,Style::Longsword=>LONGSWORD,Style::DualLongsword=>DUAL_LONGSWORD,Style::Spear=>SPEAR,Style::Dagger=>DAGGER,Style::Tachi=>TACHI,Style::Legendary=>LEGENDARY_SWORD,Style::Obsidian=>OBSIDIAN_SWORD,Style::DualObsidian=>DUAL_OBSIDIAN_SWORD,Style::Aegis=>AEGIS_HEROBRINE,Style::Blue=>BLUE_DEMON}}
-pub fn by_code(code:u8)->Option<Spec>{if kick(code){return KICKS.get((code-172)as usize).copied()}if dodge(code){return DODGES.get((code-178)as usize).copied()}let n=code.checked_sub(64)?;let style=match n/6{0=>Style::Fist,1=>Style::Basic,2=>Style::DualBasic,3=>Style::Axe,4=>Style::Sword,5=>Style::DualSword,6=>Style::Greatsword,7=>Style::Greataxe,8=>Style::Longsword,9=>Style::DualLongsword,10=>Style::Spear,11=>Style::Dagger,12=>Style::Tachi,13=>Style::Legendary,14=>Style::Obsidian,15=>Style::DualObsidian,16=>Style::Aegis,17=>Style::Blue,_=>return None};sequence(style).get((n%6)as usize).copied()}
+pub fn by_code(code:u8)->Option<Spec>{if approach(code){return APPROACH.get((code-184)as usize).copied()}if kick(code){return KICKS.get((code-172)as usize).copied()}if dodge(code){return DODGES.get((code-178)as usize).copied()}let n=code.checked_sub(64)?;let style=match n/6{0=>Style::Fist,1=>Style::Basic,2=>Style::DualBasic,3=>Style::Axe,4=>Style::Sword,5=>Style::DualSword,6=>Style::Greatsword,7=>Style::Greataxe,8=>Style::Longsword,9=>Style::DualLongsword,10=>Style::Spear,11=>Style::Dagger,12=>Style::Tachi,13=>Style::Legendary,14=>Style::Obsidian,15=>Style::DualObsidian,16=>Style::Aegis,17=>Style::Blue,_=>return None};sequence(style).get((n%6)as usize).copied()}
 pub fn next(style:Style,index:u8)->Spec{let seq=sequence(style);seq[index as usize%seq.len()]}
 
 fn base(id:&str)->Style{

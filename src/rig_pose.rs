@@ -11,7 +11,7 @@ const ANCHORS:[Anchor;12]=[Anchor::Body,Anchor::Head,Anchor::RightArm,Anchor::Ri
 #[derive(Clone,Copy,Debug,Default)]
 pub struct Pose{pub pos:[f32;3],pub rot:[f32;3]}
 #[derive(Clone,Copy)]
-pub struct Frame{parts:[Pose;12]}
+pub struct Frame{parts:[Pose;12],vertical:bool}
 impl Frame{pub fn get(self,a:Anchor)->Pose{self.parts[a as usize]}}
 fn read32(at:usize)->Option<u32>{Some(u32::from_le_bytes(DATA.get(at..at.checked_add(4)?)?.try_into().ok()?))}
 fn read16(at:usize)->Option<u16>{Some(u16::from_le_bytes(DATA.get(at..at.checked_add(2)?)?.try_into().ok()?))}
@@ -38,7 +38,7 @@ pub fn sample(code:u8,tick:f32)->Option<Frame>{
   let pos=track(p+4,n,t)?;let rot=track(p+4+n*16,m,t)?;
   parts[a as usize]=Pose{pos,rot};
  }
- Some(Frame{parts})
+ Some(Frame{parts,vertical:super::rig_combo::vertical(code)})
 }
 /// Source model axes use pixels, Y-down and forward -Z. A 180 degree change
 /// of basis about X retargets them into the existing rendered skin geometry
@@ -53,7 +53,7 @@ fn rotated(draw:&mut dyn BlockEntityDrawContext,p:Pose,delta:[f32;3],pivot:[f32;
 // Y-down rig. Converting to world Y-up therefore restores the authored Y.
 pub fn top(draw:&mut dyn BlockEntityDrawContext,frame:Frame,a:Anchor,pivot:[f32;3]){
  let p=frame.get(a);let body=frame.get(Anchor::Body);
- rotated(draw,p,[(p.pos[0]-body.pos[0])/16.,p.pos[1]/16.,-(p.pos[2]-body.pos[2])/16.],pivot)
+ rotated(draw,p,[(p.pos[0]-body.pos[0])/16.,(p.pos[1]-if frame.vertical{body.pos[1]}else{0.})/16.,-(p.pos[2]-body.pos[2])/16.],pivot)
 }
 pub fn child(draw:&mut dyn BlockEntityDrawContext,frame:Frame,a:Anchor,pivot:[f32;3]){
  let p=frame.get(a);rotated(draw,p,[p.pos[0]/16.,p.pos[1]/16.,-p.pos[2]/16.],pivot)
@@ -72,21 +72,41 @@ fn root(code:u8,tick:f32)->Option<[f32;3]>{
  for i in 0..n{let(t,v)=key(at,i)?;if t>time{break}z=if forward{z.min(v[2])}else{z.max(v[2])};}
  let mut v=track(at,n,time)?;if !super::rig_combo::dodge(code){v[2]=if forward{z.min(v[2])}else{z.max(v[2])};}Some(v)
 }
+// Some authored jumping clips have their dominant vertical excursion
+// downward from the source's raised animation origin. Grounded NCLR mobs
+// need that trajectory retargeted upward; keep the exact sampled curve.
+fn vertical_sign(code:u8)->f64{
+ let Some(clip)=offset(code)else{return 1.};
+ let Some(p)=read32(clip).map(|v|v as usize).filter(|v|*v>0)else{return 1.};
+ let n=read16(p).unwrap_or(0)as usize;let at=p+4;
+ let Some((_,start))=key(at,0)else{return 1.};
+ let(mut lo,mut hi)=(start[1],start[1]);
+ for i in 0..n{if let Some((_,v))=key(at,i){lo=lo.min(v[1]);hi=hi.max(v[1]);}}
+ if start[1]-lo>hi-start[1]{-1.}else{1.}
+}
 pub fn root_delta(code:u8,previous:f32,current:f32,forward:[f64;2])->Option<[f64;3]>{
  if !previous.is_finite()||!current.is_finite()||current<previous{return None}
  let a=root(code,previous)?;let b=root(code,current)?;
  let length=forward[0].hypot(forward[1]);if !length.is_finite()||length<0.001{return None}
  let f=[forward[0]/length,forward[1]/length];
  let side=f64::from(a[0]-b[0])/16.;let front=f64::from(a[2]-b[2])/16.;
- let mut d=[-f[1]*side+f[0]*front,0.,f[0]*side+f[1]*front];
- let n=d[0].hypot(d[2]);if n>0.55{d=d.map(|v|v*0.55/n);}
- if d[0].hypot(d[2])<0.0001{return None}Some(d)
+ let y=if super::rig_combo::vertical(code){f64::from(b[1]-a[1])/16.*vertical_sign(code)}else{0.};
+ let mut d=[-f[1]*side+f[0]*front,y.clamp(-0.5,0.5),f[0]*side+f[1]*front];
+ let n=d[0].hypot(d[2]);if n>0.55{d[0]*=0.55/n;d[2]*=0.55/n;}
+ if d[0].hypot(d[2]).hypot(d[1])<0.0001{return None}Some(d)
+}
+// Closing range available before the last authored damage window closes.
+// Cap it to prevent huge aggro lurches due to a source clip's extreme points.
+pub fn closing_distance(code:u8,end:u8)->f64{
+ let (Some(a),Some(b))=(root(code,0.),root(code,f32::from(end)))else{return 0.};
+ (f64::from(a[2]-b[2])/16.).clamp(0.,3.)
 }
 #[test]fn source_root_motion_does_not_reverse_during_recovery(){
  let first=root(70,0.).unwrap();let mut last=first[2];
  for t in 1..=20{let f=root(70,t as f32).unwrap();assert!(f[2]<=last+1e-5);last=f[2];}
  assert!(last<first[2]);let d=root_delta(70,0.,1.,[0.,1.]).unwrap();assert!(d[2]>0.);assert!(d[0].hypot(d[2])<=0.55);
  assert!(root_delta(70,1.,0.,[0.,1.]).is_none());
+ assert!(root_delta(187,4.,5.,[0.,1.]).unwrap()[1]>0.);
 }
 #[test]fn all_normal_clips_have_actual_upstream_tracks(){
  let mut n=0;for code in 64..=171{if let Some(spec)=super::rig_combo::by_code(code){
@@ -94,7 +114,7 @@ pub fn root_delta(code:u8,previous:f32,current:f32,forward:[f64;2])->Option<[f64
   assert!(p.get(Anchor::Body).pos.iter().all(|v|v.is_finite()));
   assert!(q.get(Anchor::RightArm).rot.iter().all(|v|v.is_finite()));n+=1;
  }}assert_eq!(n,86);
- for code in 172..=183{assert!(sample(code,0.).is_some());assert!(sample(code,8.).is_some());}
+ for code in 172..=219{assert!(sample(code,0.).is_some());assert!(sample(code,8.).is_some());}
  assert!(sample(0,0.).is_none());assert!(sample(255,1.).is_none());assert!(sample(70,f32::NAN).is_none());
 }
 #[test]fn basic_attack_one_matches_source_keyframes(){

@@ -122,7 +122,7 @@ fn launch(h:&mut dyn ServerHost,p:PlayerRef,hand:usize,tool:&ItemStack,angle:f64
   if let Some(Tag::Int(n))=max{if n>0&&gun_stack.damage_component().unwrap_or(0).saturating_add(1)>=n as u32{msg(h,p,"钩爪枪耐久不足，请先取回绑定的镐再修理");return None}}
  }
  let id=Identifier::parse_namespaced(KIND)?;
- let ammo=super::make_stack(h,"annoying_villagers_nclr:hook_skill_projectile")?;
+ let ammo=super::make_stack(h,"annoying_villagers_nclr:hook_gun_hook_ammo")?;
  let origin=hand_origin(h,o,hand)?;let dir=unit(yaw(o.view_vector(h)?,angle));
  let extra=o.velocity(h).map(|v|dot(v,dir).max(0.).min(4.)).unwrap_or(0.);
  let proj=h.spawn_projectile_from_rotation(l,&id,&ammo,0.,SPEED as f32,0.)?.entity();

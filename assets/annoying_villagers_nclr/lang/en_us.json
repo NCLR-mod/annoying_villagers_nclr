@@ -382,5 +382,6 @@
   "item.annoying_villagers_nclr.combat_stance_manual": "Combat Stance Manual",
   "subtitles.annoying_villagers_nclr.blade_clash": "Blades clash",
   "subtitles.annoying_villagers_nclr.blade_hit": "Weapon impact",
-  "entity.annoying_villagers_nclr.hook_gun_hook": "Hook Gun Hook"
+  "entity.annoying_villagers_nclr.hook_gun_hook": "Hook Gun Hook",
+  "item.annoying_villagers_nclr.hook_gun_hook_ammo": "Hook Gun Hook (Internal)"
 }

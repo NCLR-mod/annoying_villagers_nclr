@@ -380,7 +380,7 @@ impl Story{
             // Tony collects the actual hooked dropped stack even on a
             // sneaking reel. Keep other owners' restricted pickup intact.
             if rod==Rod::Tony {
-              let candidate=target.and_then(|t|{let stack=host.item_entity(t)?.stack(host)?;Some(ItemTarget{entity:StickyTarget{id:t.id(),uuid:t.known_uuid(host)?},key:stack.item(),count:stack.count()})}).filter(|t|valid_return_item(host,p,*t).is_some());
+              let candidate=target.and_then(|t|{let stack=host.item_entity(t)?.stack(host)?;Some(ItemTarget{entity:StickyTarget{id:t.id(),uuid:t.uuid(host)?},key:stack.item(),count:stack.count()})}).filter(|t|valid_return_item(host,p,*t).is_some());
               if let Some(t)=candidate{if let Ok(mut s)=self.state.lock(){if let Some(a)=s.pending_reels.iter_mut().find(|a|a.owner==p.uuid()&&a.hook==hook.entity().id()){a.item=Some(t);}}}
             }
             if o.is_shift_key_down(host)==Some(true){return Some(Flow::Continue)}
@@ -398,7 +398,7 @@ impl Story{
               let Some(v)=source_impulse(rod,std::array::from_fn(|i|at[i]-eye[i]),o.velocity(host).unwrap_or([0.;3]),o.on_ground(host)==Some(true),true)else{return Some(Flow::Continue)};(o,v,true)
             };
             let living_target=host.living(mover).is_some();
-            if let Some(uuid)=mover.known_uuid(host){if let Ok(mut s)=self.state.lock(){if s.rod_impulses.len()<24&&!s.rod_impulses.iter().any(|a|a.owner==p.uuid()&&a.hook==hook.entity().id()){
+            if let Some(uuid)=mover.uuid(host){if let Ok(mut s)=self.state.lock(){if s.rod_impulses.len()<24&&!s.rod_impulses.iter().any(|a|a.owner==p.uuid()&&a.hook==hook.entity().id()){
               s.rod_impulses.push(RodImpulse{owner:p.uuid(),mover:mover.id(),mover_uuid:uuid,hook:hook.entity().id(),level,velocity,rod,self_plunge});
               if rod==Rod::Tony&&!self_plunge&&living_target{
                 if let Some(a)=s.pending_reels.iter_mut().find(|a|a.owner==p.uuid()&&a.hook==hook.entity().id()){a.sticky=Some(StickyTarget{id:mover.id(),uuid});}

@@ -70,7 +70,7 @@ struct BoltUse(DiamondBolt);
 #[mod_api::horizon_part]
 impl ItemPart for BoltUse{
  fn use_duration(&self,_:&dyn Host,e:&mut UseDurationEvent<'_>){e.duration=USE;}
- fn use_animation(&self,_:&dyn Host,e:&mut UseAnimationEvent<'_>){*e.animation=UseAnimation::Trident;}
+ fn use_animation(&self,_:&dyn ClientHost,e:&mut UseAnimationEvent<'_>){*e.animation=UseAnimation::Trident;}
  fn release_using(&self,side:HostSide,event:&mut ReleaseUsingEvent<'_>){
   let HostSide::Server(h)=side else{return};if event.used||event.time_left>USE-CHARGE||event.stack.item().id(h)!=ITEM{return}
   let Some(p)=(if let Some(id)=event.entity{h.players().server_players().into_iter().find(|p|p.entity().id()==id as u32)}else{h.players().acting_player()})else{return};
@@ -87,7 +87,7 @@ impl ItemPart for BoltUse{
    let (Some(level),Some(dir))=(o.level(h),o.view_vector(h))else{return};let Some(now)=level.game_time(h)else{return};
    if !self.0.state.lock().is_ok_and(|s|s.spins.len()<16||s.spins.contains_key(&p.uuid())){return}
    if p.game_mode(h)!=Some(GameMode::Creative){let _=l.hurt_and_break(h,slot(hand),1);}
-   let strength=3.*(1.+f64::from(riptide))/4.;let _=o.push(h,dir.map(|v|v*strength));if o.on_ground(h)==Some(true){let _=o.move_self(h,[0.,1.2,0.]);}
+   let strength=3.*(1.+f64::from(riptide))/4.;let mut velocity=dir.map(|v|v*strength);if o.on_ground(h)==Some(true){velocity[1]+=1.2;}let _=o.push(h,velocity);
    if let Ok(mut s)=self.0.state.lock(){s.spins.insert(p.uuid(),Spin{level,until:now+20});}
    let _=o.play_sound(h,match riptide{1=>"minecraft:item.trident.riptide_1",2=>"minecraft:item.trident.riptide_2",_=>"minecraft:item.trident.riptide_3"},1.,1.);
   }else if throw(h,p,hand,&held){let _=o.play_sound(h,"minecraft:item.trident.throw",1.,1.);}else{return}

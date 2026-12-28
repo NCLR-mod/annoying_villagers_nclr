@@ -46,7 +46,7 @@ pub(crate) fn spawn_pos(h:&dyn ServerHost,e:EntityRef)->Option<[f64;3]>{let (l,p
 pub(crate) fn fly(h:&mut dyn ServerHost,e:EntityRef,l:LevelRef,p:[f64;3],speed:f64){
     if !clear(h,l,p){return;}let Some(a)=e.position(h)else{return;};let d:[f64;3]=std::array::from_fn(|i|p[i]-a[i]);let n=d.iter().map(|v|v*v).sum::<f64>().sqrt();if !n.is_finite()||n<0.04{return;}
     let next=d.map(|v|v*(speed/n).min(1.));let q=std::array::from_fn(|i|a[i]+next[i]);if !clear(h,l,q){return;}
-    let _=e.move_self(h,next);let _=e.set_velocity(h,[0.;3]);let yaw=(-d[0].atan2(d[2])).to_degrees()as f32;let pitch=(-d[1].atan2(d[0].hypot(d[2]))).to_degrees()as f32;let _=e.set_rotation(h,yaw,pitch.clamp(-45.,45.));
+    let _=super::compat_fly_step(h,e,next);let _=e.set_velocity(h,[0.;3]);let yaw=(-d[0].atan2(d[2])).to_degrees()as f32;let pitch=(-d[1].atan2(d[0].hypot(d[2]))).to_degrees()as f32;let _=e.set_rotation(h,yaw,pitch.clamp(-45.,45.));
 }
 pub(crate) fn orbit(at:[f64;3],r:usize,n:i64,u:u128)->[f64;3]{let a=(n.rem_euclid(4000)as f64)*0.025+r as f64*std::f64::consts::TAU/3.+(u%628)as f64*0.01;[at[0]+a.cos()*10.,at[1]+12.+(a*1.7).sin()*2.,at[2]+a.sin()*10.]}
 pub(crate) fn body(h:&mut dyn ServerHost,e:EntityRef){if let Some(m)=h.mob(e){if m.no_ai(h)!=Some(true){let _=m.set_no_ai(h,true);}let _=m.set_persistence_required(h);let _=m.set_can_pick_up_loot(h,false);let _=m.set_target(h,None);}if e.no_gravity(h)!=Some(true){let _=e.set_no_gravity(h,true);}}

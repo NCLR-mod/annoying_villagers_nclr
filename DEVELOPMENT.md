@@ -1,5 +1,7 @@
 # 烦人的村民 NCLR 持续移植记录
 
+> 兼容性修复：从 preview.46 起，仅使用 [NCLR V2.2.1 私有 API 与真实标准库](NCLR_COMPATIBILITY.md)。下面的 c666da0 构建条目为历史记录，不能作为实际 NCLR 加载的证明。
+
 ## 目标与边界
 - 仓库：`NCLR-mod/annoying_villagers_nclr`（初始提交作者 youdaow，基线 `6707b6798cf9a13fcf2ed6c086e0d8c1cbbcae0b`，0.6.5）。不得混用另一个 `annoyingvillagers` 仓库。
 - 保持模组 ID、已有物品/实体 ID 与用户提供的已授权资源，继续实现玩法；仅参考公开且合法可取得的源代码、视频玩法与文档。新的第三方模型、贴图、音效需单独核实许可，不从网易客户端提取受限制内容。

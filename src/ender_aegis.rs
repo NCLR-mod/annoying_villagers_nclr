@@ -106,7 +106,7 @@ struct BoltUse(EnderAegis);
 #[mod_api::horizon_part]
 impl ItemPart for BoltUse{
  fn use_duration(&self,_:&dyn Host,e:&mut UseDurationEvent<'_>){e.duration=72000;}
- fn use_animation(&self,_:&dyn Host,e:&mut UseAnimationEvent<'_>){*e.animation=UseAnimation::Trident;}
+ fn use_animation(&self,_:&dyn ClientHost,e:&mut UseAnimationEvent<'_>){*e.animation=UseAnimation::Trident;}
  fn release_using(&self,side:HostSide,e:&mut ReleaseUsingEvent<'_>){
   let HostSide::Server(h)=side else{return};if e.used||e.entity.is_some(){return}let Some(p)=h.players().acting_player()else{return};let o=p.entity();if p.game_mode(h)==Some(GameMode::Spectator)||o.is_alive(h)!=Some(true){return}
   let Some(l)=h.living(o)else{return};let hand=self.0.state.lock().ok().and_then(|mut s|s.hands.remove(&p.uuid())).or_else(||l.used_item_hand(h)).unwrap_or(Hand::Main);let Some(n)=slot(h,p,hand)else{return};let Some(mut stack)=l.equipment(h,equip(hand)).filter(|s|s.item().id(h)==BOLT)else{return};

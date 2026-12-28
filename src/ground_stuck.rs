@@ -39,7 +39,7 @@ impl GroundStuck{
  pub fn register(&self,r:&mut dyn Registrar){if let Ok(mut p)=self.particles.lock(){*p=Some(r.particle_key("minecraft:ash"));}}
  pub fn observe(&self,h:&dyn Host,e:&mut ApplyEffectTickEvent<'_>){
   if e.effect.id(h)!=EFFECT{return}let t=e.holder.entity();let Some(uuid)=t.known_uuid(h)else{return};
-  if let Ok(mut s)=self.state.lock(){if s.knocked.contains_key(&t.id()){e.keep=false;return}if s.seen.len()<MAX||s.seen.contains_key(&t.id()){s.seen.insert(t.id(),(uuid,e.amplifier));}if s.active.get(&t.id()).is_some_and(|a|a.uuid==uuid){e.set_delta_movement([0.;3]);e.stop_navigation();}}
+  if let Ok(mut s)=self.state.lock(){if s.knocked.contains_key(&t.id()){e.keep=false;return}if s.seen.len()<MAX||s.seen.contains_key(&t.id()){s.seen.insert(t.id(),(uuid,e.amplifier));}/* Movement is stopped in server_tick, on the writable host. */}
  }
  pub fn anchored(&self,id:u32)->bool{self.state.lock().is_ok_and(|s|s.active.contains_key(&id))}
  pub fn pre(&self,e:&mut LivingDamagePreEvent<'_>){

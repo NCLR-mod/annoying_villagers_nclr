@@ -250,7 +250,7 @@ struct UseTrident(BlueTridents);
 impl ItemPart for UseTrident{
  fn tooltip(&self,_:&dyn ClientHost,e:&mut TooltipEvent<'_>){e.lines.push((Text::translate("tooltip.annoying_villagers_nclr.blue_storm",vec![Text::literal(energy(e.stack).to_string())]),0x55f7ffff));e.lines.push((Text::translate("tooltip.annoying_villagers_nclr.blue_controls",vec![]),0xaaaaaaff));}
  fn use_duration(&self,_:&dyn Host,e:&mut UseDurationEvent<'_>){e.duration=72000;}
- fn use_animation(&self,_:&dyn Host,e:&mut UseAnimationEvent<'_>){*e.animation=UseAnimation::Trident;}
+ fn use_animation(&self,_:&dyn ClientHost,e:&mut UseAnimationEvent<'_>){*e.animation=UseAnimation::Trident;}
  fn release_using(&self,side:HostSide,e:&mut ReleaseUsingEvent<'_>){
   let HostSide::Server(h)=side else{return};if e.used||e.time_left>71990{return}
   let Some(p)=(if let Some(id)=e.entity{h.players().server_players().into_iter().find(|p|p.entity().id()==id as u32)}else{h.players().acting_player()})else{return};let o=p.entity();

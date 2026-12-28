@@ -136,7 +136,7 @@ pub(crate) fn move_tool(h:&mut dyn ServerHost,e:EntityRef,level:LevelRef,target:
     if len>12.&&!released{let _=e.teleport_to(h,target,None);return;}
     let step=if released{1.4}else{0.9};
     let delta=d.map(|v|v*(step/len).min(1.));
-    let _=e.move_self(h,delta);let _=e.set_velocity(h,[0.;3]);
+    let _=super::compat_fly_step(h,e,delta);let _=e.set_velocity(h,[0.;3]);
     let yaw=(-d[0].atan2(d[2])).to_degrees() as f32;
     let pitch=(-d[1].atan2(d[0].hypot(d[2]))).to_degrees() as f32;
     let _=e.set_rotation(h,yaw,pitch);
@@ -163,7 +163,10 @@ pub(crate) fn strike(h:&mut dyn ServerHost,owner:EntityRef,weapon:EntityRef,targ
     if target.hurt(h,damage,amount,Some(if player{weapon}else{owner}),Some(owner))!=Some(true){return false;}
     let flame=stack.enchantments().iter().find(|(id,_)|id=="minecraft:fire_aspect").map(|(_,n)|*n).unwrap_or(0);
     if flame>0{let _=target.set_remaining_fire_ticks(h,(flame*80).min(320) as i32);}
-    if let Some(k)=resource.modify_knockback(h,target,"minecraft:mob_attack",Some(owner),Some(owner),0.).filter(|k|k.is_finite()&&*k>0.){
+    // NCLR Native26.3 does not expose EnchantmentHelper.modifyKnockback.
+    // Preserve vanilla Knockback I/II using the equipped stack's actual level;
+    // arbitrary data-driven enchantment knockback effects cannot be queried here.
+    if let Some(k)=stack.enchantments().iter().find(|(id,_)|id=="minecraft:knockback").map(|(_,n)|*n as f32).filter(|k|k.is_finite()&&*k>0.){
         if super::kind_of(h,target).as_deref()!=Some("minecraft:player"){
             let dx=b[0]-a[0];let dz=b[2]-a[2];let n=dx.hypot(dz).max(0.01);let strength=f64::from(k).min(5.)*0.18;
             let _=target.set_velocity(h,[dx/n*strength,0.2,dz/n*strength]);

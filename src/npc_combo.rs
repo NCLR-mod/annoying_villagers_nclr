@@ -2,7 +2,7 @@
 //! humanoid NPCs. The attack window, not start-of-animation, admits damage.
 use mod_api::*;
 use super::rig_combo::{self,Spec,Style};
-use std::{collections::HashMap,sync::Mutex};
+use std::{collections::{HashMap,HashSet},sync::Mutex};
 const MAX_ACTIVE:usize=24;
 const MAX_STATES:usize=128;
 const NORMALS_PER_CHAIN:u8=3;
@@ -25,7 +25,17 @@ impl State{
  fn start_next(&mut self,now:u64){self.spec=rig_combo::next(self.sig.style,self.next_index);self.next_index=(self.spec.index+1)%rig_combo::sequence(self.sig.style).len()as u8;self.chain+=1;self.start=now;self.attempted=0;self.visual=0;self.last=now;}
 }
 #[derive(Default)]
-pub struct Combos(Mutex<HashMap<u32,State>>);
+pub struct Combos{states:Mutex<HashMap<u32,State>>,active_ids:Mutex<HashSet<u32>>,authorized_hit:Mutex<Option<(u32,u32)>>}
+/// Humanoid vanilla-template raiders and most HIM forms can use the source
+/// combo controller. Keep dedicated flying/dragon/giant controllers intact.
+pub fn supports_actor(k:&str)->bool{
+ super::npc(k)&&!super::golem_actor(k)&&!matches!(k,
+ "annoying_villagers_nclr:null"|"annoying_villagers_nclr:blue_demon"|
+ "annoying_villagers_nclr:reaper_herobrine"|"annoying_villagers_nclr:warden_herobrine")
+}
+fn native_duplicate(active:bool,authorized:Option<(u32,u32)>,attacker:u32,target:u32)->bool{
+ active&&authorized!=Some((attacker,target))
+}
 pub fn approach_reach(h:&dyn Host,e:EntityRef,kind:&str)->f64{signature(h,e,kind).map_or(2.8,|s|rig_combo::reach(s.style))}
 fn target_valid(h:&dyn ServerHost,o:EntityRef,t:EntityRef)->bool{
  t.id()!=o.id()&&o.is_alive(h)==Some(true)&&t.is_alive(h)==Some(true)&&o.level(h)==t.level(h)&&super::skills::safe_target(h,t)&&!super::friends(h,o,t)&&h.living(t).is_some()
@@ -40,15 +50,24 @@ fn face(h:&mut dyn ServerHost,o:EntityRef,t:EntityRef){
 }
 fn start_pose(h:&mut dyn ServerHost,o:EntityRef,t:EntityRef,spec:Spec){face(h,o,t);super::poses::send(h,o,spec.code);}
 impl Combos{
- pub fn reset(&self){if let Ok(mut m)=self.0.lock(){m.clear();}}
- pub fn busy(&self,h:&dyn Host,o:EntityRef)->bool{self.0.lock().is_ok_and(|s|s.get(&o.id()).is_some_and(|v|v.active&&o.known_uuid(h)==Some(v.owner)))}
+ pub fn reset(&self){if let Ok(mut m)=self.states.lock(){m.clear();}if let Ok(mut m)=self.active_ids.lock(){m.clear();}if let Ok(mut v)=self.authorized_hit.lock(){*v=None;}}
+ /// Suppress only native melee for an actor currently controlled by the rig;
+ /// every actual scheduled hit has a one-call authorization keyed to victim.
+ pub fn duplicate_damage(&self,e:&LivingIncomingDamageEvent<'_>)->bool{
+  if e.source.causing<=0||e.source.causing!=e.source.direct||e.entity<=0||!matches!(e.source.damage_type,"minecraft:mob_attack"|"minecraft:mob_attack_no_aggro"){return false}
+  let a=e.source.causing as u32;let t=e.entity as u32;
+  let active=self.active_ids.lock().is_ok_and(|ids|ids.contains(&a));
+  let allowed=self.authorized_hit.lock().ok().and_then(|v|*v);
+  native_duplicate(active,allowed,a,t)
+ }
+ pub fn busy(&self,h:&dyn Host,o:EntityRef)->bool{self.states.lock().is_ok_and(|s|s.get(&o.id()).is_some_and(|v|v.active&&o.known_uuid(h)==Some(v.owner)))}
  /// False means the actor is not a valid combo actor or global capacity is
  /// occupied. It must not fall through into an instant melee strike.
  pub fn begin(&self,h:&mut dyn ServerHost,o:EntityRef,t:EntityRef,kind:&str,now:u64,damage:f32)->bool{
   let (Some(owner),Some(target),Some(sig))=(o.known_uuid(h),t.known_uuid(h),signature(h,o,kind))else{return false};
   if !target_valid(h,o,t)||!in_reach(h,o,t,sig.style)||!damage.is_finite()||damage<=0.{return false}
   let spec={
-   let Ok(mut map)=self.0.lock()else{return false};
+   let Ok(mut map)=self.states.lock()else{return false};
    if map.get(&o.id()).is_some_and(|s|s.active&&s.owner==owner){return true}
    if map.values().filter(|v|v.active).count()>=MAX_ACTIVE{return false}
    if map.len()>=MAX_STATES{map.retain(|_,v|v.active||now.saturating_sub(v.last)<1200);}
@@ -58,10 +77,11 @@ impl Combos{
    map.insert(o.id(),State{owner,target_id:t.id(),target,kind:kind.into(),sig,spec,start:now,chain:1,next_index,attempted:0,visual:0,active:true,last:now,damage});
    spec
   };
+  if let Ok(mut ids)=self.active_ids.lock(){ids.insert(o.id());}
   start_pose(h,o,t,spec);true
  }
  pub fn tick(&self,h:&mut dyn ServerHost,now:u64,blocked:impl Fn(&dyn ServerHost,EntityRef)->bool){
-  let mut map=self.0.lock().map(|mut q|std::mem::take(&mut *q)).unwrap_or_default();
+  let mut map=self.states.lock().map(|mut q|std::mem::take(&mut *q)).unwrap_or_default();
   map.retain(|id,s|{
    if !s.active{return now.saturating_sub(s.last)<1200}
    let Some(o)=h.entity(*id).filter(|e|e.known_uuid(h)==Some(s.owner)&&e.is_alive(h)==Some(true))else{return false};
@@ -88,7 +108,10 @@ impl Combos{
      // contact windows. No extra damage from a merely decorative swing.
      let finisher=s.chain==NORMALS_PER_CHAIN&&s.kind=="annoying_villagers_nclr:steve";
      let damage=if finisher{12.0}else{s.damage}/s.spec.windows.len()as f32;
-     if t.hurt(h,"minecraft:mob_attack",damage,Some(o),Some(o))==Some(true)&&finisher{let _=t.push(h,[0.,0.32,0.]);}
+     if let Ok(mut permit)=self.authorized_hit.lock(){*permit=Some((o.id(),t.id()));}
+     let hit=t.hurt(h,"minecraft:mob_attack",damage,Some(o),Some(o))==Some(true);
+     if let Ok(mut permit)=self.authorized_hit.lock(){*permit=None;}
+     if hit&&finisher{let _=t.push(h,[0.,0.32,0.]);}
     }
    }
    if s.chain_ready(now)&&in_reach(h,o,t,s.sig.style){
@@ -98,7 +121,8 @@ impl Combos{
    }
    true
   });
-  if let Ok(mut q)=self.0.lock(){q.extend(map);}
+  if let Ok(mut ids)=self.active_ids.lock(){*ids=map.iter().filter(|(_,s)|s.active).map(|(&id,_)|id).collect();}
+  if let Ok(mut q)=self.states.lock(){q.extend(map);}
  }
 }
 #[cfg(test)]
@@ -111,6 +135,11 @@ mod tests{
   assert!(!s.chain_ready(107));assert!(s.chain_ready(108));s.start_next(108);
   assert_eq!((s.chain,s.spec.index,s.attempted),(2,1,0));assert!(s.chain_ready(116));s.start_next(116);
   assert_eq!((s.chain,s.spec.index),(3,2));assert!(!s.chain_ready(121));assert!(!s.finished(127));assert!(s.finished(128));
+ }
+ #[test]fn native_damage_gate_preserves_only_authorized_contact(){
+  assert!(supports_actor(crate::RAIDER));assert!(supports_actor("annoying_villagers_nclr:shadow_herobrine"));
+  assert!(!supports_actor(crate::IRON));assert!(!supports_actor("annoying_villagers_nclr:null"));assert!(!supports_actor("annoying_villagers_nclr:blue_demon"));
+  assert!(native_duplicate(true,None,7,8));assert!(!native_duplicate(true,Some((7,8)),7,8));assert!(native_duplicate(true,Some((7,9)),7,8));assert!(!native_duplicate(false,None,7,8));
  }
  #[test]fn weapon_signature_and_dual_classification(){
   assert_eq!(rig_combo::classify("minecraft:iron_sword","minecraft:diamond_sword","x"),Style::DualBasic);

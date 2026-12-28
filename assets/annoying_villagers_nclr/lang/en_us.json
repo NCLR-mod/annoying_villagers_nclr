@@ -367,5 +367,13 @@
   "entity.annoying_villagers_nclr.animation_mrfudgemonkeyz": "MrFudgeMonkeyz",
   "item.annoying_villagers_nclr.animation_mrfudgemonkeyz_spawn_egg": "MrFudgeMonkeyz Spawn Egg",
   "entity.annoying_villagers_nclr.animation_grave": "Grave",
-  "item.annoying_villagers_nclr.animation_grave_spawn_egg": "Grave Spawn Egg"
+  "item.annoying_villagers_nclr.animation_grave_spawn_egg": "Grave Spawn Egg",
+  "entity.annoying_villagers_nclr.animation_mustard_hotdog": "Hot Dog · Flame Golem",
+  "item.annoying_villagers_nclr.animation_mustard_hotdog_spawn_egg": "Hot Dog · Flame Golem Spawn Egg",
+  "entity.annoying_villagers_nclr.animation_mustard_blueberry": "Blueberry · Enchanted Golem",
+  "item.annoying_villagers_nclr.animation_mustard_blueberry_spawn_egg": "Blueberry · Enchanted Golem Spawn Egg",
+  "entity.annoying_villagers_nclr.animation_mustard_doug": "Doug · Obsidian Guard",
+  "item.annoying_villagers_nclr.animation_mustard_doug_spawn_egg": "Doug · Obsidian Guard Spawn Egg",
+  "entity.annoying_villagers_nclr.animation_mustard_netherite": "Mustard · Netherite Golem",
+  "item.annoying_villagers_nclr.animation_mustard_netherite_spawn_egg": "Mustard · Netherite Golem Spawn Egg"
 }

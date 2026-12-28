@@ -6,6 +6,10 @@ fn theme(id: &str) -> Option<(&'static str, BossBarColor)> {
     Some(match id.strip_prefix("annoying_villagers_nclr:")? {
         "animation_entity_303" => ("实体303 · 心相试炼", White),
         "animation_grave" => ("格雷夫 · 反抗军", Red),
+        "animation_mustard_hotdog" => ("热狗 · 烈焰傀儡", Red),
+        "animation_mustard_blueberry" => ("蓝莓 · 附魔傀儡", Blue),
+        "animation_mustard_doug" => ("道格 · 黑曜石护卫", Purple),
+        "animation_mustard_netherite" => ("芥末 · 下界合金傀儡", White),
         "animation_mustard" => ("芥末 · 傀儡研究者", Blue),
         "animation_joe" => ("河豚乔 · 海洋之力", Yellow),
         "animation_notch" => ("Notch · 创世神", White),

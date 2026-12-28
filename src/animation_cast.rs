@@ -5,6 +5,10 @@ use std::{collections::{HashMap,HashSet},sync::Mutex};
 use super::Team;
 pub const MUSTARD:&str="annoying_villagers_nclr:animation_mustard";
 pub const CONSTRUCT:&str="annoying_villagers_nclr:animation_mustard_golem";
+pub const HOTDOG:&str="annoying_villagers_nclr:animation_mustard_hotdog";
+pub const BERRY:&str="annoying_villagers_nclr:animation_mustard_blueberry";
+pub const DOUG:&str="annoying_villagers_nclr:animation_mustard_doug";
+pub const NETHERITE:&str="annoying_villagers_nclr:animation_mustard_netherite";
 pub const JOE:&str="annoying_villagers_nclr:animation_joe";
 pub const NOTCH:&str="annoying_villagers_nclr:animation_notch";
 pub const RED:&str="annoying_villagers_nclr:animation_red_zombie";
@@ -21,10 +25,10 @@ const MAX_CASTS:usize=16;
 const MAX_COOLDOWNS:usize=128;
 const MAX_HITS:usize=32;
 #[derive(Clone,Copy,Debug,PartialEq,Eq)]enum Group{Exile,Undead,Creator,Joe,Royal,Boop,Mentor,Rebel}
-fn group(k:&str)->Option<Group>{Some(match k{MUSTARD|CONSTRUCT=>Group::Exile,RED|SOLDIER=>Group::Undead,NOTCH|DINNERBONE=>Group::Creator,JOE=>Group::Joe,KING=>Group::Royal,BOOP|FUDGE=>Group::Boop,ENTITY_303=>Group::Mentor,GRAVE=>Group::Rebel,_=>return None})}
+fn group(k:&str)->Option<Group>{Some(match k{MUSTARD|CONSTRUCT|HOTDOG|BERRY|DOUG|NETHERITE=>Group::Exile,RED|SOLDIER=>Group::Undead,NOTCH|DINNERBONE=>Group::Creator,JOE=>Group::Joe,KING=>Group::Royal,BOOP|FUDGE=>Group::Boop,ENTITY_303=>Group::Mentor,GRAVE=>Group::Rebel,_=>return None})}
 pub fn manual(k:&str)->bool{group(k).is_some()}
 pub fn team(k:&str)->Option<Team>{Some(match group(k)?{Group::Royal=>Team::Guard,Group::Boop=>Team::Players,Group::Undead|Group::Rebel=>Team::Raider,_=>Team::Special})}
-pub fn golem(k:&str)->bool{k==CONSTRUCT}
+pub fn golem(k:&str)->bool{matches!(k,CONSTRUCT|HOTDOG|BERRY|DOUG|NETHERITE)}
 fn hard_allies(a:&str,b:&str)->bool{
  if let (Some(x),Some(y))=(group(a),group(b)){return x==y||matches!((x,y),(Group::Joe,Group::Exile)|(Group::Exile,Group::Joe)|(Group::Creator,Group::Boop)|(Group::Boop,Group::Creator))}
  match group(a).or_else(||group(b)){
@@ -65,15 +69,15 @@ pub fn friendly(a:&str,b:&str)->Option<bool>{
  if !manual(a)&&!manual(b){None}else{Some(hard_allies(a,b)||(!proactive(a,b)&&!proactive(b,a)))}
 }
 pub fn kit(k:&str)->Option<(&'static str,Option<&'static str>)>{Some(match k{
- MUSTARD=>("minecraft:iron_ingot",None),CONSTRUCT|JOE|DINNERBONE|BOOP=>("minecraft:air",None),
+ MUSTARD=>("minecraft:iron_ingot",None),CONSTRUCT|HOTDOG|BERRY|DOUG|NETHERITE|JOE|DINNERBONE|BOOP=>("minecraft:air",None),
  NOTCH=>("annoying_villagers_nclr:bedrock_weapon",None),RED=>("minecraft:iron_sword",None),
  SOLDIER=>("minecraft:stone_sword",None),KING=>("minecraft:golden_sword",None),ENTITY_303=>("minecraft:air",None),FUDGE=>("minecraft:chest",None),GRAVE=>("annoying_villagers_nclr:diamond_longsword",Some("minecraft:diamond_helmet")),_=>return None})}
-pub fn damage(k:&str)->Option<f32>{Some(match k{MUSTARD=>5.,CONSTRUCT=>15.,JOE=>9.,NOTCH=>12.,RED=>9.,SOLDIER=>5.,BOOP=>4.,DINNERBONE=>5.,KING=>8.,ENTITY_303=>12.,FUDGE=>5.,GRAVE=>10.,_=>return None})}
-#[derive(Clone,Copy,Debug,PartialEq,Eq)]enum Move{Forge,Slam,Inflate,Judgment,Command,Charge,Dance,Bless,Rally,Stasis,Chest,Ambush}
+pub fn damage(k:&str)->Option<f32>{Some(match k{MUSTARD=>5.,CONSTRUCT=>15.,HOTDOG=>12.,BERRY=>10.,DOUG=>9.,NETHERITE=>18.,JOE=>9.,NOTCH=>12.,RED=>9.,SOLDIER=>5.,BOOP=>4.,DINNERBONE=>5.,KING=>8.,ENTITY_303=>12.,FUDGE=>5.,GRAVE=>10.,_=>return None})}
+#[derive(Clone,Copy,Debug,PartialEq,Eq)]enum Move{Forge,Slam,Inflate,Judgment,Command,Charge,Dance,Bless,Rally,Stasis,Chest,Ambush,Flame,Arc,Bulwark,Crusher}
 impl Move{
- fn from(k:&str)->Option<Self>{Some(match k{MUSTARD=>Self::Forge,CONSTRUCT=>Self::Slam,JOE=>Self::Inflate,NOTCH=>Self::Judgment,RED=>Self::Command,SOLDIER=>Self::Charge,BOOP=>Self::Dance,DINNERBONE=>Self::Bless,KING=>Self::Rally,ENTITY_303=>Self::Stasis,FUDGE=>Self::Chest,GRAVE=>Self::Ambush,_=>return None})}
- fn params(self)->(u64,u64,f64){match self{Self::Forge=>(24,260,14.),Self::Slam=>(16,100,6.),Self::Inflate=>(24,120,8.),Self::Judgment=>(22,140,14.),Self::Command=>(18,200,12.),Self::Charge=>(10,70,6.),Self::Dance=>(12,100,8.),Self::Bless=>(20,160,12.),Self::Rally=>(20,180,10.),Self::Stasis=>(18,140,12.),Self::Chest=>(12,90,8.),Self::Ambush=>(14,110,10.)}}
- fn particle(self)->usize{match self{Self::Forge|Self::Slam=>0,Self::Inflate=>1,Self::Judgment|Self::Bless=>2,Self::Command|Self::Charge=>3,Self::Dance|Self::Rally=>4,Self::Stasis=>2,Self::Chest=>0,Self::Ambush=>3}}
+ fn from(k:&str)->Option<Self>{Some(match k{MUSTARD=>Self::Forge,CONSTRUCT=>Self::Slam,HOTDOG=>Self::Flame,BERRY=>Self::Arc,DOUG=>Self::Bulwark,NETHERITE=>Self::Crusher,JOE=>Self::Inflate,NOTCH=>Self::Judgment,RED=>Self::Command,SOLDIER=>Self::Charge,BOOP=>Self::Dance,DINNERBONE=>Self::Bless,KING=>Self::Rally,ENTITY_303=>Self::Stasis,FUDGE=>Self::Chest,GRAVE=>Self::Ambush,_=>return None})}
+ fn params(self)->(u64,u64,f64){match self{Self::Forge=>(24,180,14.),Self::Slam=>(16,100,6.),Self::Inflate=>(24,120,8.),Self::Judgment=>(22,140,14.),Self::Command=>(18,200,12.),Self::Charge=>(10,70,6.),Self::Dance=>(12,100,8.),Self::Bless=>(20,160,12.),Self::Rally=>(20,180,10.),Self::Stasis=>(18,140,12.),Self::Chest=>(12,90,8.),Self::Ambush=>(14,110,10.),Self::Flame=>(14,100,6.5),Self::Arc=>(12,85,12.),Self::Bulwark=>(12,85,5.),Self::Crusher=>(24,135,6.)}}
+ fn particle(self)->usize{match self{Self::Forge|Self::Slam=>0,Self::Inflate=>1,Self::Judgment|Self::Bless=>2,Self::Command|Self::Charge=>3,Self::Dance|Self::Rally=>4,Self::Stasis=>2,Self::Chest=>0,Self::Ambush=>3,Self::Flame=>5,Self::Arc=>2,Self::Bulwark=>4,Self::Crusher=>0}}
 }
 #[derive(Clone,Copy)]struct Cast{uuid:u128,id:u32,target:u128,level:LevelRef,start:u64,m:Move}
 #[derive(Default)]struct State{casts:HashMap<u128,Cast>,cooldowns:HashMap<u128,u64>}
@@ -82,7 +86,7 @@ fn valid(h:&dyn ServerHost,o:EntityRef,t:EntityRef)->bool{
  if o.id()==t.id()||o.level(h)!=t.level(h)||!super::skills::safe_target(h,t){return false}
  let (Some(a),Some(b))=(super::kind_of(h,o),super::kind_of(h,t))else{return false};
  if super::null_weapons::is_weapon(&b)||super::possession::corpse(&b)||super::elite_knocked::controlled(&b){return false}
- let retaliated=h.living(o).and_then(|l|l.last_attacker(h)).is_some_and(|e|e.id()==t.id());
+ let retaliated=h.living(o).and_then(|l|l.last_attacker(h)).is_some_and(|e|e.id()==t.id())||super::mustard_squad::owner_attacker(h,o).is_some_and(|e|e.id()==t.id());
  enemy(&a,&b,retaliated)==Some(true)
 }
 fn clear(h:&dyn ServerHost,o:EntityRef,t:EntityRef,l:LevelRef)->bool{
@@ -90,7 +94,8 @@ fn clear(h:&dyn ServerHost,o:EntityRef,t:EntityRef,l:LevelRef)->bool{
 }
 fn marker(h:&dyn Host,e:EntityRef,prefix:&str)->Option<String>{e.tags(h)?.into_iter().find_map(|t|t.strip_prefix(prefix).map(|x|x.to_owned()))}
 pub(crate) fn summon_owner(h:&dyn Host,e:EntityRef)->Option<u128>{u128::from_str_radix(&marker(h,e,OWNER)?,16).ok()}
-fn expire(h:&dyn Host,e:EntityRef)->Option<i64>{marker(h,e,UNTIL)?.parse().ok()}
+pub(crate) fn summon_until(h:&dyn Host,e:EntityRef)->Option<i64>{marker(h,e,UNTIL)?.parse().ok()}
+pub(crate) fn mark_summon(h:&mut dyn ServerHost,e:EntityRef,owner:u128,until:i64)->bool{e.add_tag(h,&format!("{OWNER}{owner:032x}"))&&e.add_tag(h,&format!("{UNTIL}{until}"))}
 fn scale(h:&mut dyn ServerHost,e:EntityRef,v:f64){if let Some(l)=h.living(e){let _=l.set_attribute_base(h,"minecraft:scale",v);}}
 fn summon(h:&mut dyn ServerHost,o:EntityRef,l:LevelRef,k:&str,a:[f64;3],limit:usize)->usize{
  let (Some(owner),Some(now),Some(near))=(o.known_uuid(h),l.game_time(h),l.entities_in(h,a.map(|n|n-22.),a.map(|n|n+22.)))else{return 0};
@@ -111,14 +116,30 @@ fn summon(h:&mut dyn ServerHost,o:EntityRef,l:LevelRef,k:&str,a:[f64;3],limit:us
 }
 impl Combat{
  pub fn reset(&self){if let Ok(mut s)=self.state.lock(){*s=State::default()}}
- pub fn register(&self,r:&mut dyn Registrar){if let Ok(mut k)=self.keys.lock(){*k=["minecraft:cloud","minecraft:splash","minecraft:electric_spark","minecraft:angry_villager","minecraft:happy_villager"].into_iter().map(|x|r.particle_key(x)).collect();}}
+ pub fn register(&self,r:&mut dyn Registrar){if let Ok(mut k)=self.keys.lock(){*k=["minecraft:cloud","minecraft:splash","minecraft:electric_spark","minecraft:angry_villager","minecraft:happy_villager","minecraft:flame"].into_iter().map(|x|r.particle_key(x)).collect();}}
  pub fn active(&self,h:&dyn Host,e:EntityRef)->bool{e.known_uuid(h).is_some_and(|u|self.state.lock().is_ok_and(|s|s.casts.contains_key(&u)))}
- pub fn observe(&self,h:&mut dyn ServerHost,e:EntityRef,k:&str)->bool{
+ pub fn observe(&self,h:&mut dyn ServerHost,e:EntityRef,k:&str,tick:u64)->bool{
   if !manual(k){return false}
-  if matches!(k,CONSTRUCT|SOLDIER){
-   if let Some(until)=expire(h,e){let now=e.level(h).and_then(|l|l.game_time(h));if now.is_some_and(|n|n>=until){let _=e.discard(h);return true}}
+  if golem(k)||k==SOLDIER{
+   if let Some(until)=summon_until(h,e){let now=e.level(h).and_then(|l|l.game_time(h));if now.is_some_and(|n|n>=until){let _=e.discard(h);return true}}
   }
   if k==JOE&&!self.active(h,e){scale(h,e,1.0);}
+  if golem(k)&&summon_owner(h,e).is_some()&&!self.active(h,e){
+   let Some(owner)=super::mustard_squad::owner(h,e)else{if let Some(m)=h.mob(e){let _=m.stop(h);let _=m.set_target(h,None);}return true};
+   let (Some(a),Some(b),Some(l),Some(m))=(e.position(h),owner.position(h),e.level(h),h.mob(e))else{return true};
+   if k==HOTDOG&&tick%20==0{super::story::effect(h,e,"minecraft:fire_resistance",45,0);}
+   if k==DOUG {
+    let _=m.set_target(h,None);
+    if super::dist2(a,b)>16.{let _=m.move_to(h,b,1.12);return true}
+    if tick%20==0{super::story::effect(h,owner,"minecraft:resistance",35,0);super::story::effect(h,e,"minecraft:resistance",35,0);}
+    if let Some(es)=l.entities_in(h,b.map(|x|x-5.5),b.map(|x|x+5.5)){
+      let target=es.into_iter().take(24).filter(|t|valid(h,e,*t)&&clear(h,e,*t,l)).filter_map(|t|Some((super::dist2(a,t.position(h)?),t))).filter(|(d,_)|*d<=25.).min_by(|x,y|x.0.total_cmp(&y.0)).map(|(_,t)|t);
+      if let Some(t)=target{if self.engage(h,e,k,t,tick){return true}}
+    }
+    let _=m.stop(h);return true
+   }
+   if super::dist2(a,b)>196.{let _=m.set_target(h,None);let _=m.move_to(h,b,1.12);return true}
+  }
   false
  }
  fn particles(&self,h:&mut dyn ServerHost,l:LevelRef,p:[f64;3],m:Move,n:i32,spread:f64){if let Some(k)=self.keys.lock().ok().and_then(|s|s.get(m.particle()).copied()){let _=l.send_particles(h,&ParticleOptions::simple(k),None,p,[spread;3],0.04,n);}}
@@ -136,7 +157,7 @@ impl Combat{
   if admit{
    super::poses::send(h,o,super::poses::STRIKE);
    if m==Move::Inflate{scale(h,o,2.6);}
-   let _=o.play_sound(h,match m{Move::Forge|Move::Slam=>"minecraft:entity.iron_golem.attack",Move::Inflate=>"minecraft:entity.puffer_fish.blow_up",Move::Judgment|Move::Bless|Move::Stasis=>"minecraft:block.beacon.activate",Move::Chest=>"minecraft:block.chest.open",Move::Command|Move::Charge=>"minecraft:entity.zombie.ambient",_=>"minecraft:entity.villager.celebrate"},0.9,0.85);
+   let _=o.play_sound(h,match m{Move::Forge|Move::Slam|Move::Bulwark|Move::Crusher=>"minecraft:entity.iron_golem.attack",Move::Flame=>"minecraft:item.firecharge.use",Move::Arc=>"annoying_villagers_nclr:electrify",Move::Inflate=>"minecraft:entity.puffer_fish.blow_up",Move::Judgment|Move::Bless|Move::Stasis=>"minecraft:block.beacon.activate",Move::Chest=>"minecraft:block.chest.open",Move::Command|Move::Charge=>"minecraft:entity.zombie.ambient",_=>"minecraft:entity.villager.celebrate"},0.9,0.85);
   }
   admit
  }
@@ -157,7 +178,7 @@ impl Combat{
    self.particles(h,c.level,[b[0],b[1]+0.7,b[2]],c.m,18,0.65);
    match c.m{
     Move::Forge|Move::Command=>{
-     let k=if c.m==Move::Forge{CONSTRUCT}else{SOLDIER};let n=summon(h,o,c.level,k,a,if c.m==Move::Forge{1}else{2});
+     let n=if c.m==Move::Forge{super::mustard_squad::summon(h,o,c.level,a)}else{summon(h,o,c.level,SOLDIER,a,2)};
      if n==0&&budget>0{budget-=1;let _=t.hurt(h,"minecraft:mob_attack",if c.m==Move::Forge{5.}else{7.},Some(o),Some(o));}
      super::story::effect(h,o,"minecraft:resistance",60,0);
     }
@@ -207,6 +228,35 @@ impl Combat{
      }
      if o.position(h).is_some_and(|p|super::dist2(p,b)<=3.5*3.5)&&clear(h,o,t,c.level){let _=t.hurt(h,"minecraft:mob_attack",10.,Some(o),Some(o));}else{super::story::effect(h,o,"minecraft:speed",40,0);}
     }
+    Move::Arc=>{
+     if budget==0{continue}budget-=1;let _=t.hurt(h,"minecraft:indirect_magic",10.,Some(o),Some(o));super::story::effect(h,t,"annoying_villagers_nclr:electrify",50,0);
+     let mut chain=HashSet::from([t.id()]);
+     if let Some(es)=c.level.entities_in(h,b.map(|x|x-4.),b.map(|x|x+4.)){
+      for e in es.into_iter().take(24){if budget==0||chain.len()>=3{break}
+       if !valid(h,o,e)||!clear(h,o,e,c.level)||!e.position(h).is_some_and(|p|super::dist2(b,p)<=16.)||!chain.insert(e.id()){continue}
+       budget-=1;let _=e.hurt(h,"minecraft:indirect_magic",5.,Some(o),Some(o));super::story::effect(h,e,"annoying_villagers_nclr:electrify",30,0);
+      }
+     }
+    }
+    Move::Flame|Move::Bulwark|Move::Crusher=>{
+     let radius=match c.m{Move::Flame=>6.5,Move::Bulwark=>5.,_=>6.};
+     if c.m==Move::Bulwark{if let Some(master)=super::mustard_squad::owner(h,o){if master.position(h).is_some_and(|p|super::dist2(a,p)<=36.){super::story::effect(h,master,"minecraft:resistance",80,1);}}}
+     if c.m==Move::Flame{super::story::effect(h,o,"minecraft:fire_resistance",80,0);}
+     self.particles(h,c.level,[a[0],a[1]+0.6,a[2]],c.m,26,radius*0.45);
+     let mut seen=HashSet::new();
+     if let Some(es)=c.level.entities_in(h,[a[0]-radius,a[1]-2.,a[2]-radius],[a[0]+radius,a[1]+3.,a[2]+radius]){
+      for e in es.into_iter().take(24){if budget==0{break}
+       if !valid(h,o,e)||!clear(h,o,e,c.level)||!seen.insert(e.id()){continue}
+       let Some(p)=e.position(h)else{continue};let x=p[0]-a[0];let z=p[2]-a[2];let d=x.hypot(z);if d>radius{continue}
+       budget-=1;let dmg=match c.m{Move::Flame=>9.,Move::Bulwark=>5.,_=>19.};
+       if e.hurt(h,"minecraft:mob_attack",dmg,Some(o),Some(o))==Some(true){
+        let f=if c.m==Move::Bulwark{1.45}else{0.85};let _=e.push(h,[x/d.max(0.05)*f,if c.m==Move::Crusher{0.7}else{0.25},z/d.max(0.05)*f]);
+        if c.m==Move::Flame{let fire=e.fire_ticks(h).unwrap_or(0).max(80);let _=e.set_remaining_fire_ticks(h,fire);}
+        if c.m==Move::Crusher{super::story::effect(h,e,"minecraft:slowness",40,1);}
+       }
+      }
+     }
+    }
     Move::Slam|Move::Inflate=>{
      let radius=if c.m==Move::Inflate{7.}else{5.};let mut seen=HashSet::new();
      self.particles(h,c.level,[a[0],a[1]+0.6,a[2]],c.m,28,radius*0.6);
@@ -226,6 +276,7 @@ impl Combat{
 }
 #[test]fn animation_factions_and_roles(){
  assert_eq!(enemy(MUSTARD,CONSTRUCT,true),Some(false));
+ for k in [HOTDOG,BERRY,DOUG,NETHERITE]{assert!(golem(k));assert_eq!(enemy(MUSTARD,k,true),Some(false));assert_eq!(enemy(k,JOE,false),Some(false));assert!(Move::from(k).is_some());}
  assert_eq!(enemy(JOE,MUSTARD,false),Some(false));
  assert_eq!(enemy(NOTCH,"minecraft:player",false),Some(false));
  assert_eq!(enemy(NOTCH,"minecraft:player",true),Some(true));

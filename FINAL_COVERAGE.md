@@ -44,3 +44,5 @@
 2026-12-28 Preview.42 原动画独立角色扩展：新增9个实体与9个生成蛋，总注册260物品、89实体；本表的 Java 原版直接同名覆盖不变。详见 [ANIMATION_CAST_ZH.md](ANIMATION_CAST_ZH.md)。
 
 Preview.43：进一步增加实体303、MrFudgeMonkeyz、格雷夫；总注册263物品、92实体，仍保持原版注册覆盖。
+
+Preview.44 芥末多种傀儡：267物品、96实体，原版注册覆盖不变。

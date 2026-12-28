@@ -44,6 +44,7 @@ mod arsenal;
 mod bedrock_extras;
 mod bedrock_combat;
 mod animation_cast;
+mod mustard_squad;
 mod hazards;
 mod transport;
 mod snake;
@@ -249,7 +250,7 @@ impl Hooks for VillageCombat {
         if matches!(self.phases.death(host,event),Flow::Cancel){return Flow::Cancel}
         if matches!(self.greg.death(host,event),Flow::Cancel){return Flow::Cancel}
         let result=self.skills.death(host,event,self.progression.current());
-        if !matches!(result,Flow::Cancel){villager_society::death(host,event);self.signals.captain_death(host,event);self.elite_knocked.death(host,event);self.possession.death(host,event);self.equipment.capture(host,event);rare_spawn::death(host,event);self.heart.death(host,event);self.null_arms.death(host,event);self.null_skeletons.death(host,event);self.reaper_dragons.death(host,event);self.blue_sauces.death(host,event);invasion::death(host,event);}
+        if !matches!(result,Flow::Cancel){mustard_squad::died(host,event);villager_society::death(host,event);self.signals.captain_death(host,event);self.elite_knocked.death(host,event);self.possession.death(host,event);self.equipment.capture(host,event);rare_spawn::death(host,event);self.heart.death(host,event);self.null_arms.death(host,event);self.null_skeletons.death(host,event);self.reaper_dragons.death(host,event);self.blue_sauces.death(host,event);invasion::death(host,event);}
         result
     }
     fn get_equipment_drop_chance(&self,host:&mut dyn ServerHost,event:&mut mod_api::GetEquipmentDropChanceEvent<'_>){if matches!(event.kind,blue_sauces::BBQ|blue_phase::BLUE){event.chance=blue_sauces::BlueSauces::drop_chance(host,event);}else if elite_knocked::controlled(event.kind)||elite_knocked::delayed_drop(host,event){event.chance=0.0;}else if possession::corpse(event.kind){event.chance=possession::drop_chance(host,event);}else if null_weapons::is_weapon(event.kind)||(event.kind==null_skeletons::KIND||matches!(event.kind,reaper_dragons::DRAGON|reaper_dragons::CRYSTAL)){event.chance=0.0;}else{self.equipment.drop_chance(host,event)}}
@@ -371,7 +372,7 @@ impl Hooks for VillageCombat {
                 // Scripted transition is advanced separately; no ordinary AI while
                 // an entity has been immobilised or is riding another entity.
                 if tick%10==0 && ((kind=="annoying_villagers_nclr:blue_demon"&&self.blue_phase.active(host,*entity))||self.story.observe(host,*entity,kind,&nearby)){continue;}
-                if self.animation_cast.observe(host,*entity,kind)||self.animation_cast.active(host,*entity){continue;}
+                if self.animation_cast.observe(host,*entity,kind,tick)||self.animation_cast.active(host,*entity){continue;}
                 if self.elite_knocked.protect_guard(host,*entity)||self.null_hole.active(host,*entity)||self.snakes.active(host,*entity)||self.legendary.active(host,*entity)||self.bedrock_combat.active(host,*entity){continue;}
                 if hero_life::hero(kind){self.hero_life.observe(host,*entity);if self.hero_life.transforming(host,*entity){continue;}}
                 self.null_arms.observe(host,*entity,kind);
@@ -381,7 +382,7 @@ impl Hooks for VillageCombat {
                 if (kind!=IRON&&!bedrock_extras::golem(kind)&&self.elite.intercept(host,*entity,kind,&shots,tick,&self.shields))||tick%10!=0{continue}
                 if kind=="annoying_villagers_nclr:blue_demon"{if entity.vehicle(host).is_some(){continue}if entity.is_in_water(host)==Some(true){story::effect(host,*entity,"minecraft:dolphins_grace",30,0);story::effect(host,*entity,"minecraft:water_breathing",30,0);}}
                 let mut target=None;
-                let retaliate=host.living(*entity).and_then(|l|l.last_attacker(host)).or_else(||story::Story::partner(host,*entity,&nearby).and_then(|p|host.living(p)).and_then(|l|l.last_attacker(host))).map(|e|e.id());
+                let retaliate=host.living(*entity).and_then(|l|l.last_attacker(host)).or_else(||mustard_squad::owner_attacker(host,*entity)).or_else(||story::Story::partner(host,*entity,&nearby).and_then(|p|host.living(p)).and_then(|l|l.last_attacker(host))).map(|e|e.id());
                 let tier=tiers::tier(kind);
                 let mut rank=0;
                 let mut best=f64::INFINITY;

@@ -4,6 +4,12 @@ const PREFIX: &str = "annoying_villagers_nclr:encounter/";
 fn theme(id: &str) -> Option<(&'static str, BossBarColor)> {
     use BossBarColor::*;
     Some(match id.strip_prefix("annoying_villagers_nclr:")? {
+        "animation_mustard" => ("芥末 · 傀儡研究者", Blue),
+        "animation_joe" => ("河豚乔 · 海洋之力", Yellow),
+        "animation_notch" => ("Notch · 创世神", White),
+        "animation_red_zombie" => ("红衣僵尸 · 指挥官", Red),
+        "animation_villager_king" => ("村民国王", Yellow),
+        "animation_dinnerbone" => ("Dinnerbone · 创世神", Purple),
         "angry_steve" => ("史蒂夫 · 暴怒", Red),
         "steve" => ("史蒂夫 · 传奇之剑", Yellow),
         "blue_demon" => ("蓝魔 · 雷霆", Blue),

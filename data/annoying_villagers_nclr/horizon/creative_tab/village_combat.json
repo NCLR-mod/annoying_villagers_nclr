@@ -202,6 +202,15 @@
     "annoying_villagers_nclr:bedrock_illager_mage_spawn_egg",
     "annoying_villagers_nclr:bedrock_illager_igniter_spawn_egg",
     "annoying_villagers_nclr:bedrock_illager_guard_spawn_egg",
-    "annoying_villagers_nclr:bedrock_squall_golem_spawn_egg"
+    "annoying_villagers_nclr:bedrock_squall_golem_spawn_egg",
+    "annoying_villagers_nclr:animation_mustard_spawn_egg",
+    "annoying_villagers_nclr:animation_mustard_golem_spawn_egg",
+    "annoying_villagers_nclr:animation_joe_spawn_egg",
+    "annoying_villagers_nclr:animation_notch_spawn_egg",
+    "annoying_villagers_nclr:animation_red_zombie_spawn_egg",
+    "annoying_villagers_nclr:animation_trained_zombie_spawn_egg",
+    "annoying_villagers_nclr:animation_boop_spawn_egg",
+    "annoying_villagers_nclr:animation_dinnerbone_spawn_egg",
+    "annoying_villagers_nclr:animation_villager_king_spawn_egg"
   ]
 }

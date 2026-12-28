@@ -5,7 +5,7 @@
 use mod_api::*;
 use std::{collections::{HashMap,VecDeque},sync::{Arc,Mutex}};
 const GUN:&str="annoying_villagers_nclr:hook_gun";
-const KIND:&str="annoying_villagers_nclr:hook_gun_hook";
+pub(crate) const KIND:&str="annoying_villagers_nclr:hook_gun_hook";
 const FX:&str="annoying_villagers_nclr:hook_gun_rope";
 const BOUND:&str="av_hook_bound_item";
 const TOKEN:&str="av_hook_launch_token";
@@ -209,25 +209,26 @@ enum Phase{Flight{id:u32,uuid:Option<u128>,until:u64},Anchor{block:[i32;3],until
 struct Hook{owner:u128,id:u32,level:LevelRef,hand:usize,tool:String,mode:Mode,token:String,phase:Phase,pos:V}
 #[derive(Clone,Copy)]struct Hit{projectile:u32,owner:u32,entity:Option<u32>,block:[i32;3],face:[i32;3],at:V}
 #[derive(Default)]struct State{hooks:Vec<Hook>,hits:VecDeque<Hit>,stale:VecDeque<u32>,now:u64}
-#[derive(Clone,Debug)]struct RopeFrame{owner:u32,hand:u8,phase:u8,start:V,end:V,tool:String}
+#[derive(Clone,Debug)]struct RopeFrame{owner:u32,hand:u8,phase:u8,start:V,end:V,tool:String,projectile:u32}
 impl RopeFrame{
  fn encode(&self)->Vec<u8>{
   let mut v=vec![self.hand,self.phase];v.extend(self.owner.to_le_bytes());
   for f in self.start.into_iter().chain(self.end){v.extend(f.to_le_bytes());}
-  v.push(self.tool.len()as u8);v.extend(self.tool.as_bytes());v
+  v.push(self.tool.len()as u8);v.extend(self.tool.as_bytes());v.extend(self.projectile.to_le_bytes());v
  }
  fn decode(b:&[u8])->Option<Self>{
   if b.len()<55||b[0]>1||b[1]>2{return None}
   let owner=u32::from_le_bytes(b[2..6].try_into().ok()?);if owner==0{return None}
   let f=|i:usize|f64::from_le_bytes(b[6+i*8..14+i*8].try_into().unwrap());
   let start=[f(0),f(1),f(2)];let end=[f(3),f(4),f(5)];
-  let n=usize::from(b[54]);if n==0||n>100||b.len()!=55+n{return None}
-  let tool=std::str::from_utf8(&b[55..]).ok()?.to_owned();
+  let n=usize::from(b[54]);if n==0||n>100||!(b.len()==55+n||b.len()==59+n){return None}
+  let tool=std::str::from_utf8(&b[55..55+n]).ok()?.to_owned();
+  let projectile=if b.len()==59+n{u32::from_le_bytes(b[55+n..59+n].try_into().ok()?)}else{0};
   if Identifier::parse_namespaced(&tool).is_none()||start.into_iter().chain(end).any(|v|!v.is_finite()||v.abs()>30_000_100.)||len(sub(end,start))>DESPAWN+4.{return None}
-  Some(Self{owner,hand:b[0],phase:b[1],start,end,tool})
+  Some(Self{owner,hand:b[0],phase:b[1],start,end,tool,projectile})
  }
 }
-#[derive(Clone)]struct Visual{frame:RopeFrame,dim:String,tick:i64,model:Option<ModelRef>}
+#[derive(Clone)]struct Visual{frame:RopeFrame,dim:String,tick:i64,model:Option<ModelRef>,stack:Option<ItemStack>,blockish:bool,sharp:bool}
 #[derive(Default)]pub struct HookGun{state:Mutex<State>,visuals:Mutex<HashMap<(u32,u8),Visual>>}
 fn current_gun(h:&dyn ServerHost,p:PlayerRef,hand:usize)->Option<ItemStack>{held(h,p,slot(h,p,hand)?).filter(|s|gun(s,h))}
 fn token(h:&dyn Host,s:&ItemStack)->Option<String>{
@@ -390,7 +391,7 @@ impl HookGun{
  }
  fn visualize(h:&mut dyn ServerHost,o:EntityRef,hook:&Hook){
   let Some(start)=hand_origin(h,o,hook.hand)else{return};
-  let f=RopeFrame{owner:o.id(),hand:hook.hand as u8,phase:match hook.phase{Phase::Flight{..}=>0,Phase::Anchor{..}=>1,Phase::Returning=>2},start,end:hook.pos,tool:hook.tool.clone()};
+  let f=RopeFrame{owner:o.id(),hand:hook.hand as u8,phase:match hook.phase{Phase::Flight{..}=>0,Phase::Anchor{..}=>1,Phase::Returning=>2},start,end:hook.pos,tool:hook.tool.clone(),projectile:match hook.phase{Phase::Flight{id,..}=>id,_=>0}};
   let b=f.encode();if RopeFrame::decode(&b).is_none(){return}
   let id=PayloadId(FX.into());for p in h.players().server_players().into_iter().take(16){
    if p.level(h)==Some(hook.level)&&p.entity().position(h).is_some_and(|at|super::dist2(at,start)<=48.*48.){let _=p.send_payload(h,&id,PayloadBytes(b.clone()));}
@@ -487,8 +488,9 @@ impl IPayloadHandler for HookGun{
   let(Ok(p),Ok(h))=(c.player(),c.client_host())else{return Ok(())};
   let Some(l)=p.level(h)else{return Ok(())};let Some(tick)=l.game_time(h)else{return Ok(())};let Some(dim)=l.dimension().id(h)else{return Ok(())};
   if !p.entity().position(h).is_some_and(|at|super::dist2(at,f.start)<=64.*64.){return Ok(())}
+  let stack=super::make_stack(h,&f.tool);let blockish=stack.as_ref().is_some_and(|s|h.item_block(s.item()).is_some());let sharp=stack.as_ref().and_then(|s|mode_for(h,s)).is_some_and(|m|matches!(m,Mode::Grapple|Mode::Weapon));
   let model=f.tool.split_once(':').and_then(|(ns,name)|Identifier::parse_namespaced(&format!("{ns}:item/{name}"))).and_then(|id|h.render_assets().model(&id).ok());
-  if let Ok(mut map)=self.visuals.lock(){map.retain(|_,v|v.dim==dim&&tick>=v.tick&&tick-v.tick<7);let key=(f.owner,f.hand);if map.len()<MAX_HOOKS||map.contains_key(&key){map.insert(key,Visual{frame:f,dim,tick,model});}}
+  if let Ok(mut map)=self.visuals.lock(){map.retain(|_,v|v.dim==dim&&tick>=v.tick&&tick-v.tick<7);let key=(f.owner,f.hand);if map.len()<MAX_HOOKS||map.contains_key(&key){map.insert(key,Visual{frame:f,dim,tick,model,stack,blockish,sharp});}}
   Ok(())
  }
 }
@@ -498,7 +500,7 @@ impl IPayloadHandler for HookGun{
  assert!(motor([4.,0.,0.],[0.;3],&[[10.,0.,0.]],false)[0]<=4.);
  assert!(motor([-1.,0.,0.],[0.;3],&[[35.,0.,0.]],false)[0]>0.);
  assert!((yaw([0.,0.,1.],20.)[0].abs()-20f64.to_radians().sin()).abs()<1e-9);
- let f=RopeFrame{owner:1,hand:0,phase:1,start:[0.;3],end:[30.,0.,0.],tool:"minecraft:iron_pickaxe".into()};
+ let f=RopeFrame{owner:1,hand:0,phase:1,start:[0.;3],end:[30.,0.,0.],tool:"minecraft:iron_pickaxe".into(),projectile:5};
  assert!(RopeFrame::decode(&f.encode()).is_some());let mut bad=f.clone();bad.end[0]=100.;assert!(RopeFrame::decode(&bad.encode()).is_none());
 }
 
@@ -512,7 +514,7 @@ impl IPayloadHandler for HookGun{
  assert_eq!(mode("minecraft:bucket"),None);
  assert_eq!(mode("minecraft:chest"),None);
  for tool in ["minecraft:snowball","minecraft:water_bucket","minecraft:shield"]{
-  let f=RopeFrame{owner:1,hand:1,phase:2,start:[0.;3],end:[4.,0.,0.],tool:tool.into()};
+  let f=RopeFrame{owner:1,hand:1,phase:2,start:[0.;3],end:[4.,0.,0.],tool:tool.into(),projectile:0};
   assert_eq!(RopeFrame::decode(&f.encode()).unwrap().tool,tool);
  }
 }
@@ -534,4 +536,24 @@ impl IPayloadHandler for HookGun{
  assert_eq!((0..32).map(|b|egg_count(0,b)).sum::<usize>(),35);
  assert_eq!(block_site([1,2,3],[0,1,0]),Some([1,3,3]));
  assert!(block_site([1,2,3],[1,1,0]).is_none());
+}
+
+/// Draw the actual registered item stack at the native projectile entity,
+/// rather than exposing the internal ammo's fixed diamond-pickaxe model.
+/// Native interpolated yaw/pitch and age are passed by the entity renderer.
+impl EntityRenderer for HookGun{
+ fn submit(&self,e:&EntityRenderState,d:&mut dyn BlockEntityDrawContext)->Result<(),String>{
+  let v=self.visuals.lock().ok().and_then(|m|m.values().find(|v|v.frame.phase==0&&v.frame.projectile==e.id).cloned());
+  let Some(v)=v else{return Ok(())};let Some(stack)=v.stack else{return Ok(())};
+  d.push();d.scale([0.8;3]);
+  d.rotate_about([0.,1.,0.],-e.yaw,[0.;3]);d.rotate_about([1.,0.,0.],e.pitch,[0.;3]);
+  if v.frame.tool=="minecraft:shield"{d.rotate_about([0.,1.,0.],180.,[0.;3]);}
+  else if v.sharp{d.rotate_about([0.,0.,1.],45.,[0.;3]);}
+  else if !v.blockish{d.rotate_about([0.,0.,1.],e.age*32.,[0.;3]);}
+  let _=d.item(&stack,ItemDisplayContext::Fixed,None,e.id as i32);d.pop();Ok(())
+ }
+}
+#[test]fn projectile_payload_compatible(){
+ let f=RopeFrame{owner:1,hand:0,phase:0,start:[0.;3],end:[3.,0.,0.],tool:"minecraft:iron_sword".into(),projectile:42};
+ let mut b=f.encode();assert_eq!(RopeFrame::decode(&b).unwrap().projectile,42);b.truncate(b.len()-4);assert_eq!(RopeFrame::decode(&b).unwrap().projectile,0);
 }

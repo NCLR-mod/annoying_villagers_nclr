@@ -370,3 +370,7 @@ Original HookUtil food gives nutrition health (or magic damage to targets in inv
 ### preview.63 HookGun eggs and native entity spawning
 
 HookUtil's actual egg interaction uses 1/8 chance of hatching, with a conditional 1/32 chance of four chicks rather than one; the port spawns native chickens with baby state. Real egg item is consumed even when nothing hatches. Bound spawn eggs resolve their actual entity_data ID (or matching vanilla spawn-egg ID), require the region to be loaded and player may_build/may_interact/may_use_item_at, use the native collision face or living target block and entity dimensions, and consume only if native spawning succeeds. Arbitrary extended entity_data that cannot be applied is refused, keeping the source stack intact. Existing world content and IDs are untouched.
+
+### preview.64 HookGun actual flying item presentation
+
+The hook projectile's native collision registration remains unchanged. Its item presentation is now a real ItemStack renderer keyed by the native projectile's network ID in the bounded per-hand rope message (decoder also understands the old message without an ID). It uses the engine's interpolated yaw, pitch, age and item model, with sharp-tool alignment, shield facing and ordinary non-block spin. Does not redraw new textures or display every item as the fixed internal pickaxe ammo. Rope and returning/anchored model stay separately depth-tested. Rendering follows native motion but still needs device-level visual validation.

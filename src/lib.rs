@@ -372,7 +372,7 @@ impl Hooks for VillageCombat {
     fn entity_shoot_bow(&self,host:&mut dyn ServerHost,event:&mut mod_api::EntityShootBowEvent<'_>){self.enchanted_arrows.shoot(host,event);}
     fn projectile_impact(&self,host:&mut dyn ServerHost,event:&mut mod_api::ProjectileImpactEvent<'_>)->Flow{if matches!(self.hook_gun.impact(host,event),Flow::Cancel)||matches!(self.player_dragon.impact(host,event),Flow::Cancel)||matches!(self.aegis.impact(host,event,&self.stun),Flow::Cancel)||matches!(self.blue_tridents.impact(host,event),Flow::Cancel){return Flow::Cancel;}self.rare_gear.impact(host,event);self.eggs.impact(event);self.story.impact(host,event);self.reaper_dragons.impact(host,event);self.enchanted_arrows.impact(host,event);self.obsidian_blocks.impact(host,event);if matches!(self.shadow.impact(host,event),Flow::Cancel){Flow::Cancel}else{self.ranged.impact(host,event)}}
 
-    fn register_entity_renderers(&self,_:&mod_api::RegistrationContext,event:&mut mod_api::RegisterEntityRenderersEvent<'_>){self.skins.register(event);}
+    fn register_entity_renderers(&self,_:&mod_api::RegistrationContext,event:&mut mod_api::RegisterEntityRenderersEvent<'_>){self.skins.register(event);event.renderers.register(hook_gun::KIND.to_owned(),self.hook_gun.clone());}
     fn register_entity_render_state_modifiers(&self,_:&mod_api::RegistrationContext,event:&mut mod_api::RegisterEntityRenderStateModifiersEvent<'_>){self.skins.modifiers(event);}
 
     fn entity_join_level(&self, host: &mut dyn ServerHost, event: &mut EntityJoinLevelEvent<'_>) -> Flow {

@@ -27,7 +27,7 @@ fn unit(v:V)->V{let n=len(v);if n>1e-6{mul(v,1./n)}else{[0.;3]}}
 fn yaw(v:V,a:f64)->V{let (s,c)=a.to_radians().sin_cos();[v[0]*c-v[2]*s,v[1],v[0]*s+v[2]*c]}
 fn pickaxe(id:&str)->bool{id.ends_with("_pickaxe")&&Identifier::parse_namespaced(id).is_some()}
 #[derive(Clone,Copy,Debug,PartialEq,Eq)]
-enum Mode{Grapple,Snowball,Water,FireCharge,Flint,Shield,Weapon}
+enum Mode{Grapple,Snowball,Water,FireCharge,Flint,Shield,Weapon,Food,Armor}
 fn mode(id:&str)->Option<Mode>{
  if pickaxe(id){return Some(Mode::Grapple)}
  Some(match id{"minecraft:snowball"=>Mode::Snowball,"minecraft:water_bucket"=>Mode::Water,"minecraft:fire_charge"=>Mode::FireCharge,"minecraft:flint_and_steel"=>Mode::Flint,"minecraft:shield"=>Mode::Shield,_=>return None})
@@ -40,7 +40,10 @@ fn mode_for(h:&dyn Host,s:&ItemStack)->Option<Mode>{
  // vanilla swords/axes/hoes/shovels and AV custom melee items, not bows.
  let melee=["_sword","_axe","_hoe","_shovel"].iter().any(|suffix|id.ends_with(suffix))
   ||["minecraft:weapon","minecraft:tool"].iter().any(|c|ComponentId::new(c).is_some_and(|k|r.value(h,&k).is_some()));
- if melee&&attack_modifiers(h,s).is_some(){Some(Mode::Weapon)}else{None}
+ if melee&&attack_modifiers(h,s).is_some(){return Some(Mode::Weapon)}
+ if armor_slot(h,s).is_some(){return Some(Mode::Armor)}
+ if nutrition(h,s).is_some(){return Some(Mode::Food)}
+ None
 }
 fn number(t:Option<&Tag>)->Option<f64>{match t?{Tag::Double(v)=>Some(f64::from_bits(*v)),Tag::Float(v)=>Some(f32::from_bits(*v)as f64),Tag::Int(v)=>Some(*v as f64),Tag::Long(v)=>Some(*v as f64),_=>None}.filter(|x|x.is_finite())}
 fn attack_modifiers(h:&dyn Host,s:&ItemStack)->Option<Vec<(String,f64)>>{
@@ -72,6 +75,34 @@ fn weapon_damage(h:&dyn Host,s:&ItemStack,t:EntityRef)->Option<(f32,u32,u32,u32)
  d+=2.5*bane as f64;
  Some((d.clamp(1.,2048.)as f32,enchantment(s,"minecraft:fire_aspect"),enchantment(s,"minecraft:knockback"),bane))
 }
+fn nutrition(h:&dyn Host,s:&ItemStack)->Option<f32>{
+ let Tag::Compound(data)=ItemResource::of(s).value(h,&ComponentId::new("minecraft:food")?)?else{return None};
+ number(data.get(&"nutrition".into())).filter(|n|*n>=0.).map(|n|n.clamp(1.,2048.)as f32)
+}
+fn food_effects(h:&dyn Host,s:&ItemStack)->usize{
+ let Some(Tag::Compound(data))=ComponentId::new("minecraft:consumable").and_then(|c|ItemResource::of(s).value(h,&c))else{return 0};
+ match data.get(&"on_consume_effects".into()){Some(Tag::List(v))=>v.len().min(32),_=>0}
+}
+fn armor_slot(h:&dyn Host,s:&ItemStack)->Option<EquipmentSlot>{
+ let id=s.item().id(h);
+ let (_,path)=id.split_once(':')?;
+ // Actual wearable armor, not decorative heads, pumpkins or elytra.
+ let suffix=["_helmet","_chestplate","_leggings","_boots"];
+ if !suffix.iter().any(|v|path.ends_with(v)){return None}
+ Some(match ItemResource::of(s).equippable_slot(h)?.as_str(){"head"=>EquipmentSlot::Head,"chest"=>EquipmentSlot::Chest,"legs"=>EquipmentSlot::Legs,"feet"=>EquipmentSlot::Feet,_=>return None})
+}
+fn armor_tag(slot:EquipmentSlot)->Option<&'static str>{
+ Some(match slot{EquipmentSlot::Head=>"av_hook_equipped_head",EquipmentSlot::Chest=>"av_hook_equipped_chest",EquipmentSlot::Legs=>"av_hook_equipped_legs",EquipmentSlot::Feet=>"av_hook_equipped_feet",_=>return None})
+}
+fn armor_target(h:&dyn ServerHost,t:EntityRef,slot:EquipmentSlot)->bool{
+ let Some(kind)=super::kind_of(h,t)else{return false};
+ !matches!(kind.as_str(),"annoying_villagers_nclr:armored_herobrine"|super::blue_phase::BLUE|super::blue_sauces::BBQ)
+ &&!super::null_weapons::is_weapon(&kind)&&!super::possession::corpse(&kind)&&!super::elite_knocked::controlled(&kind)
+ &&h.living(t).is_some_and(|l|l.equipment(h,slot).is_none())
+}
+pub fn equipped_drop(h:&dyn ServerHost,e:&GetEquipmentDropChanceEvent<'_>)->bool{
+ armor_tag(e.slot).is_some_and(|tag|h.entity(e.entity).is_some_and(|t|t.tags(h).is_some_and(|s|s.iter().any(|v|v==tag))))
+}
 fn gun(s:&ItemStack,h:&dyn Host)->bool{s.item().id(h)==GUN}
 fn custom(h:&dyn Host,s:&ItemStack)->Compound{
  match ItemResource::of(s).value(h,&ComponentId::new("minecraft:custom_data").unwrap()){
@@ -102,7 +133,7 @@ fn bind(h:&mut dyn ServerHost,p:PlayerRef,hand:usize)->bool{
  let other=held(h,p,os);let previous=bound(h,&g);
  let mut new=other.clone();
  if let Some(s)=new.as_mut(){
-  if mode_for(h,s).is_none(){msg(h,p,"当前支持镐、近战武器、雪球、水桶、火焰弹、打火石和盾牌");return true}
+  if mode_for(h,s).is_none(){msg(h,p,"当前支持镐、近战武器、盾牌、护甲、食物、雪球及点火/灭火道具");return true}
   if s.set_count(1).is_err(){return false}
  }else if previous.is_none(){msg(h,p,"另一只手持支持的道具，潜行右键绑定；普通右键发射");return true}
  let Some(updated)=with_bound(h,&g,new.as_ref())else{return false};
@@ -196,15 +227,22 @@ fn launch(h:&mut dyn ServerHost,p:PlayerRef,hand:usize,tool:&ItemStack,angle:f64
 fn item_hit(h:&mut dyn ServerHost,p:PlayerRef,k:&Hook,t:EntityRef,projectile:Option<EntityRef>){
  let o=p.entity();
  if t==o||t.level(h)!=Some(k.level)||!super::skills::safe_target(h,t)||h.living(t).is_none(){return}
- if super::friends(h,o,t)&&!matches!(k.mode,Mode::Snowball|Mode::Water){return}
+ if super::friends(h,o,t)&&!matches!(k.mode,Mode::Snowball|Mode::Water|Mode::Armor|Mode::Food){return}
  let Some(g)=matching_gun(h,p,k)else{return};
  let Some(mut item)=bound(h,&g).filter(|s|s.item().id(h)==k.tool)else{return};
  let Some(i)=slot(h,p,k.hand)else{return};
+ let food=if k.mode==Mode::Food{
+   let Some(n)=nutrition(h,&item)else{return};
+   let Some(kind)=super::kind_of(h,t)else{return};
+   Some((n,h.entity_type_in_tag(&kind,"minecraft:inverted_healing_and_harm"),food_effects(h,&item)))
+ }else{None};
+ let armor=if k.mode==Mode::Armor{let Some(s)=armor_slot(h,&item).filter(|s|armor_target(h,t,*s))else{return};Some(s)}else{None};
+ let source_item=item.clone();
  let weapon=if k.mode==Mode::Weapon{let Some(v)=weapon_damage(h,&item,t)else{return};Some(v)}else{None};
  let mut replacement=None;
  match k.mode{
   Mode::Grapple=>return,
-  Mode::Snowball|Mode::FireCharge=>{},
+  Mode::Snowball|Mode::FireCharge|Mode::Food|Mode::Armor=>{},
   Mode::Water=>{
    let end=h.effect_key("annoying_villagers_nclr:end_fire_contact").zip(h.living(t)).is_some_and(|(e,l)|l.effect(h,e).is_some_and(|v|v.duration!=0));
    if end||t.fire_ticks(h).unwrap_or(0)<=0{return}
@@ -234,6 +272,16 @@ fn item_hit(h:&mut dyn ServerHost,p:PlayerRef,k:&Hook,t:EntityRef,projectile:Opt
     if bane>0{let ticks=k.level.with_random(h,|r|20+r.next_int_bound((bane*10)as i32).unwrap_or(0)).unwrap_or(20);super::story::effect(h,t,"minecraft:slowness",ticks,3);}
     let _=t.play_sound(h,"annoying_villagers_nclr:blade_clash",0.8,1.);
    }ok
+  }
+  Mode::Food=>{
+   let Some((n,inverted,effects))=food else{return};let Some(l)=h.living(t)else{return};
+   if inverted{let _=t.hurt(h,"minecraft:magic",n,None,None);}else{let _=l.heal(h,n);for idx in 0..effects{let _=l.apply_consume_effect(h,&source_item,idx);}}
+   let _=t.play_sound(h,"minecraft:entity.generic.eat",0.8,1.);true
+  }
+  Mode::Armor=>{
+   let Some(slot)=armor else{return};let Some(l)=h.living(t)else{return};
+   let ok=armor_target(h,t,slot)&&l.set_equipment(h,slot,Some(source_item)).ok()==Some(true);
+   if ok&&h.mob(t).is_some(){if let Some(tag)=armor_tag(slot){let _=t.add_tag(h,tag);}}ok
   }
   Mode::Grapple=>false,
  };
@@ -426,4 +474,9 @@ impl IPayloadHandler for HookGun{
  assert_eq!(source_damage(&[("add_value".to_owned(),5.),("add_multiplied_base".to_owned(),0.5),("add_multiplied_total".to_owned(),0.25)]),11.25);
  assert_eq!(number(Some(&Tag::Double(3.5f64.to_bits()))),Some(3.5));
  assert_eq!(number(Some(&Tag::Double(f64::NAN.to_bits()))),None);
+}
+
+#[test]fn source_hook_armor_marks(){
+ for s in [EquipmentSlot::Head,EquipmentSlot::Chest,EquipmentSlot::Legs,EquipmentSlot::Feet]{assert!(armor_tag(s).is_some());}
+ assert!(armor_tag(EquipmentSlot::MainHand).is_none());
 }

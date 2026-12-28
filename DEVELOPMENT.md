@@ -362,3 +362,7 @@ HookUtil (Java 3.0.7 d9aadbfe) supplies the actual entity interactions: snowball
 ### preview.61 HookGun melee weapon binding
 
 Original HookUtil calculates projectile weapon damage starting at 1, applying actual main-hand attack attributes in source order (add_value, add_multiplied_base, add_multiplied_total) and enchantment bonuses. The port reads effective host components, including modded native weapon/tool stacks, and applies sharpness, smite/bane target tags, fire aspect, knockback and bane slowdown only after accepted real thrown damage. Bound stack durability accounts for unbreaking and preserves non-damageable weapons; failed damage rolls back the real binding. Existing pickaxe grapple takes precedence. No new key or new registry ID.
+
+### preview.62 HookGun wearable armor and food
+
+Original HookUtil food gives nutrition health (or magic damage to targets in inverted_healing_and_harm), then applies the actual loaded stack's on-consume effects through the native LivingRef API; no hand-built potion approximation. Armor binds actual wearables (helmet/chestplate/leggings/boots), equips one into an empty slot only, is denied for scripted/blacklisted boss and weapon entities, and transfers the real stack without cloning in survival. Mark the mob's equipped slot for source 100% drop chance where the native equipment-drop hook is invoked, leaving existing special death rules and player inventory behavior intact. Invalid equip restores binding. No new key.

@@ -67,7 +67,7 @@ impl Combos{
    let Some(o)=h.entity(*id).filter(|e|e.known_uuid(h)==Some(s.owner)&&e.is_alive(h)==Some(true))else{return false};
    let t=h.entity(s.target_id).filter(|e|e.known_uuid(h)==Some(s.target)&&target_valid(h,o,*e));
    if blocked(h,o)||h.mob(o).is_none_or(|m|m.no_ai(h)==Some(true))||o.is_passenger(h)==Some(true)||signature(h,o,&s.kind).as_ref()!=Some(&s.sig)||t.is_none(){
-    s.active=false;s.last=now;super::poses::send(h,o,super::poses::CLEAR);return true
+    s.active=false;s.last=now;if !blocked(h,o)&&h.mob(o).is_some_and(|m|m.no_ai(h)==Some(false)){super::poses::send(h,o,super::poses::CLEAR);}return true
    }
    let t=t.unwrap();face(h,o,t);
    // Exact original window bounds. If the target dodges a swing, damage is

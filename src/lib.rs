@@ -48,6 +48,7 @@ mod mustard_squad;
 mod universal_guard;
 mod combat_loot;
 mod guard_balance;
+mod noninfectious;
 mod combat_feedback;
 mod hazards;
 mod transport;
@@ -322,7 +323,7 @@ impl Hooks for VillageCombat {
           return Some(mod_api::InteractionResult::Consume);
         }
         if let Some(r)=self.inventory_viewer.interact(side,event,&self.ranged){return Some(r)}
-        ((matches!(event.kind,IRON|BBQ|golem_arms::KIND|black_fire::KIND|vacuum_slice::KIND)||hazards::controlled(event.kind))||null_weapons::is_weapon(event.kind)||possession::corpse(event.kind)||elite_knocked::controlled(event.kind)).then_some(mod_api::InteractionResult::Consume)
+        ((matches!(event.kind,IRON|BBQ|golem_arms::KIND|black_fire::KIND|vacuum_slice::KIND)||noninfectious::migrated(event.kind)||hazards::controlled(event.kind))||null_weapons::is_weapon(event.kind)||possession::corpse(event.kind)||elite_knocked::controlled(event.kind)).then_some(mod_api::InteractionResult::Consume)
     }
     fn menu_closed(&self,_:&mut dyn ServerHost,event:&mut mod_api::MenuClosedEvent){self.inventory_viewer.closed(event);}
     fn living_equipment_change(&self,h:&mut dyn ServerHost,e:&mut mod_api::LivingEquipmentChangeEvent<'_>){villager_society::equipment(h,e);}
@@ -338,7 +339,7 @@ impl Hooks for VillageCombat {
     fn register_entity_render_state_modifiers(&self,_:&mod_api::RegistrationContext,event:&mut mod_api::RegisterEntityRenderStateModifiersEvent<'_>){self.skins.modifiers(event);}
 
     fn entity_join_level(&self, host: &mut dyn ServerHost, event: &mut EntityJoinLevelEvent<'_>) -> Flow {
-        if event.kind.starts_with("annoying_villagers_nclr:"){if let Some(e)=host.entity(event.entity){if let Some(m)=host.mob(e){let _=m.set_can_pick_up_loot(host,false);}}}
+        if event.kind.starts_with("annoying_villagers_nclr:"){if let Some(e)=host.entity(event.entity){if let Some(m)=host.mob(e){let _=m.set_can_pick_up_loot(host,false);}noninfectious::join(host,e,event.kind);}}
         if event.loaded_from_disk && tiers::tier(event.kind)==Some(tiers::Tier::High){self.shields.schedule(event.entity,None,0);}
         self.story.observe_load(event.kind,event.entity,event.loaded_from_disk);self.phases.join(event);self.shadow.join(event);self.ranged.join(event);self.heart.join(event);self.greg.join(event);self.null_arms.join(event);self.null_hole.join(event);self.transport.join(event);self.snakes.join(event);self.earth.join(event);self.null_skeletons.join(event);self.player_null.join(event);self.reaper_dragons.join(event);self.enchanted_arrows.join(event);self.obsidian_blocks.join(event);self.blue_phase.join(event);self.blue_tridents.join(event);self.blue_combat.join(event);self.hero_life.join(event);self.possession.join(event);self.elite_knocked.join(event);self.blue_sauces.join(event);self.ender_eye.join(event);self.golem_arms.join(event);self.black_fire.join(host,event);self.stun.join(event);self.arsenal.join(event);self.aegis.join(event);self.player_dragon.join(event);self.skills.vacuum.join(event);self.ground_stuck.join(event);
         if !event.loaded_from_disk && (npc(event.kind)||event.kind==BBQ) {

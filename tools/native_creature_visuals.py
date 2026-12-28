@@ -75,7 +75,7 @@ HIM={
 def entity(jar,k,template,src,h,s,v,region,model=None,attack=None):
  path=D/'entity_type'/f'{k}.json';d=read(path)
  d['template']='minecraft:'+template
- if model and (template=='iron_golem' or k=='animation_joe'):d['model']='minecraft:'+model
+ if model and template in ('iron_golem','wandering_trader'):d['model']='minecraft:'+model
  else:d.pop('model',None)
  d['texture']=NS+':entity/recolored/'+k
  if attack is not None:d['attributes']['minecraft:attack_damage']=attack
@@ -94,7 +94,7 @@ def main(jar):
  for k,(t,src,h,s,v,r) in STOCK.items():
   # Pufferfish uses the stock baked model on the existing land-safe combat
   # brain, so an existing Joe neither suffocates on land nor becomes passive.
-  template='villager' if k=='animation_joe' else t
+  template='wandering_trader' if t in ('villager','pufferfish') else t
   model={'villager':'villager#main','zombie':'zombie#main','evoker':'evoker#main','vindicator':'vindicator#main','pufferfish':'pufferfish_big#main'}[t]
   entity(jar,k,template,src,h,s,v,r,model)
  for k,(src,h,s,v) in HUMAN.items():

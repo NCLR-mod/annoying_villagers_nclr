@@ -2,7 +2,7 @@
 //! unrelated original-world creatures, genuine player hurt or shield sounds.
 use mod_api::*;
 const HIT:&str="annoying_villagers_nclr:blade_hit";
-const TEMPLATE_SPECIES:&[&str]=&["villager","zombie","zombie_villager","iron_golem","parrot","chicken","skeleton","wither_skeleton","evoker","vindicator","illusioner","pillager","puffer_fish","pufferfish","warden","ender_dragon"];
+const TEMPLATE_SPECIES:&[&str]=&["villager","wandering_trader","zombie","zombie_villager","iron_golem","parrot","chicken","skeleton","wither_skeleton","evoker","vindicator","illusioner","pillager","puffer_fish","pufferfish","warden","ender_dragon"];
 fn template_sound(sound:&str)->Option<&str>{
  let (species,action)=sound.strip_prefix("minecraft:entity.")?.split_once('.')?;
  TEMPLATE_SPECIES.contains(&species).then_some(action)

@@ -128,7 +128,7 @@ const TYPES: &[(&str, &str, Option<&str>, bool)] = &[
     ("aegis_herobrine", "boss_skin/elite_herobrine", None, false),
 ];
 
-type Held = Arc<Mutex<HashMap<u32, [Option<ItemStack>; 2]>>>;
+type Held = Arc<Mutex<HashMap<u32, [Option<ItemStack>; 3]>>>;
 #[derive(Default)]
 pub struct SkinRenderers {
     pub poses: Arc<super::poses::Poses>,
@@ -206,6 +206,7 @@ impl EntityRenderStateModifier for EquipmentCapture {
                 [
                     l.equipment(host, EquipmentSlot::MainHand),
                     l.equipment(host, EquipmentSlot::OffHand),
+                    l.equipment(host, EquipmentSlot::Head),
                 ]
             })
             .unwrap_or_default();
@@ -288,7 +289,7 @@ impl EntityRenderStateModifier for EquipmentCapture {
                 }),
             );
         }
-        for (i, hand) in hands.iter().enumerate() {
+        for (i, hand) in hands[..2].iter().enumerate() {
             let pose = hand.as_ref().map(|s| s.item().id(host)).map_or(0, |id| {
                 if id == "annoying_villagers_nclr:hook_gun" {
                     2
@@ -338,6 +339,26 @@ fn head_yaw(delta:f32)->f32{if delta.is_finite(){-((delta+180.).rem_euclid(360.)
 fn guard_helmet(a:Option<&(String,u8,u32)>)->bool{
  a.is_some_and(|(tex,_,_)|tex.ends_with("/villager_scout")||tex.ends_with("_villager_knight"))
 }
+// Source scout/knight hats are 3D items, not humanoid armour head sheets.
+// Their 8-texel interior is offset from the authored item's 8,8,8 origin.
+// Align the cavity to the actual 8x8x8 head, turn its -Z face toward +Z,
+// and bypass the source oversized 1.6x vanilla Head display transform.
+fn helmet_fit(scout:bool)->([f32;3],f32){
+ let scale=1.045;
+ let center=if scout{9.}else{7.};
+ let horizontal=(center-8.)*scale/16.;
+ ([horizontal,(28.+scale)/16.,horizontal],scale)
+}
+fn draw_guard_helmet(draw:&mut dyn BlockEntityDrawContext,stack:&ItemStack,scout:bool,id:u32,tint:u32)->bool{
+ let (at,scale)=helmet_fit(scout);
+ draw.push();
+ draw.translate(at);
+ draw.rotate_about([0.,1.,0.],180.,[0.;3]);
+ draw.scale([scale;3]);
+ let ok=draw.item_tinted(stack,ItemDisplayContext::None,None,id as i32,0xff000000|tint);
+ draw.pop();ok
+}
+
 fn rect(x: f32, y: f32, w: f32, h: f32) -> [f32; 4] {
     [x / 4., y / 4., (x + w) / 4., (y + h) / 4.]
 }
@@ -540,6 +561,7 @@ impl EntityRenderer for SkinRenderer {
             0.30,
             tint,
         );
+        let hands = self.held.lock().ok().and_then(|m|m.get(&e.id).cloned()).unwrap_or_default();
         draw.push();
         draw.rotate_about([0., 1., 0.], head_yaw(l.y_rot), [0., 1.5, 0.]);
         draw.rotate_about([1., 0., 0.], l.x_rot, [0., 1.5, 0.]);
@@ -568,26 +590,16 @@ impl EntityRenderer for SkinRenderer {
             8.,
             tint,
         );}
-        armor_part(
-            draw,
-            armor[0].as_ref(),
-            [-4., 24., -4.],
-            [4., 32., 4.],
-            0.,
-            0.,
-            8.,
-            8.,
-            8.,
-            if fitted {0.18}else{0.48},
-            tint,
-        );
+        let drawn=fitted && hands[2].as_ref().is_some_and(|stack|{
+            draw_guard_helmet(draw,stack,armor[0].as_ref().is_some_and(|(t,_,_)|t.ends_with("/villager_scout")),e.id,tint)
+        });
+        if !drawn {
+            armor_part(
+                draw,armor[0].as_ref(),[-4.,24.,-4.],[4.,32.,4.],
+                0.,0.,8.,8.,8.,if fitted{0.18}else{0.48},tint,
+            );
+        }
         draw.pop();
-        let hands = self
-            .held
-            .lock()
-            .ok()
-            .and_then(|m| m.get(&e.id).cloned())
-            .unwrap_or_default();
         for (i, sign) in [(-1.0_f32), (1.0_f32)].into_iter().enumerate() {
             let (x0, x1, u, v, ou, ov) = if i == 0 {
                 (-4., 0., 0., 16., 0., 32.)
@@ -772,7 +784,8 @@ impl EntityRenderer for SkinRenderer {
 
 #[cfg(test)]
 mod armor_uv_tests {
-    use super::{armor_uv,head_yaw,guard_helmet};
+    use super::{armor_uv,head_yaw,guard_helmet,helmet_fit};
+    #[test]fn original_helmet_inner_cavity_is_centered(){for scout in [false,true]{let (at,s)=helmet_fit(scout); let c=if scout{9.}else{7.}; assert!((at[0]-(c-8.)*s/16.).abs()<1e-6);assert!((at[1]+(7.-8.)*s/16.-28./16.).abs()<1e-6);assert!(s>1.&&s<1.1); assert!((8.*s-8.)<0.5);}}
     #[test]fn head_turn_is_bounded_and_guard_helmet_fitted(){assert_eq!(head_yaw(0.),0.);assert_eq!(head_yaw(160.),-70.);assert_eq!(head_yaw(-160.),70.);assert_eq!(head_yaw(380.),-20.);assert!(guard_helmet(Some(&(String::from("annoying_villagers_nclr:entity/equipment/humanoid/red_villager_knight"),32,0xffffff))));assert!(!guard_helmet(None));}
     #[test]
     fn normalized_armor_uv_accounts_for_sheet_aspect() {

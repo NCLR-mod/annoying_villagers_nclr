@@ -1,5 +1,5 @@
 {
-  "template": "minecraft:villager",
+  "template": "minecraft:wandering_trader",
   "attributes": {
     "minecraft:max_health": 120,
     "minecraft:movement_speed": 0.32,
@@ -13,5 +13,6 @@
     "death": "none",
     "step": "none"
   },
-  "texture": "annoying_villagers_nclr:entity/recolored/animation_mustard"
+  "texture": "annoying_villagers_nclr:entity/recolored/animation_mustard",
+  "model": "minecraft:villager#main"
 }

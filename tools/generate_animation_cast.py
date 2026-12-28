@@ -31,7 +31,7 @@ roles=[
 tab=load(D/'creative_tab/village_combat.json')
 langs={loc:load(A/'lang'/f'{loc}.json') for loc in ['zh_cn','en_us']}
 for i,cn,en,hp,speed,armor,dark,accent,skin in roles:
- # Use supported villager base, custom movement and renderers; never emulate
+ # Use supported non-infectious humanoid base, custom movement and renderers; never emulate
  # unsupported pufferfish or iron golem engine class by asserting a fake template.
  base='iron_golem_warrior' if i.startswith('animation_mustard_') else 'villager_scout'
  doc=load(D/'entity_type'/f'{base}.json')

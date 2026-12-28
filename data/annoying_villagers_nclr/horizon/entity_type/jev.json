@@ -1,5 +1,5 @@
 {
-  "template": "minecraft:villager",
+  "template": "minecraft:wandering_trader",
   "attributes": {
     "minecraft:max_health": 64,
     "minecraft:movement_speed": 0.33,

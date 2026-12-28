@@ -1,3 +1,4 @@
+mod rig_hitbox;
 mod rig_pose;
 mod npc_combo;
 mod rig_combo;

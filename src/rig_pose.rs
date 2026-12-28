@@ -115,25 +115,13 @@ fn root(code:u8,tick:f32)->Option<[f32;3]>{
  for i in 0..n{let(t,v)=key(at,i)?;if t>time{break}z=if forward{z.min(v[2])}else{z.max(v[2])};}
  let mut v=track(at,n,time)?;if !super::rig_combo::dodge(code){v[2]=if forward{z.min(v[2])}else{z.max(v[2])};}Some(v)
 }
-// Some authored jumping clips have their dominant vertical excursion
-// downward from the source's raised animation origin. Grounded NCLR mobs
-// need that trajectory retargeted upward; keep the exact sampled curve.
-fn vertical_sign(code:u8)->f64{
- let Some(clip)=offset(code)else{return 1.};
- let Some(p)=read32(clip).map(|v|v as usize).filter(|v|*v>0)else{return 1.};
- let n=read16(p).unwrap_or(0)as usize;let at=p+4;
- let Some((_,start))=key(at,0)else{return 1.};
- let(mut lo,mut hi)=(start[1],start[1]);
- for i in 0..n{if let Some((_,v))=key(at,i){lo=lo.min(v[1]);hi=hi.max(v[1]);}}
- if start[1]-lo>hi-start[1]{-1.}else{1.}
-}
 pub fn root_delta(code:u8,previous:f32,current:f32,forward:[f64;2])->Option<[f64;3]>{
  if !previous.is_finite()||!current.is_finite()||current<previous{return None}
  let a=root(code,previous)?;let b=root(code,current)?;
  let length=forward[0].hypot(forward[1]);if !length.is_finite()||length<0.001{return None}
  let f=[forward[0]/length,forward[1]/length];
  let side=f64::from(a[0]-b[0])/16.;let front=f64::from(a[2]-b[2])/16.;
- let y=if super::rig_combo::vertical(code){f64::from(b[1]-a[1])/16.*vertical_sign(code)}else{0.};
+ let y=if super::rig_combo::vertical(code){f64::from(b[1]-a[1])/16.}else{0.};
  let mut d=[-f[1]*side+f[0]*front,y.clamp(-0.5,0.5),f[0]*side+f[1]*front];
  let n=d[0].hypot(d[2]);if n>0.55{d[0]*=0.55/n;d[2]*=0.55/n;}
  if d[0].hypot(d[2]).hypot(d[1])<0.0001{return None}Some(d)
@@ -149,7 +137,7 @@ pub fn closing_distance(code:u8,end:u8)->f64{
  for t in 1..=20{let f=root(70,t as f32).unwrap();assert!(f[2]<=last+1e-5);last=f[2];}
  assert!(last<first[2]);let d=root_delta(70,0.,1.,[0.,1.]).unwrap();assert!(d[2]>0.);assert!(d[0].hypot(d[2])<=0.55);
  assert!(root_delta(70,1.,0.,[0.,1.]).is_none());
- assert!(root_delta(187,4.,5.,[0.,1.]).unwrap()[1]>0.);
+ assert_eq!(root_delta(187,4.,5.,[0.,1.]).unwrap()[1],0.); // physical jump, not vertical root
 }
 #[test]fn all_normal_clips_have_actual_upstream_tracks(){
  let mut n=0;for code in 64..=171{if let Some(spec)=super::rig_combo::by_code(code){

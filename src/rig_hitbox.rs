@@ -1,0 +1,139 @@
+//! Source-shaped oriented hit volumes: rig transform and SAT against the
+//! target's actual server bounding box. GPL-3.0 reference d9aadbfe.
+use super::rig_pose::{self,Anchor,Frame};
+mod data{include!("rig_hitbox_specs.rs");}
+use data::Collider;
+type V=[f64;3];
+pub type Bounds=[V;2];
+#[derive(Clone,Copy,Debug)]
+pub struct WorldBox{pub center:V,pub axes:[V;3],pub half:V}
+fn add(a:V,b:V)->V{std::array::from_fn(|i|a[i]+b[i])}
+fn sub(a:V,b:V)->V{std::array::from_fn(|i|a[i]-b[i])}
+fn mul(a:V,n:f64)->V{a.map(|v|v*n)}
+fn dot(a:V,b:V)->f64{a[0]*b[0]+a[1]*b[1]+a[2]*b[2]}
+fn cross(a:V,b:V)->V{[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]]}
+fn norm(v:V)->V{let n=dot(v,v).sqrt();if n>1e-8{mul(v,1./n)}else{[0.;3]}}
+fn rotate(mut v:V,r:[f32;3])->V{
+ let [x,y,z]=r.map(|a|f64::from(a).to_radians());
+ let(s,c)=x.sin_cos();v=[v[0],c*v[1]-s*v[2],s*v[1]+c*v[2]];
+ let(s,c)=y.sin_cos();v=[c*v[0]+s*v[2],v[1],-s*v[0]+c*v[2]];
+ let(s,c)=z.sin_cos();[c*v[0]-s*v[1],s*v[0]+c*v[1],v[2]]
+}
+fn parent(a:Anchor)->(Option<Anchor>,V){
+ use Anchor::*;
+ match a{
+ Body|Head=>(None,[0.;3]),
+ RightArm=>(None,[-5.,2.,0.]),LeftArm=>(None,[5.,2.,0.]),
+ RightHand=>(Some(RightArm),[0.,4.,0.]),LeftHand=>(Some(LeftArm),[0.,4.,0.]),
+ RightTool=>(Some(RightHand),[0.,6.,0.]),LeftTool=>(Some(LeftHand),[0.,6.,0.]),
+ RightLeg=>(None,[-1.9,12.,0.]),LeftLeg=>(None,[1.9,12.,0.]),
+ RightLowerLeg=>(Some(RightLeg),[0.,6.,0.]),LeftLowerLeg=>(Some(LeftLeg),[0.,6.,0.])
+ }
+}
+fn point(frame:Frame,code:u8,mut a:Anchor,local:V,at:V,dir:[f64;2],scale:f64)->V{
+ let body=frame.get(Anchor::Body);let mut p=mul(local,16.);
+ loop{
+  let (par,pivot)=parent(a);let pose=frame.get(a);p=rotate(p,pose.rot);
+  let top=par.is_none();
+  let d=[f64::from(pose.pos[0]-if top{body.pos[0]}else{0.}),f64::from(-pose.pos[1]+if top&&super::rig_combo::vertical(code){body.pos[1]}else{0.}),f64::from(pose.pos[2]-if top{body.pos[2]}else{0.})];
+  p=add(p,add(pivot,d));
+  if let Some(par)=par{a=par}else{break}
+ }
+ let v=mul([-p[0]/16.,1.5-p[1]/16.,-p[2]/16.],scale);
+ [at[0]-dir[1]*v[0]+dir[0]*v[2],at[1]+v[1],at[2]+dir[0]*v[0]+dir[1]*v[2]]
+}
+fn world_box(code:u8,frame:Frame,c:&Collider,at:V,dir:[f64;2],scale:f64)->WorldBox{
+ let p=|v|point(frame,code,c.anchor,v,at,dir,scale);
+ let center=p(c.center);
+ let axes=std::array::from_fn(|i|{let mut v=c.center;v[i]+=1.;norm(sub(p(v),center))});
+ WorldBox{center,axes,half:mul(c.half,scale)}
+}
+fn intersects(b:WorldBox,bounds:Bounds)->bool{
+ let center=mul(add(bounds[0],bounds[1]),0.5);
+ let half=mul(sub(bounds[1],bounds[0]),0.5);
+ if half.iter().any(|v|!v.is_finite()||*v<0.){return false}
+ let delta=sub(center,b.center);
+ let world=[[1.,0.,0.],[0.,1.,0.],[0.,0.,1.]];
+ let separated=|axis:V|{
+  if dot(axis,axis)<1e-12{return false}
+  let r1=(0..3).map(|i|dot(b.axes[i],axis).abs()*b.half[i]).sum::<f64>();
+  let r2=(0..3).map(|i|axis[i].abs()*half[i]).sum::<f64>();
+  dot(delta,axis).abs()>r1+r2+1e-7
+ };
+ if world.into_iter().chain(b.axes).any(separated){return false}
+ for a in b.axes{for w in world{if separated(cross(a,w)){return false}}}
+ true
+}
+/// Exact source volumes, sampled at both half-tick edges of the live attack
+/// interval. The target box is inflated only a tiny amount for host interpolation.
+pub fn contact(code:u8,window:usize,age:f32,at:V,previous:V,forward:[f64;2],scale:f64,bounds:Bounds)->bool{
+ let n=forward[0].hypot(forward[1]);if !n.is_finite()||n<0.001||!scale.is_finite(){return false}
+ let dir=[forward[0]/n,forward[1]/n];let scale=scale.clamp(0.3,4.);
+ let mut bb=bounds;bb[0]=bb[0].map(|x|x-0.12);bb[1]=bb[1].map(|x|x+0.12);
+ let hitboxes=data::colliders(code,window);
+ let Some(spec)=super::rig_combo::by_code(code)else{return false};
+ let Some(w)=spec.windows.get(window)else{return false};
+ if age<f32::from(w.start)||age>=f32::from(w.end){return false}
+ [0.,1./3.,2./3.,1.].into_iter().any(|lag|{
+  let t=(age-lag).max(0.);let q=add(mul(at,1.-f64::from(lag)),mul(previous,f64::from(lag)));
+  let Some(frame)=rig_pose::sample(code,t)else{return false};
+  hitboxes.iter().any(|c|intersects(world_box(code,frame,c,q,dir,scale),bb))
+ })
+}
+/// Before an attack is committed, simulate only authored root displacement
+/// and its actual contact windows. An attack that cannot touch this target
+/// should be replaced by another source action or normal navigation.
+pub fn predicts(spec:super::rig_combo::Spec,at:V,target:V,forward:[f64;2],scale:f64,bounds:Bounds,min_gap:f64)->bool{
+ let mut pos=at;let mut prev=at;let mut vy=if super::rig_combo::jump_on_start(spec.code){0.42}else{0.};
+ for age in 0..spec.release(){
+  if age>0{
+   prev=pos;
+   if let Some(mut d)=rig_pose::root_delta(spec.code,(age-1)as f32,age as f32,forward){
+    let f=[target[0]-pos[0],target[2]-pos[2]];let distance=f[0].hypot(f[1]);
+    if distance>0.001{let toward=(d[0]*f[0]+d[2]*f[1])/distance;let allowed=(distance-min_gap).max(0.);
+     if toward>allowed{let excess=toward-allowed;d[0]-=f[0]/distance*excess;d[2]-=f[1]/distance*excess;}
+    }
+    pos=add(pos,d);pos[1]=pos[1].max(at[1]);
+   }
+   if super::rig_combo::jump_on_start(spec.code){pos[1]=(pos[1]+vy).max(at[1]);vy=(vy-0.08)*0.98;if pos[1]==at[1]&&vy<0.{vy=0.;}}
+  }
+  for (i,w) in spec.windows.iter().enumerate(){if (w.start..w.end).contains(&age)&&(w.end-w.start<=4||age==w.start||age==w.end-1||age==(w.start+w.end)/2)&&contact(spec.code,i,age as f32,pos,prev,forward,scale,bounds){return true}}
+ }
+ false
+}
+#[test]fn source_sat_rejects_separated_and_accepts_rotated_intersection(){
+ let b=WorldBox{center:[0.,1.,0.],axes:[[1.,0.,0.],[0.,1.,0.],[0.,0.,1.]],half:[0.3,0.2,1.]};
+ assert!(intersects(b,[[-0.1,0.9,0.8],[0.1,1.1,1.2]]));
+ assert!(!intersects(b,[[1.,0.9,0.8],[1.2,1.1,1.2]]));
+ let mut b=b;let c=std::f64::consts::FRAC_1_SQRT_2;b.axes=[[c,0.,-c],[0.,1.,0.],[c,0.,c]];
+ assert!(intersects(b,[[0.6,0.9,0.6],[0.8,1.1,0.8]]));
+ assert!(!intersects(b,[[0.6,0.9,-0.8],[0.8,1.1,-0.6]]));
+}
+#[test]fn every_authorized_damage_window_has_source_geometry(){
+ for code in 64..=219{if let Some(s)=super::rig_combo::by_code(code){for i in 0..s.windows.len(){assert!(!data::colliders(code,i).is_empty(),"{code}/{i}");}}}
+ // No colliders for evasive animation.
+ assert!(data::colliders(178,0).is_empty());
+}
+#[test]fn basic_melee_contact_reaches_normal_humanoid(){
+ let mut found=false;
+ for code in [70,71,72,73,82,88,100,124,172,176,177,186,187]{
+  let spec=super::rig_combo::by_code(code).unwrap();
+  let mut hit_at=Vec::new();
+  for d in [0.9,1.2,1.5,1.8,2.1,2.4,2.7,3.]{
+   let bb=[[-0.31,0.,d-0.31],[0.31,1.8,d+0.31]];
+   let mut at=[0.;3];let mut before=at;let mut ok=false;
+   for age in 0..=spec.duration{
+    if age>0{before=at;if let Some(delta)=rig_pose::root_delta(code,(age-1)as f32,age as f32,[0.,1.]){at=add(at,delta);at[2]=at[2].min(d-0.75);at[1]=at[1].max(0.);}}
+    for (i,w) in spec.windows.iter().enumerate(){if (w.start..w.end).contains(&age)&&contact(code,i,age as f32,at,before,[0.,1.],1.,bb){ok=true}}
+   }
+   if ok{hit_at.push(d);if code==70{found=true}}
+  }
+  if code==70{assert!(hit_at.contains(&1.8));}
+ }
+ assert!(found);
+ let s=super::rig_combo::by_code(70).unwrap();
+ assert!(predicts(s,[0.;3],[0.,0.,1.8],[0.,1.],1.,[[-0.31,0.,1.49],[0.31,1.8,2.11]],0.75));
+ assert!(!predicts(s,[0.;3],[0.,0.,8.],[0.,1.],1.,[[-0.31,0.,7.69],[0.31,1.8,8.31]],0.75));
+ assert!(!contact(70,0,2.,[0.;3],[0.;3],[0.,1.],1.,[[-4.,-4.,-4.],[4.,4.,4.]]));
+
+}

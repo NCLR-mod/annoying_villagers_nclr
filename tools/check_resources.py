@@ -31,14 +31,24 @@ def file_for(value, directory, suffix, source, description):
 items = DATA / "horizon/item"
 entities = DATA / "horizon/entity_type"
 blocks = DATA / "horizon/block"
-# Exact SDK c666da0ce8ba97d5542e9d321d40f9df10455e29 package content.rs.
-TEMPLATES = {"minecraft:" + name for name in ["snowball", "cat", "drowned", "parrot", "skeleton", "villager", "wandering_trader", "wolf", "zombie"]}
+# The actual NCLR V2.2.1 allowed template list from the private engine patch,
+# with attribute keys generated using its official entity exporter against the
+# Mojang Java 26.3 client (not a hand-maintained or upstream-only whitelist).
+TEMPLATE_ATTRIBUTES = json.loads((ROOT / "tools/nclr_26_3_entity_templates.json").read_text())["template_attributes"]
 for path, doc in parsed.items():
     if not isinstance(doc, dict):
         continue
     if path.is_relative_to(entities):
-        if doc.get("template") not in TEMPLATES:
-            errors.append(f"{path.relative_to(ROOT)}: unsupported fixed SDK template {doc.get('template')}")
+        template = doc.get("template")
+        if template not in TEMPLATE_ATTRIBUTES:
+            errors.append(f"{path.relative_to(ROOT)}: unsupported NCLR 26.3 template {template}")
+        else:
+            declared = doc.get("attributes", {})
+            if not isinstance(declared, dict):
+                errors.append(f"{path.relative_to(ROOT)}: attributes must be an object")
+            else:
+                for attr in sorted(set(declared) - set(TEMPLATE_ATTRIBUTES[template])):
+                    errors.append(f"{path.relative_to(ROOT)}: attribute {attr} is not one of {template}'s")
         if ("height" in doc) != ("width" in doc):
             errors.append(f"{path.relative_to(ROOT)}: incomplete entity box")
     if path.is_relative_to(DATA / "horizon/creative_tab"):
@@ -98,4 +108,4 @@ if errors:
     for err in errors:
         print(err)
     raise SystemExit(1)
-print(f"{len(parsed)} valid JSON documents; local model, creative tab, recipe and spawn references OK")
+print(f"{len(parsed)} valid JSON documents; NCLR 26.3 entity template attributes plus local model, creative tab, recipe and spawn references OK")

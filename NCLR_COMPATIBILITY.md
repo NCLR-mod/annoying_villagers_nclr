@@ -18,3 +18,14 @@
 - 正式 WASM 构建成功（Rust 1.99.1，NCLR checkout 工具，13m43s）。包内 2,090 个 horizon 导入与用户原始 0.6.5 HMOD **完全一致**（集合逐项比对，无新增或缺失）；旧版触发的 StockLayerDraw 已不存在。新增两个 env Rust 符号均由游戏主标准库导出。官方 HMOD check、ZIP CRC、原 ID 与实际 WASM SHA512 均通过。官方 `nclr-wasm-verify`（`release-verifier`、Pulley64、64 MiB guest stack）已通过三个标准库的独立动态链接预验证，新包使用游戏主标准库 c1d04e08… 成功动态链接，API/初始化及注册全部通过。
 
 - 发放包 SHA256: `de4764454d91d517ce46f09ed93f990ca724e265a511845bec4d47da5079fd0b`，WASM SHA512: `8b00fdaa51a8c5db88bae90f01fcc903efa35650538bbb1acd9349e8974dced5a7138f968ef8d0239b360bcdfdfc376695b65bb7cb560f039ad3201834f20d37`。实际在用户 iOS 设备进入存档和游戏玩法仍须实机体验，未宣称通过设备实测。
+
+## 26.3 resource-only hotfix (preview.46-r1)
+
+The iOS log at 10:10:11 confirmed WASM inventory loading and registrations succeeded, then `entity-types.json` overlay failed on `annoying_villagers_nclr:infected_the_most_moist_burrit0`: `minecraft:attack_damage` is not part of the native villager template. The body is already immobilized and has no attack AI in `possession.rs`, so remove only this unsupported property, retaining its type, health, movement and tracking radius.
+
+Validation:
+- Regenerated the actual 26.3 vanilla catalog using NCLR V2.2.1's `port/hzr-export/src/entity.rs` (official Mojang client archive SHA1 `e877b6a07acd633fb3bb475002175cec036e7b87`).
+- Ran the release's `mod_entity_row` resource-overlay function in an isolated harness against every entity definition from both archives. Previous package: 96 rows, exactly 1 error, identical to user's log. Patched package: 96 rows, 0 errors.
+- `tools/check_resources.py` now checks declared attribute names against `tools/nclr_26_3_entity_templates.json`, covering all 83 templates offered by the NCLR private engine patch. 1090 JSON documents and existing local references passed.
+- Repack using `tools/repack_resource_hotfix.py` from the previous verified HMOD (input SHA256 `de4764454d91d517ce46f09ed93f990ca724e265a511845bec4d47da5079fd0b`). It compares every member after repacking: exactly one JSON changed, and the manifest and previously verified WASM SHA512 remain byte-identical. No guest rebuild or version/ID change is necessary for this resource-only hotfix.
+- Result HMOD SHA256 `9cc254260b46033571e50949f6c5439c6e087239b0b5032d7bb59e83681ed542`; ZIP CRC passes. Delivered filename `烦人的村民.hmod`. The engine loader path implicated by the real device log has been replayed; complete iOS gameplay is not yet device-tested.

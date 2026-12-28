@@ -381,5 +381,6 @@
   "tooltip.annoying_villagers_nclr.skill_mode": "Right click: active skill; sneak-right click: alternate skill (where available); offhand Combat Stance Manual: guard",
   "item.annoying_villagers_nclr.combat_stance_manual": "Combat Stance Manual",
   "subtitles.annoying_villagers_nclr.blade_clash": "Blades clash",
-  "subtitles.annoying_villagers_nclr.blade_hit": "Weapon impact"
+  "subtitles.annoying_villagers_nclr.blade_hit": "Weapon impact",
+  "entity.annoying_villagers_nclr.hook_gun_hook": "Hook Gun Hook"
 }

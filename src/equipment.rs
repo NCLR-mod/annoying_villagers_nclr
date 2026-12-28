@@ -450,7 +450,8 @@ fn registered_living_loadouts_have_drops() {
     for entry in std::fs::read_dir(base.join("entity_type")).unwrap() {
         let path = entry.unwrap().path();
         let name = path.file_stem().unwrap().to_str().unwrap();
-        if name.ends_with("_projectile") {
+        if name.ends_with("_projectile") || name=="hook_gun_hook" {
+            if name=="hook_gun_hook"{let kind=format!("{NS}{name}");assert!(!super::npc(&kind));assert!(!eligible(&kind,"minecraft:iron_ingot"));}
             continue;
         }
         let kind = format!("{NS}{name}");

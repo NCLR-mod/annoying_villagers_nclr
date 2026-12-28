@@ -1,4 +1,4 @@
-# 烦人的村民：原动画角色扩展（Preview.42）
+# 烦人的村民：原动画角色扩展（Preview.43）
 
 本次是在 preview.41 之上做的独立扩展，不是其他同人模组源码的复制。动画角色数值、技能冷却和移动端操作属于 NCLR 游戏化设计，不把它们称为原动画官方数值。
 
@@ -10,9 +10,11 @@
 - 红衣僵尸：第46集字幕明确描述有组织的僵尸部队，红衣指挥角色由[同人角色资料](https://www.ihuaben.com/book/5657179/36658828.html)交叉确认，具体技能由本项目独立设计。
 - Boop、村民国王与Dinnerbone：附加剧情角色依据[公开动画合集](https://www.bilibili.com/video/BV1Zt411X7jt/)、原作者第52集字幕及[社区角色条目](https://www.namu.moe/w/Annoying%20Villagers/%EB%93%B1%EC%9E%A5%EC%9D%B8%EB%AC%BC)互相参照。
 
+- 实体303与作者见原作者[第36集](https://www.youtube.com/watch?v=7A9jWLnjoRo)，303与Steve的心理试炼参考[B站第42集解说](https://www.bilibili.com/video/BV1fJ411p7Jr/)及[抖音剧情解说](https://www.douyin.com/video/6962078051366702343)。格雷夫与Steve的阵营冲突见原作者[第28集](https://www.youtube.com/watch?v=3lUyB6bfWI8)。本版技能为玩法改编。
+
 以上是检索到的公开视频简介、字幕文本和角色条目，非声称逐帧观看完全部视频；无复制台词、原动画录音、付费贴图或其他同人模组专有代码。
 
-## 九个新实体
+## 十二个新实体
 
 | ID（前缀 annoying_villagers_nclr:） | 角色 | HP | 独立能力 |
 |---|---|---:|---|
@@ -25,6 +27,9 @@
 | animation_boop | Boop | 64 | 舞步干扰、减速、安全短距离闪避 |
 | animation_dinnerbone | Dinnerbone | 160 | 创世者祝福、近友军恢复及抗性，受到攻击才反击 |
 | animation_villager_king | 村民国王 | 140 | 王国号令，对附近盟友施加力量与恢复 |
+| animation_entity_303 | 实体303 | 250 | 中立导师，右击提示心相试炼，遭攻击时黑暗与迟缓控制（非创建真实维度） |
+| animation_mrfudgemonkeyz | 作者 MrFudgeMonkeyz | 80 | 魔法箱道具击退、短时加速，保护Boop与玩家阵营 |
+| animation_grave | 格雷夫 | 100 | 与村民王国及Steve/Chris对立，安全侧翼突袭 |
 
 所有角色有独立本地生成蛋和名称。芥末、河豚乔不会互相主动攻击；芥末与村民王国冲突；红衣僵尸与训练僵尸友好；国王与原版村骑友好。不会命中创造/旁观模式玩家。援军每个召唤者分别限制一名改良傀儡、两名训练僵尸，附近同类再限4名，召唤物60秒到期（加载且进入本模组的有界观察范围时清理）；召唤援军不额外掉落其预装武器；不修改原版地形，不强制加载区块。为避免未经实机验证的大型Boss破坏旧存档，首轮均仅创造刷怪蛋召唤（包括召唤物直接测试用蛋），不自动世界生成。
 

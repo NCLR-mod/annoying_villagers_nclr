@@ -1,6 +1,6 @@
-# Preview.42 原动画角色扩展
+# Preview.43 原动画角色扩展
 
-新增芥末与改良铁傀儡、河豚乔、Notch、红衣僵尸与训练僵尸、Boop、Dinnerbone、村民国王，详情见 [原动画角色清单](ANIMATION_CAST_ZH.md)。固定 SDK，不声称已实机运行。
+新增芥末与改良铁傀儡、河豚乔、Notch、红衣僵尸与训练僵尸、Boop、Dinnerbone、村民国王、实体303、作者MrFudgeMonkeyz、格雷夫，详情见 [原动画角色清单](ANIMATION_CAST_ZH.md)。固定 SDK，不声称已实机运行。
 
 # 烦人的村民 NCLR 0.7.0-preview.41 · 高完成度测试候选
 

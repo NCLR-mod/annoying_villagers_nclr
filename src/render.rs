@@ -12,6 +12,9 @@ use std::sync::{Arc, Mutex};
 const NS: &str = "annoying_villagers_nclr:";
 const TYPES: &[(&str, &str, Option<&str>, bool)] = &[
     ("animation_mustard","animation_mustard",None,false),
+    ("animation_entity_303","animation_entity_303",None,false),
+    ("animation_mrfudgemonkeyz","animation_mrfudgemonkeyz",None,false),
+    ("animation_grave","animation_grave",None,false),
     ("animation_notch","animation_notch",None,false),
     ("animation_red_zombie","animation_red_zombie",None,false),
     ("animation_trained_zombie","animation_trained_zombie",None,false),

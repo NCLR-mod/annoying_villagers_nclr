@@ -12,15 +12,18 @@ pub const SOLDIER:&str="annoying_villagers_nclr:animation_trained_zombie";
 pub const BOOP:&str="annoying_villagers_nclr:animation_boop";
 pub const DINNERBONE:&str="annoying_villagers_nclr:animation_dinnerbone";
 pub const KING:&str="annoying_villagers_nclr:animation_villager_king";
+pub const ENTITY_303:&str="annoying_villagers_nclr:animation_entity_303";
+pub const FUDGE:&str="annoying_villagers_nclr:animation_mrfudgemonkeyz";
+pub const GRAVE:&str="annoying_villagers_nclr:animation_grave";
 const OWNER:&str="av_animation_summon_owner_";
 const UNTIL:&str="av_animation_summon_until_";
 const MAX_CASTS:usize=16;
 const MAX_COOLDOWNS:usize=128;
 const MAX_HITS:usize=32;
-#[derive(Clone,Copy,Debug,PartialEq,Eq)]enum Group{Exile,Undead,Creator,Joe,Royal,Boop}
-fn group(k:&str)->Option<Group>{Some(match k{MUSTARD|CONSTRUCT=>Group::Exile,RED|SOLDIER=>Group::Undead,NOTCH|DINNERBONE=>Group::Creator,JOE=>Group::Joe,KING=>Group::Royal,BOOP=>Group::Boop,_=>return None})}
+#[derive(Clone,Copy,Debug,PartialEq,Eq)]enum Group{Exile,Undead,Creator,Joe,Royal,Boop,Mentor,Rebel}
+fn group(k:&str)->Option<Group>{Some(match k{MUSTARD|CONSTRUCT=>Group::Exile,RED|SOLDIER=>Group::Undead,NOTCH|DINNERBONE=>Group::Creator,JOE=>Group::Joe,KING=>Group::Royal,BOOP|FUDGE=>Group::Boop,ENTITY_303=>Group::Mentor,GRAVE=>Group::Rebel,_=>return None})}
 pub fn manual(k:&str)->bool{group(k).is_some()}
-pub fn team(k:&str)->Option<Team>{Some(match group(k)?{Group::Royal=>Team::Guard,Group::Boop=>Team::Players,Group::Undead=>Team::Raider,_=>Team::Special})}
+pub fn team(k:&str)->Option<Team>{Some(match group(k)?{Group::Royal=>Team::Guard,Group::Boop=>Team::Players,Group::Undead|Group::Rebel=>Team::Raider,_=>Team::Special})}
 pub fn golem(k:&str)->bool{k==CONSTRUCT}
 fn hard_allies(a:&str,b:&str)->bool{
  if let (Some(x),Some(y))=(group(a),group(b)){return x==y||matches!((x,y),(Group::Joe,Group::Exile)|(Group::Exile,Group::Joe)|(Group::Creator,Group::Boop)|(Group::Boop,Group::Creator))}
@@ -49,6 +52,8 @@ fn proactive(a:&str,b:&str)->bool{
   Group::Undead=>him||guard||bt==Some(Team::Players)||bg==Some(Group::Exile),
   Group::Royal=>him||zombie||illager||bg==Some(Group::Exile),
   Group::Boop=>him||zombie||illager,
+  Group::Mentor=>false,
+  Group::Rebel=>guard||him||zombie||matches!(b,"annoying_villagers_nclr:steve"|"annoying_villagers_nclr:chris"),
  }
 }
 pub fn enemy(a:&str,b:&str,retaliated:bool)->Option<bool>{
@@ -62,13 +67,13 @@ pub fn friendly(a:&str,b:&str)->Option<bool>{
 pub fn kit(k:&str)->Option<(&'static str,Option<&'static str>)>{Some(match k{
  MUSTARD=>("minecraft:iron_ingot",None),CONSTRUCT|JOE|DINNERBONE|BOOP=>("minecraft:air",None),
  NOTCH=>("annoying_villagers_nclr:bedrock_weapon",None),RED=>("minecraft:iron_sword",None),
- SOLDIER=>("minecraft:stone_sword",None),KING=>("minecraft:golden_sword",None),_=>return None})}
-pub fn damage(k:&str)->Option<f32>{Some(match k{MUSTARD=>5.,CONSTRUCT=>15.,JOE=>9.,NOTCH=>12.,RED=>9.,SOLDIER=>5.,BOOP=>4.,DINNERBONE=>5.,KING=>8.,_=>return None})}
-#[derive(Clone,Copy,Debug,PartialEq,Eq)]enum Move{Forge,Slam,Inflate,Judgment,Command,Charge,Dance,Bless,Rally}
+ SOLDIER=>("minecraft:stone_sword",None),KING=>("minecraft:golden_sword",None),ENTITY_303=>("minecraft:air",None),FUDGE=>("minecraft:chest",None),GRAVE=>("annoying_villagers_nclr:diamond_longsword",Some("minecraft:diamond_helmet")),_=>return None})}
+pub fn damage(k:&str)->Option<f32>{Some(match k{MUSTARD=>5.,CONSTRUCT=>15.,JOE=>9.,NOTCH=>12.,RED=>9.,SOLDIER=>5.,BOOP=>4.,DINNERBONE=>5.,KING=>8.,ENTITY_303=>12.,FUDGE=>5.,GRAVE=>10.,_=>return None})}
+#[derive(Clone,Copy,Debug,PartialEq,Eq)]enum Move{Forge,Slam,Inflate,Judgment,Command,Charge,Dance,Bless,Rally,Stasis,Chest,Ambush}
 impl Move{
- fn from(k:&str)->Option<Self>{Some(match k{MUSTARD=>Self::Forge,CONSTRUCT=>Self::Slam,JOE=>Self::Inflate,NOTCH=>Self::Judgment,RED=>Self::Command,SOLDIER=>Self::Charge,BOOP=>Self::Dance,DINNERBONE=>Self::Bless,KING=>Self::Rally,_=>return None})}
- fn params(self)->(u64,u64,f64){match self{Self::Forge=>(24,260,14.),Self::Slam=>(16,100,6.),Self::Inflate=>(24,120,8.),Self::Judgment=>(22,140,14.),Self::Command=>(18,200,12.),Self::Charge=>(10,70,6.),Self::Dance=>(12,100,8.),Self::Bless=>(20,160,12.),Self::Rally=>(20,180,10.)}}
- fn particle(self)->usize{match self{Self::Forge|Self::Slam=>0,Self::Inflate=>1,Self::Judgment|Self::Bless=>2,Self::Command|Self::Charge=>3,Self::Dance|Self::Rally=>4}}
+ fn from(k:&str)->Option<Self>{Some(match k{MUSTARD=>Self::Forge,CONSTRUCT=>Self::Slam,JOE=>Self::Inflate,NOTCH=>Self::Judgment,RED=>Self::Command,SOLDIER=>Self::Charge,BOOP=>Self::Dance,DINNERBONE=>Self::Bless,KING=>Self::Rally,ENTITY_303=>Self::Stasis,FUDGE=>Self::Chest,GRAVE=>Self::Ambush,_=>return None})}
+ fn params(self)->(u64,u64,f64){match self{Self::Forge=>(24,260,14.),Self::Slam=>(16,100,6.),Self::Inflate=>(24,120,8.),Self::Judgment=>(22,140,14.),Self::Command=>(18,200,12.),Self::Charge=>(10,70,6.),Self::Dance=>(12,100,8.),Self::Bless=>(20,160,12.),Self::Rally=>(20,180,10.),Self::Stasis=>(18,140,12.),Self::Chest=>(12,90,8.),Self::Ambush=>(14,110,10.)}}
+ fn particle(self)->usize{match self{Self::Forge|Self::Slam=>0,Self::Inflate=>1,Self::Judgment|Self::Bless=>2,Self::Command|Self::Charge=>3,Self::Dance|Self::Rally=>4,Self::Stasis=>2,Self::Chest=>0,Self::Ambush=>3}}
 }
 #[derive(Clone,Copy)]struct Cast{uuid:u128,id:u32,target:u128,level:LevelRef,start:u64,m:Move}
 #[derive(Default)]struct State{casts:HashMap<u128,Cast>,cooldowns:HashMap<u128,u64>}
@@ -131,7 +136,7 @@ impl Combat{
   if admit{
    super::poses::send(h,o,super::poses::STRIKE);
    if m==Move::Inflate{scale(h,o,2.6);}
-   let _=o.play_sound(h,match m{Move::Forge|Move::Slam=>"minecraft:entity.iron_golem.attack",Move::Inflate=>"minecraft:entity.puffer_fish.blow_up",Move::Judgment|Move::Bless=>"minecraft:block.beacon.activate",Move::Command|Move::Charge=>"minecraft:entity.zombie.ambient",_=>"minecraft:entity.villager.celebrate"},0.9,0.85);
+   let _=o.play_sound(h,match m{Move::Forge|Move::Slam=>"minecraft:entity.iron_golem.attack",Move::Inflate=>"minecraft:entity.puffer_fish.blow_up",Move::Judgment|Move::Bless|Move::Stasis=>"minecraft:block.beacon.activate",Move::Chest=>"minecraft:block.chest.open",Move::Command|Move::Charge=>"minecraft:entity.zombie.ambient",_=>"minecraft:entity.villager.celebrate"},0.9,0.85);
   }
   admit
  }
@@ -181,6 +186,27 @@ impl Combat{
      }
      if budget>0{budget-=1;let _=t.hurt(h,"minecraft:indirect_magic",if c.m==Move::Bless{6.}else{7.},Some(o),Some(o));}
     }
+    Move::Stasis=>{
+     // The series' mentor scene is a mental-space trial; do not fake a new
+     // dimension or teleport the player into an unloaded world.
+     if budget==0{continue}budget-=1;
+     super::story::effect(h,t,"minecraft:darkness",45,0);super::story::effect(h,t,"minecraft:slowness",50,2);
+     let _=t.hurt(h,"minecraft:indirect_magic",10.,Some(o),Some(o));
+    }
+    Move::Chest=>{
+     if budget==0{continue}budget-=1;
+     let _=t.hurt(h,"minecraft:mob_attack",7.,Some(o),Some(o));let x=b[0]-a[0];let z=b[2]-a[2];let d=x.hypot(z).max(0.05);
+     let _=t.push(h,[x/d*0.8,0.25,z/d*0.8]);super::story::effect(h,o,"minecraft:speed",50,1);
+    }
+    Move::Ambush=>{
+     if budget==0{continue}budget-=1;
+     let side=[(a[2]-b[2]),0.,(b[0]-a[0])];let n=side[0].hypot(side[2]).max(0.05);
+     for sign in [-1.,1.]{
+      let p=[b[0]+side[0]/n*2.5*sign,b[1],b[2]+side[2]/n*2.5*sign];
+      if let Some(q)=super::reinforcements::safe_column(h,c.level,p){if c.level.clip(h,[q[0],q[1]+1.3,q[2]],[b[0],b[1]+1.,b[2]],ClipBlock::Collider,ClipFluid::None).is_some_and(|x|x.miss)&&o.teleport_to(h,q,None){let _=o.reset_fall_distance(h);break}}
+     }
+     if o.position(h).is_some_and(|p|super::dist2(p,b)<=3.5*3.5)&&clear(h,o,t,c.level){let _=t.hurt(h,"minecraft:mob_attack",10.,Some(o),Some(o));}else{super::story::effect(h,o,"minecraft:speed",40,0);}
+    }
     Move::Slam|Move::Inflate=>{
      let radius=if c.m==Move::Inflate{7.}else{5.};let mut seen=HashSet::new();
      self.particles(h,c.level,[a[0],a[1]+0.6,a[2]],c.m,28,radius*0.6);
@@ -210,5 +236,8 @@ impl Combat{
  assert_eq!(enemy(BOOP,"minecraft:player",true),Some(false));
  assert_eq!(enemy(KING,super::SCOUT,false),Some(false));
  assert_eq!(enemy("annoying_villagers_nclr:shadow_herobrine",JOE,false),Some(true));
+ assert_eq!(enemy(ENTITY_303,"minecraft:player",false),Some(false));
+ assert_eq!(enemy(GRAVE,super::SCOUT,false),Some(true));
+ assert_eq!(enemy(FUDGE,BOOP,true),Some(false));
  assert_eq!(Move::from(JOE),Some(Move::Inflate));assert_ne!(Move::from(NOTCH),Move::from(RED));
 }

@@ -263,6 +263,10 @@ impl Hooks for VillageCombat {
         if let Some(r)=self.player_dragon.interact(&mut side,event){return Some(r)}
         if let Some(r)=self.arsenal.claw(&mut side,event){return Some(r)}
         if let Some(r)=bedrock_extras::interact(&mut side,event,&self.ranged){return Some(r)}
+        if animation_cast::manual(event.kind){
+          if event.kind==animation_cast::ENTITY_303 {if let mod_api::HostSide::Server(h)=&mut side{if let Some(player)=h.players().acting_player(){let _=player.action_bar(*h,mod_api::Text::literal("实体303：使用心相试炼印记，面对自己的内心。"));}}}
+          return Some(mod_api::InteractionResult::Consume);
+        }
         if let Some(r)=self.inventory_viewer.interact(side,event,&self.ranged){return Some(r)}
         ((matches!(event.kind,IRON|BBQ|golem_arms::KIND|black_fire::KIND|vacuum_slice::KIND)||hazards::controlled(event.kind))||null_weapons::is_weapon(event.kind)||possession::corpse(event.kind)||elite_knocked::controlled(event.kind)).then_some(mod_api::InteractionResult::Consume)
     }

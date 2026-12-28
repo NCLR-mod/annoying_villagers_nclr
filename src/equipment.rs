@@ -28,23 +28,7 @@ pub struct Equipment {
     state: Mutex<State>,
 }
 fn eligible(kind: &str, item: &str) -> bool {
-    if !super::npc(kind) {
-        return false;
-    }
-    if super::inventory_viewer::supports(kind){return item!="minecraft:air";}
-    if item=="minecraft:bow"&&super::ranged_npc::supports(kind){return true;}
-    if item.starts_with(NS) {
-        return true;
-    }
-    if !item.starts_with("minecraft:") || item == "minecraft:ender_pearl" {
-        return false;
-    }
-    let (main, head) = super::loadout(kind);
-    item == main
-        || Some(item) == head
-        || super::other_equipment(kind)
-            .iter()
-            .any(|(_, id)| *id == item)
+    (super::npc(kind)||kind==super::null_skeletons::KIND)&&item!="minecraft:air"
 }
 fn unmatched<T: PartialEq>(equipped: &[T], rolled: &[T]) -> Vec<usize> {
     let mut used = vec![false; rolled.len()];
@@ -159,13 +143,13 @@ fn desired_bonuses(weapon: &str, _off: &str, armor: &[&str]) -> [f64; 4] {
 }
 impl Equipment {
     pub fn capture(&self, host: &mut dyn ServerHost, event: &LivingDeathEvent<'_>) {
-        if !super::npc(event.kind)||event.kind==super::blue_phase::BLUE {
+        if (!super::npc(event.kind)&&event.kind!=super::null_skeletons::KIND)||event.kind==super::blue_phase::BLUE {
             return;
         }
         let Some(e) = host.entity(event.entity) else {
             return;
         };
-        if super::animation_cast::summon_owner(host,e).is_some(){return;}
+
         let (Some(level), Some(pos), Some(l)) = (e.level(host), e.position(host), host.living(e))
         else {
             return;
@@ -237,7 +221,7 @@ impl Equipment {
         host: &mut dyn ServerHost,
         event: &mut GetEquipmentDropChanceEvent<'_>,
     ) {
-        if super::animation_cast::manual(event.kind)&&host.entity(event.entity).is_some_and(|e|super::animation_cast::summon_owner(host,e).is_some()){event.chance=0.;return;}
+
         if eligible(event.kind, &event.stack.item().id(host)) {
             event.chance = 1.0;
         }
@@ -450,10 +434,11 @@ mod tests {
             "annoying_villagers_nclr:player_high",
             "minecraft:diamond_sword"
         ));
-        assert!(!eligible(
+        assert!(eligible(
             "annoying_villagers_nclr:blue_demon",
             "minecraft:diamond_sword"
         ));
+        assert!(!eligible("annoying_villagers_nclr:blue_demon","minecraft:air"));
     }
 }
 
@@ -476,7 +461,7 @@ fn registered_living_loadouts_have_drops() {
             controlled+=1;continue;
         }
         if matches!(kind.as_str(),super::reaper_dragons::DRAGON|super::reaper_dragons::CRYSTAL){assert!(!super::npc(&kind));continue;}
-        if kind==super::null_skeletons::KIND{assert!(!super::npc(&kind));assert!(!eligible(&kind,"minecraft:diamond_sword"));continue;}
+        if kind==super::null_skeletons::KIND{assert!(!super::npc(&kind));assert!(eligible(&kind,"minecraft:diamond_sword"));continue;}
         if super::possession::corpse(&kind)||super::elite_knocked::controlled(&kind){assert!(!super::npc(&kind));continue;}
         if kind==super::BBQ||kind==super::IRON{continue}
         let (main, head) = super::loadout(&kind);
@@ -484,7 +469,7 @@ fn registered_living_loadouts_have_drops() {
             .chain(head)
             .chain(super::other_equipment(&kind).into_iter().map(|(_, id)| id))
         {
-            if id == "minecraft:ender_pearl" {
+            if id == "minecraft:ender_pearl" || id=="minecraft:air" {
                 continue;
             }
             assert!(eligible(&kind, id), "{name} {id}");

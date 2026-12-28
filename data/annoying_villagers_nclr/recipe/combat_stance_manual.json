@@ -1,0 +1,11 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "ingredients": [
+    "minecraft:book",
+    "minecraft:iron_nugget"
+  ],
+  "result": {
+    "id": "annoying_villagers_nclr:combat_stance_manual",
+    "count": 1
+  }
+}

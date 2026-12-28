@@ -189,7 +189,7 @@ impl SkinRenderers {
         event
             .modifiers
             .register(format!("{NS}iron_golem_warrior"), capture.clone());
-        for k in [super::bedrock_extras::AXE_GOLEM,super::bedrock_extras::ENCHANT_GOLEM,super::bedrock_extras::SQUALL]{event.modifiers.register(k.to_string(),capture.clone());}
+        for k in [super::bedrock_extras::AXE_GOLEM,super::bedrock_extras::ENCHANT_GOLEM,super::bedrock_extras::SQUALL,super::animation_cast::CONSTRUCT,super::animation_cast::HOTDOG,super::animation_cast::BERRY,super::animation_cast::DOUG,super::animation_cast::NETHERITE,super::animation_cast::JOE,super::reaper_dragons::DRAGON]{event.modifiers.register(k.to_string(),capture.clone());}
         event.modifiers.register(super::null_skeletons::KIND.to_string(),capture.clone());
         event.modifiers.register(super::elite_knocked::WARDEN.to_string(),capture.clone());
         event.modifiers.register(super::golem_arms::KIND.to_string(),capture.clone());
@@ -232,17 +232,18 @@ impl EntityRenderStateModifier for EquipmentCapture {
             .into_iter()
             .enumerate()
             {
-                if let Some((texture, height)) = living
-                    .equipment(host, slot)
-                    .and_then(|stack| super::armor::armor_asset(&stack.item().id(host), i))
-                {
-                    let entry = format!("{texture}|{height}");
-                    values.set(format!("av_armor_{i}"), Tag::String(entry.as_str().into()));
+                if let Some(stack)=living.equipment(host,slot){
+                    if let Some((texture,height))=super::armor::armor_asset(&stack.item().id(host),i){
+                        let entry=format!("{texture}|{height}");
+                        values.set(format!("av_armor_{i}"),Tag::String(entry.as_str().into()));
+                        if !stack.enchantments().is_empty(){values.set(format!("av_armor_glint_{i}"),Tag::Int(1));}
+                    }
                 }
             }
         }
         // The synchronized equipment gives distinct ready poses without a Java animation engine.
         let action = self.1.read(host, entity);
+        if matches!(action,Some((super::poses::BLOCK|super::poses::PARRY,_))){values.set("av_guard".to_string(),Tag::Int(1));}
         if let Some((a,_))=action{if (super::poses::SAUCE_BBQ..=super::poses::SAUCE_ONION).contains(&a){values.set("av_sauce_role".to_owned(),Tag::Int(i32::from(a-super::poses::SAUCE_BBQ)));}}
         if let Some((super::poses::NULL_SPIN,t))=action{values.set("av_null_spin".to_owned(),Tag::Int(t));}
         if let Some((super::poses::NULL_STRIKE,t))=action{values.set("av_null_strike".to_owned(),Tag::Int(t));}
@@ -316,6 +317,7 @@ impl EntityRenderStateModifier for EquipmentCapture {
             });
             let pose = match (i, action) {
                 (0, Some((super::poses::PARRY, _))) => 6,
+                (1, Some((super::poses::PARRY, _))) => 4,
                 (1, Some((super::poses::EAT, _))) => 5,
                 (1, Some((super::poses::PEARL, _))) => 7,
                 _ => pose,
@@ -403,7 +405,7 @@ fn armor_uv(u: f32, v: f32, w: f32, h: f32, d: f32, height: u8) -> [[f32; 4]; 6]
 }
 fn armor_part(
     draw: &mut dyn BlockEntityDrawContext,
-    armor: Option<&(String, u8)>,
+    armor: Option<&(String, u8, u32)>,
     lo: [f32; 3],
     hi: [f32; 3],
     u: f32,
@@ -414,7 +416,8 @@ fn armor_part(
     inflate: f32,
     tint: u32,
 ) {
-    let Some((tex, height)) = armor else { return };
+    let Some((tex, height, glint)) = armor else { return };
+    let tint=if tint==0xffffff{*glint}else{tint};
     let uv = armor_uv(u, v, w, h, d, *height);
     let _ = draw.cube(
         lo.map(|x| x - inflate),
@@ -423,7 +426,7 @@ fn armor_part(
         tint,
     );
 }
-fn armor_from_state(e: &EntityRenderState, i: usize) -> Option<(String, u8)> {
+fn armor_from_state(e: &EntityRenderState, i: usize) -> Option<(String, u8, u32)> {
     let Tag::String(value) = e.values.get(&format!("av_armor_{i}"))? else {
         return None;
     };
@@ -433,7 +436,8 @@ fn armor_from_state(e: &EntityRenderState, i: usize) -> Option<(String, u8)> {
     if height != 32 && height != 64 {
         return None;
     }
-    Some((texture.to_owned(), height))
+    let color=if matches!(e.values.get(&format!("av_armor_glint_{i}")),Some(Tag::Int(1))){let g=(217.+(e.age*0.21).sin()*18.)as u32;0xef0000|(g<<8)|0xff}else{0xffffff};
+    Some((texture.to_owned(), height,color))
 }
 impl EntityRenderer for SkinRenderer {
     fn submit(
@@ -487,7 +491,7 @@ impl EntityRenderer for SkinRenderer {
                 [0., 0.15, 0.],
             );
         }
-        let armor: [Option<(String, u8)>; 4] = std::array::from_fn(|i| armor_from_state(e, i));
+        let armor: [Option<(String, u8, u32)>; 4] = std::array::from_fn(|i| armor_from_state(e, i));
         // torso, feet at zero, and independently posed head.
         let mut ok = part(
             draw,
@@ -802,7 +806,7 @@ impl EntityRenderer for AvWardenRenderer{
   d.pop();
   let step=(l.walk_animation_pos*0.6662).cos()*l.walk_animation_speed.clamp(0.,1.)*28.;
   for s in [-1.,1.]{d.push();d.rotate_about([1.,0.,0.],step*s,[s*0.29,0.95,0.]);let x=s*4.6;cube(d,[x-3.6,0.,-3.8],[x+3.6,15.,3.8],dark,tint);d.pop();
-   d.push();d.rotate_about([1.,0.,0.],-step*s*0.5-bite*95.,[s*0.74,2.04,0.]);let x=s*13.;cube(d,[x-4.,12.,-4.],[x+4.,34.,4.],dark,tint);cube(d,[x-4.3,10.,-4.3],[x+4.3,14.,4.3],rib,tint);d.pop();}
+   d.push();d.rotate_about([1.,0.,0.],if matches!(e.values.get("av_guard"),Some(Tag::Int(1))){-70.}else{-step*s*0.5-bite*95.},[s*0.74,2.04,0.]);let x=s*13.;cube(d,[x-4.,12.,-4.],[x+4.,34.,4.],dark,tint);cube(d,[x-4.3,10.,-4.3],[x+4.3,14.,4.3],rib,tint);d.pop();}
   d.pop();Ok(())
  }
 }
@@ -832,7 +836,7 @@ impl EntityRenderer for DragonRenderer{
         // Articulated segmented tail instead of a flat entity billboard.
         for i in 0..4{let z=-22.-i as f32*15.;let w=8.-i as f32*1.4;let sway=(e.age*0.1+i as f32*0.8).sin()*4.;let _=block(d,[-w+sway,15.-i as f32,z-17.],[w+sway,26.-i as f32,z],dark);}
         for sign in [-1.0_f32,1.]{
-            let x=sign*12.;d.push();let flap=(e.age*0.38).sin()*26.;d.rotate_about([0.,0.,1.],sign*(flap+10.),[x/16.,1.65,0.]);
+            let x=sign*12.;d.push();let flap=if matches!(e.values.get("av_guard"),Some(Tag::Int(1))){-56.}else{(e.age*0.38).sin()*26.};d.rotate_about([0.,0.,1.],sign*(flap+10.),[x/16.,1.65,0.]);
             let pair=|a:f32,b:f32|{let a=a*sign;let b=b*sign;(a.min(b),a.max(b))};
             for (a,b,z0,z1) in [(12.,35.,-10.,20.),(33.,55.,-24.,14.),(53.,68.,-36.,4.)]{let (x0,x1)=pair(a,b);let _=block(d,[x0,25.,z0],[x1,28.,z1],membrane);let _=block(d,[x0,27.,z1-3.],[x1,31.,z1],joint);}
             d.pop();
@@ -858,7 +862,7 @@ impl EntityRenderer for NullSkeletonRenderer{
         let hands=self.held.lock().ok().and_then(|m|m.get(&e.id).cloned()).unwrap_or_default();
         for (i,sign) in [-1.0_f32,1.].into_iter().enumerate(){
             let leg=sign*2.;d.push();d.rotate_about([1.,0.,0.],step*sign,[leg/16.,0.75,0.]);let _=part(d,[leg-1.,0.,-1.],[leg+1.,12.,1.],0.,16.,2.,12.,2.);d.pop();
-            let arm=sign*5.;d.push();d.rotate_about([1.,0.,0.],if hands[i].is_some(){-35.-step*sign*0.25}else{-step*sign},[arm/16.,1.375,0.]);
+            let arm=sign*5.;d.push();d.rotate_about([1.,0.,0.],if matches!(e.values.get("av_guard"),Some(Tag::Int(1))){-75.}else if hands[i].is_some(){-35.-step*sign*0.25}else{-step*sign},[arm/16.,1.375,0.]);
             let _=part(d,[arm-1.,12.,-1.],[arm+1.,24.,1.],40.,16.,2.,12.,2.);
             if let Some(s)=&hands[i]{d.push();d.translate([arm/16.,0.81,0.06]);d.rotate_about([1.,0.,0.],-90.,[0.;3]);d.rotate_about([0.,1.,0.],180.,[0.;3]);let _=d.item(s,if i==0{ItemDisplayContext::ThirdPersonRightHand}else{ItemDisplayContext::ThirdPersonLeftHand},Some(l.body_rot),e.id as i32);d.pop();}
             d.pop();
@@ -895,6 +899,7 @@ impl EntityRenderer for Companion {
         let tint = if l.has_red_overlay {0xff8888}else if !g{match e.values.get("av_sauce_role"){Some(Tag::Int(1))=>0xffd67c,Some(Tag::Int(2))=>0xb69c87,Some(Tag::Int(3))=>0xe5ffe3,_=>0xffffff}}else{match self.variant{1=>0xc9d8ed,2=>0x9ddfff,3=>0xabb2eb,4=>0xff8855,5=>0x6abfff,6=>0x8e6ab9,7=>0x97919f,_=>0xffffff}};
         let step =
             (l.walk_animation_pos * 0.666).cos() * l.walk_animation_speed.clamp(0., 1.) * 38.;
+        let guarding=matches!(e.values.get("av_guard"),Some(Tag::Int(1)));
         let hit = match e.values.get("av_strike") {
             Some(Tag::Int(t)) => ((*t as f32 + e.age.fract()) * 0.449).sin().max(0.),
             _ => 0.,
@@ -949,7 +954,7 @@ impl EntityRenderer for Companion {
             d.pop();
             d.push();
             if g {
-                d.rotate_about([1., 0., 0.], hit * 125. - step * x, [0., 2., 0.]);
+                d.rotate_about([1., 0., 0.], if guarding{-85.}else{hit * 125. - step * x}, [0., 2., 0.]);
                 for overlay in [false, true] {
                     part(
                         d,
@@ -1037,7 +1042,7 @@ impl EntityRenderer for EarthRenderer{fn submit(&self,e:&EntityRenderState,d:&mu
 // Original pufferfish silhouette. Native scale expands the actual body and collider during the wind-up.
 struct JoeRenderer;
 impl EntityRenderer for JoeRenderer{fn submit(&self,e:&EntityRenderState,d:&mut dyn BlockEntityDrawContext)->Result<(),String>{
- let Some(l)=e.living else{return Ok(())};d.push();d.rotate_about([0.,1.,0.],-l.body_rot,[0.;3]);d.scale([l.scale*l.age_scale;3]);let tint=if l.has_red_overlay{0xff8888}else{0xffffff};
+ let Some(l)=e.living else{return Ok(())};d.push();d.rotate_about([0.,1.,0.],-l.body_rot,[0.;3]);d.scale([l.scale*l.age_scale;3]);if matches!(e.values.get("av_guard"),Some(Tag::Int(1))){d.scale([1.12,0.92,1.12]);}let tint=if l.has_red_overlay{0xff8888}else{0xffffff};
  let part=|d:&mut dyn BlockEntityDrawContext,p:[f32;3],q:[f32;3],tex:&str|{let t=format!("{NS}item/animation/{tex}");let _=d.cube(p,q,std::array::from_fn(|_|Some(CubeFace::new(&t))),tint);};
  part(d,[-6.,2.,-6.],[6.,14.,6.],"joe_body");
  for x in [-1.,1.]{part(d,[x*6.-1.,6.,-4.],[x*6.+1.,10.,2.],"joe_fin");part(d,[x*3.-1.5,9.,-7.],[x*3.+1.5,12.,-6.],"joe_eye");part(d,[x*3.-0.7,9.5,-7.2],[x*3.+0.7,11.5,-7.],"joe_pupil");for z in [-4.,0.,4.]{part(d,[x*6.-0.6,4.,z-0.6],[x*6.+0.6,13.,z+0.6],"joe_spike");}}

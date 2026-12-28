@@ -27,10 +27,10 @@ fn unit(v:V)->V{let n=len(v);if n>1e-6{mul(v,1./n)}else{[0.;3]}}
 fn yaw(v:V,a:f64)->V{let (s,c)=a.to_radians().sin_cos();[v[0]*c-v[2]*s,v[1],v[0]*s+v[2]*c]}
 fn pickaxe(id:&str)->bool{id.ends_with("_pickaxe")&&Identifier::parse_namespaced(id).is_some()}
 #[derive(Clone,Copy,Debug,PartialEq,Eq)]
-enum Mode{Grapple,Snowball,Water,FireCharge,Flint,Shield,Weapon,Food,Armor,Egg,SpawnEgg}
+enum Mode{Grapple,Snowball,Water,FireCharge,Flint,Shield,Weapon,Food,Armor,Egg,SpawnEgg,BoneMeal,Shears,Block}
 fn mode(id:&str)->Option<Mode>{
  if pickaxe(id){return Some(Mode::Grapple)}
- Some(match id{"minecraft:snowball"=>Mode::Snowball,"minecraft:water_bucket"=>Mode::Water,"minecraft:fire_charge"=>Mode::FireCharge,"minecraft:flint_and_steel"=>Mode::Flint,"minecraft:shield"=>Mode::Shield,"minecraft:egg"|"minecraft:blue_egg"|"minecraft:brown_egg"=>Mode::Egg,_=>return None})
+ Some(match id{"minecraft:snowball"=>Mode::Snowball,"minecraft:water_bucket"=>Mode::Water,"minecraft:fire_charge"=>Mode::FireCharge,"minecraft:flint_and_steel"=>Mode::Flint,"minecraft:shield"=>Mode::Shield,"minecraft:egg"|"minecraft:blue_egg"|"minecraft:brown_egg"=>Mode::Egg,"minecraft:bone_meal"=>Mode::BoneMeal,"minecraft:shears"=>Mode::Shears,_=>return None})
 }
 fn mode_for(h:&dyn Host,s:&ItemStack)->Option<Mode>{
  let id=s.item().id(h);
@@ -44,6 +44,7 @@ fn mode_for(h:&dyn Host,s:&ItemStack)->Option<Mode>{
  if melee&&attack_modifiers(h,s).is_some(){return Some(Mode::Weapon)}
  if armor_slot(h,s).is_some(){return Some(Mode::Armor)}
  if nutrition(h,s).is_some(){return Some(Mode::Food)}
+ if block_to_place(h,s).is_some(){return Some(Mode::Block)}
  None
 }
 fn number(t:Option<&Tag>)->Option<f64>{match t?{Tag::Double(v)=>Some(f64::from_bits(*v)),Tag::Float(v)=>Some(f32::from_bits(*v)as f64),Tag::Int(v)=>Some(*v as f64),Tag::Long(v)=>Some(*v as f64),_=>None}.filter(|x|x.is_finite())}
@@ -148,6 +149,69 @@ fn summon_egg(h:&mut dyn ServerHost,p:PlayerRef,k:&Hook,hit:Hit,t:Option<EntityR
   }
  }
 }
+fn simple_block(id:&str)->bool{
+ let Some(n)=id.strip_prefix("minecraft:")else{return false};
+ matches!(n,"stone"|"cobblestone"|"deepslate"|"cobbled_deepslate"|"dirt"|"coarse_dirt"|"grass_block"|"sandstone"|"red_sandstone"|"netherrack"|"end_stone"|"obsidian"|"crying_obsidian"|"glass"|"tinted_glass"|"bricks"|"stone_bricks"|"mossy_stone_bricks"|"cracked_stone_bricks"|"chiseled_stone_bricks"|"blackstone"|"polished_blackstone"|"polished_blackstone_bricks"|"basalt"|"polished_basalt"|"smooth_basalt"|"granite"|"diorite"|"andesite"|"polished_granite"|"polished_diorite"|"polished_andesite"|"calcite"|"tuff"|"dripstone_block"|"quartz_block"|"smooth_quartz"|"nether_bricks"|"red_nether_bricks"|"terracotta"|"clay"|"mud"|"packed_mud"|"mud_bricks"|"prismarine"|"dark_prismarine"|"prismarine_bricks"|"purpur_block"|"iron_block"|"gold_block"|"diamond_block"|"emerald_block"|"lapis_block"|"redstone_block"|"coal_block"|"netherite_block")||
+ ["_planks","_wool","_concrete","_terracotta","_stained_glass","_log","_wood","_ore"].iter().any(|s|n.ends_with(s))
+}
+fn block_to_place(h:&dyn Host,s:&ItemStack)->Option<BlockState>{
+ let b=h.item_block(s.item())?;
+ let states=h.block_states();let id=states.name(b).ok()?;
+ if !simple_block(id){return None}
+ let state=BlockState::of(&h.block_states(),b,&[]).ok()?;
+ (h.block_states().has_block_entity(state)==Some(false)).then_some(state)
+}
+fn face_from(f:[i32;3])->Option<BlockFace>{
+ Some(match f{[0,-1,0]=>BlockFace::Down,[0,1,0]=>BlockFace::Up,[0,0,-1]=>BlockFace::North,[0,0,1]=>BlockFace::South,[-1,0,0]=>BlockFace::West,[1,0,0]=>BlockFace::East,_=>return None})
+}
+fn wear_tool(h:&mut dyn ServerHost,l:LevelRef,s:&ItemStack)->Option<Option<ItemStack>>{
+ let max=number(ItemResource::of(s).value(h,&ComponentId::new("minecraft:max_damage")?).as_ref()).filter(|n|*n>0.&&*n<=u32::MAX as f64)?as u32;
+ let unbreaking=enchantment(s,"minecraft:unbreaking");
+ let wears=unbreaking==0||l.with_random(h,|r|r.next_int_bound((unbreaking+1)as i32).unwrap_or(0)==0).unwrap_or(true);
+ let n=s.damage().saturating_add(u32::from(wears));if n>=max{return Some(None)}
+ let mut s=s.clone();s.set_damage(n);Some(Some(s))
+}
+fn block_action(h:&mut dyn ServerHost,p:PlayerRef,k:&Hook,hit:Hit){
+ let Some(g)=matching_gun(h,p,k)else{return};
+ let Some(item)=bound(h,&g).filter(|s|s.item().id(h)==k.tool)else{return};
+ let Some(i)=slot(h,p,k.hand)else{return};
+ let l=k.level;let Some(face)=face_from(hit.face)else{return};
+ if !l.is_loaded(h,hit.block)||p.may_build(h)!=Some(true)||p.may_interact(h,hit.block)!=Some(true)||p.may_use_item_at(h,hit.block,face,&item)!=Some(true){return}
+ let creative=p.has_infinite_materials(h)==Some(true);let mut replacement=None;
+ let mut placement=None;
+ match k.mode{
+  Mode::Block=>{
+   let Some(state)=block_to_place(h,&item)else{return};
+   let mut pos=hit.block;
+   if !l.block_state(h,pos).is_some_and(|s|h.block_states().replaceable(s)==Some(true)){let Some(adj)=block_site(pos,hit.face)else{return};pos=adj}
+   if !l.is_loaded(h,pos)||p.may_interact(h,pos)!=Some(true)||p.may_use_item_at(h,pos,face,&item)!=Some(true)||!l.fluid_state(h,pos).is_some_and(|f|f.is_empty())||!l.block_state(h,pos).is_some_and(|s|h.block_states().replaceable(s)==Some(true)&&h.block_states().has_block_entity(s)==Some(false)){return}
+   let a=pos.map(f64::from);let b=a.map(|v|v+1.);
+   if !l.entities_in(h,a,b).is_some_and(|es|es.into_iter().all(|e|e.id()==hit.projectile||super::kind_of(h,e).as_deref()==Some("minecraft:item"))){return}
+   placement=Some((pos,state));
+  }
+  Mode::BoneMeal=>{},
+  Mode::Shears=>{
+   let Some(b)=l.block(h,hit.block)else{return};
+   if h.block_in_tag(b,"minecraft:leaves")!=Some(true){return}
+   let Some(next)=wear_tool(h,l,&item)else{return};replacement=next;
+  }
+  _=>return
+ }
+ if !creative{let Some(out)=with_bound(h,&g,replacement.as_ref())else{return};if p.update_inventory_slot(h,i,out).is_err(){return}}
+ let ok=match k.mode{
+  Mode::Block=>{
+   let Some((pos,state))=placement else{return};
+   let sound=h.block_states().sound(state);
+   let ok=p.place_block(h,l,pos,state,true).is_ok();
+   if ok{if let Some(s)=sound{let _=l.play_sound(h,&s.place,pos.map(|v|v as f64+0.5),SoundSource::Blocks,s.volume,s.pitch);}}
+   ok
+  }
+  Mode::BoneMeal=>l.bone_meal(h,hit.block),
+  Mode::Shears=>l.destroy_block_with_entity(h,hit.block,true,Some(p.entity()),Some(&item),false).ok().flatten().is_some(),
+  _=>false
+ };
+ if !ok&&!creative&&matching_gun(h,p,k).is_some(){let _=p.update_inventory_slot(h,i,g);}
+}
 fn gun(s:&ItemStack,h:&dyn Host)->bool{s.item().id(h)==GUN}
 fn custom(h:&dyn Host,s:&ItemStack)->Compound{
  match ItemResource::of(s).value(h,&ComponentId::new("minecraft:custom_data").unwrap()){
@@ -178,7 +242,7 @@ fn bind(h:&mut dyn ServerHost,p:PlayerRef,hand:usize)->bool{
  let other=held(h,p,os);let previous=bound(h,&g);
  let mut new=other.clone();
  if let Some(s)=new.as_mut(){
-  if mode_for(h,s).is_none(){msg(h,p,"当前支持镐、近战武器、盾牌、护甲、食物、雪球及点火/灭火道具");return true}
+  if mode_for(h,s).is_none(){msg(h,p,"当前支持镐、近战武器、盾牌、护甲、食物、蛋、雪球、骨粉、剪刀及普通方块");return true}
   if s.set_count(1).is_err(){return false}
  }else if previous.is_none(){msg(h,p,"另一只手持支持的道具，潜行右键绑定；普通右键发射");return true}
  let Some(updated)=with_bound(h,&g,new.as_ref())else{return false};
@@ -287,14 +351,14 @@ fn item_hit(h:&mut dyn ServerHost,p:PlayerRef,k:&Hook,t:EntityRef,projectile:Opt
  let weapon=if k.mode==Mode::Weapon{let Some(v)=weapon_damage(h,&item,t)else{return};Some(v)}else{None};
  let mut replacement=None;
  match k.mode{
-  Mode::Grapple|Mode::Egg|Mode::SpawnEgg=>return,
+  Mode::Grapple|Mode::Egg|Mode::SpawnEgg|Mode::BoneMeal|Mode::Block=>return,
   Mode::Snowball|Mode::FireCharge|Mode::Food|Mode::Armor=>{},
   Mode::Water=>{
    let end=h.effect_key("annoying_villagers_nclr:end_fire_contact").zip(h.living(t)).is_some_and(|(e,l)|l.effect(h,e).is_some_and(|v|v.duration!=0));
    if end||t.fire_ticks(h).unwrap_or(0)<=0{return}
    replacement=super::make_stack(h,"minecraft:bucket");if replacement.is_none(){return}
   }
-  Mode::Shield|Mode::Flint|Mode::Weapon=>{
+  Mode::Shield|Mode::Flint|Mode::Weapon|Mode::Shears=>{
    let max=number(ItemResource::of(&item).value(h,&ComponentId::new("minecraft:max_damage").unwrap()).as_ref()).filter(|n|*n>0.&&*n<=u32::MAX as f64).map(|v|v as u32);
    if let Some(max)=max{let unbreaking=enchantment(&item,"minecraft:unbreaking");
     let wears=unbreaking==0||k.level.with_random(h,|r|r.next_int_bound((unbreaking+1)as i32).unwrap_or(0)==0).unwrap_or(true);
@@ -329,7 +393,8 @@ fn item_hit(h:&mut dyn ServerHost,p:PlayerRef,k:&Hook,t:EntityRef,projectile:Opt
    let ok=armor_target(h,t,slot)&&l.set_equipment(h,slot,Some(source_item)).ok()==Some(true);
    if ok&&h.mob(t).is_some(){if let Some(tag)=armor_tag(slot){let _=t.add_tag(h,tag);}}ok
   }
-  Mode::Grapple|Mode::Egg|Mode::SpawnEgg=>false,
+  Mode::Shears=>h.mob(t).is_some_and(|m|m.shear(h)),
+  Mode::Grapple|Mode::Egg|Mode::SpawnEgg|Mode::BoneMeal|Mode::Block=>false,
  };
  if !ok&&!creative&&matching_gun(h,p,k).is_some(){let _=p.update_inventory_slot(h,i,g);}
 }
@@ -410,7 +475,7 @@ impl HookGun{
     let p=valid.unwrap();let t=hit.entity.and_then(|id|h.entity(id));
     if matches!(hook.mode,Mode::SpawnEgg|Mode::Egg){
      if t.is_none_or(|t|t!=p.entity()&&super::skills::safe_target(h,t)&&!super::friends(h,p.entity(),t)){summon_egg(h,p,hook,hit,t);}
-    }else if let Some(t)=t{item_hit(h,p,hook,t,proj);}
+    }else if let Some(t)=t{item_hit(h,p,hook,t,proj);}else if hit.entity.is_none(){block_action(h,p,hook,hit);}
     if let Some(e)=proj{let _=e.discard(h);}
     hook.phase=Phase::Returning;continue
    }
@@ -556,4 +621,10 @@ impl EntityRenderer for HookGun{
 #[test]fn projectile_payload_compatible(){
  let f=RopeFrame{owner:1,hand:0,phase:0,start:[0.;3],end:[3.,0.,0.],tool:"minecraft:iron_sword".into(),projectile:42};
  let mut b=f.encode();assert_eq!(RopeFrame::decode(&b).unwrap().projectile,42);b.truncate(b.len()-4);assert_eq!(RopeFrame::decode(&b).unwrap().projectile,0);
+}
+
+#[test]fn source_safe_remote_place(){
+ for id in ["minecraft:stone","minecraft:oak_planks","minecraft:diamond_block","minecraft:red_concrete","minecraft:oak_log"]{assert!(simple_block(id));}
+ for id in ["minecraft:chest","minecraft:oak_door","minecraft:water","minecraft:tnt","minecraft:sand","minecraft:torch","othermod:red_wool"]{assert!(!simple_block(id));}
+ assert_eq!(face_from([0,0,-1]),Some(BlockFace::North));assert_eq!(face_from([0,0,0]),None);
 }

@@ -112,13 +112,10 @@ def apply_visual(name):
 
 def main():
  for name in VISUALS:apply_visual(name)
- # These two exact items occupy the purple-black slots in the user's HIM tab.
- # Use the same directly-resolved block model as the working block icon.
- for name,block in [('obsidian_weapon','obsidian'),('shadow_obsidian_weapon','shadow_obsidian')]:
-  target=NS+'block/'+block
-  write(AS/'items'/f'{name}.json',{'model':{'type':'minecraft:model','model':target}})
-  p=AS/'models/item'/f'{name}.json';d=json.loads(p.read_text())
-  d['parent']='minecraft:block/cube_all';d['textures']={'all':NS+'block/'+block};write(p,d)
+ # Reuse the supplied obsidian sword model rather than a block icon.
+ for name in ('obsidian_weapon','shadow_obsidian_weapon'):
+  write(AS/'items'/f'{name}.json',{'model':{'type':'minecraft:model','model':NS+'item/'+name}})
+  write(AS/'models/item'/f'{name}.json',{'parent':NS+'item/shadow_obsidian_sword'})
  # Remove the independently drawn item/egg PNGs only after the new model
  # references are in place. Original user-supplied artwork is never deleted.
  for name in VISUALS:

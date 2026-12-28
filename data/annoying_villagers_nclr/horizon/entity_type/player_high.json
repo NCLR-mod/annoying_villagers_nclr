@@ -6,6 +6,9 @@
     "minecraft:follow_range": 32
   },
   "sounds": {
-    "hurt": "annoying_villagers_nclr:blade_hit"
+    "ambient": "none",
+    "hurt": "annoying_villagers_nclr:blade_hit",
+    "death": "none",
+    "step": "none"
   }
 }

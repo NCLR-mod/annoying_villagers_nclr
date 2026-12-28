@@ -1,8 +1,7 @@
 #!/usr/bin/env python3
-"""Independent pixel-art assets for fictional animation-inspired encounters."""
+"""Regenerate encounter data; use native_creature_visuals.py for textures."""
 from pathlib import Path
 import json
-from PIL import Image, ImageDraw
 from native_item_visuals import apply_visual
 R=Path(__file__).resolve().parents[1]; NS='annoying_villagers_nclr'; D=R/'data'/NS/'horizon'; A=R/'assets'/NS
 def load(p):return json.loads(p.read_text())
@@ -46,26 +45,6 @@ for i,cn,en,hp,speed,armor,dark,accent,skin in roles:
  for loc,word in [('zh_cn',cn),('en_us',en)]:
   langs[loc]['entity.'+NS+'.'+i]=word
   langs[loc]['item.'+NS+'.'+e]=word+('刷怪蛋' if loc=='zh_cn' else ' Spawn Egg')
- if i=='animation_joe' or i.startswith('animation_mustard_'):continue
- # Human/villager-style in original 64x64 UV layout. Hand-drawn palette,
- # eyes, belt, crown or beard give each role its distinct readable silhouette.
- im=Image.new('RGBA',(64,64));d=ImageDraw.Draw(im)
- d.rectangle((0,0,31,15),fill=skin);d.rectangle((8,0,15,7),fill=dark)
- d.rectangle((8,8,15,15),fill=skin);d.line((9,10,14,10),fill='#46372b',width=1)
- d.point((10,11),fill='#e9f5f2' if 'zombie' not in i else '#242b22');d.point((13,11),fill='#e9f5f2' if 'zombie' not in i else '#242b22')
- if i=='animation_entity_303':d.rectangle((9,10,14,11),fill='#b21f34')
- d.rectangle((11,12,12,13),fill='#966f50' if 'zombie' not in i else '#526e35');d.line((10,14,13,14),fill='#59453c')
- if i=='animation_notch':d.rectangle((8,13,15,15),fill='#503528');d.rectangle((10,13,13,13),fill=skin)
- if i=='animation_villager_king':d.rectangle((8,8,15,9),fill='#eac763');d.point((9,7),fill='#eac763');d.point((12,7),fill='#eac763');d.point((14,7),fill='#eac763')
- d.rectangle((16,16,39,31),fill=dark);d.rectangle((20,20,27,31),fill=accent);d.line((23,20,23,31),fill=dark,width=2);d.rectangle((20,27,27,28),fill='#343036');d.point((24,27),fill='#e3c36f')
- for x0,y0,x1,y1 in [(40,16,55,31),(32,48,47,63)]:
-  d.rectangle((x0,y0,x1,y1),fill=dark);d.rectangle((x0,y0+5,x1,y0+9),fill=accent);d.rectangle((x0,y1-3,x1,y1),fill=skin)
- for x0,y0,x1,y1 in [(0,16,15,31),(16,48,31,63)]:
-  d.rectangle((x0,y0,x1,y1),fill='#353542');d.rectangle((x0,y0+3,x1,y0+8),fill=dark)
- texture('npc_skin/'+i,im)
 for loc,v in langs.items():save(A/'lang'/f'{loc}.json',v)
 save(D/'creative_tab/village_combat.json',tab)
-# Joe's 3D renderer uses separate original pixel face, body, fins and spikes.
-for n,col in [('joe_body','#e9c64c'),('joe_spike','#967334'),('joe_fin','#c38b37'),('joe_eye','#f4f3db'),('joe_pupil','#272c34')]:
- im=Image.new('RGBA',(16,16),col);d=ImageDraw.Draw(im);d.rectangle((0,0,15,1),fill='#dcc599' if n=='joe_eye' else col)
- texture('animation/'+n,im)
+print("Run native_creature_visuals.py with the installed 26.3 client archive to restore stock textures/models.")

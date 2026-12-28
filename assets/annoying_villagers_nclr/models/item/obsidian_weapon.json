@@ -1,25 +1,3 @@
 {
-  "parent": "minecraft:block/cube_all",
-  "display": {
-    "thirdperson": {
-      "rotation": [
-        10,
-        -45,
-        170
-      ],
-      "translation": [
-        0,
-        1.5,
-        -2.75
-      ],
-      "scale": [
-        0.375,
-        0.375,
-        0.375
-      ]
-    }
-  },
-  "textures": {
-    "all": "annoying_villagers_nclr:block/obsidian"
-  }
+  "parent": "annoying_villagers_nclr:item/shadow_obsidian_sword"
 }

@@ -10,8 +10,9 @@
     "minecraft:follow_range": 32
   },
   "sounds": {
-    "ambient": "minecraft:entity.item.pickup",
-    "hurt": "minecraft:entity.iron_golem.hurt",
-    "death": "minecraft:entity.iron_golem.death"
+    "ambient": "none",
+    "hurt": "annoying_villagers_nclr:blade_hit",
+    "death": "none",
+    "step": "none"
   }
 }

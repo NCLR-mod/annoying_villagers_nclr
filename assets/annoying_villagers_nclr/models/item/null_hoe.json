@@ -1,7 +1,7 @@
 {
   "parent": "annoying_villagers_nclr:custom/null_hoe",
   "textures": {
-    "0": "annoying_villagers_nclr:item/null_hoe",
-    "particle": "annoying_villagers_nclr:item/null_hoe"
+    "0": "annoying_villagers_nclr:item/recolored/null_hoe",
+    "particle": "annoying_villagers_nclr:item/recolored/null_hoe"
   }
 }

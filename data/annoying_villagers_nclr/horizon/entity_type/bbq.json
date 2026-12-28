@@ -13,9 +13,9 @@
   ],
   "shadow_radius": 0.3,
   "sounds": {
-    "ambient": "minecraft:entity.chicken.ambient",
-    "hurt": "minecraft:entity.chicken.hurt",
-    "death": "minecraft:entity.chicken.death",
-    "step": "minecraft:entity.chicken.step"
+    "ambient": "none",
+    "hurt": "annoying_villagers_nclr:blade_hit",
+    "death": "none",
+    "step": "none"
   }
 }

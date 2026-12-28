@@ -10,6 +10,9 @@
     "minecraft:knockback_resistance": 0.15
   },
   "sounds": {
-    "hurt": "annoying_villagers_nclr:herobrine_clone_say_on_hurt"
+    "ambient": "none",
+    "hurt": "annoying_villagers_nclr:herobrine_clone_say_on_hurt",
+    "death": "none",
+    "step": "none"
   }
 }

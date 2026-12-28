@@ -1,6 +1,6 @@
 {
   "model": {
     "type": "minecraft:model",
-    "model": "annoying_villagers_nclr:block/obsidian"
+    "model": "annoying_villagers_nclr:item/obsidian_weapon"
   }
 }

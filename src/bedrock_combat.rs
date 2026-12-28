@@ -32,7 +32,7 @@ impl Combat{
   let (_,cd,range)=spell.params();if dist>range*range||!valid(h,o,t)||!clear(h,o,t,level){return false}
   let (Some(owner),Some(target))=(o.known_uuid(h),t.uuid(h))else{return false};
   let admitted=self.state.lock().is_ok_and(|mut s|{s.cooldowns.retain(|_,v|*v>tick);if s.casts.len()>=16||s.cooldowns.contains_key(&owner){false}else{s.cooldowns.insert(owner,tick+cd);s.casts.insert(owner,Cast{owner,id:o.id(),target,level,start:tick,spell});true}});
-  if admitted{super::poses::send(h,o,super::poses::STRIKE);let _=o.play_sound(h,match spell{Spell::Mage=>"minecraft:entity.evoker.prepare_attack",Spell::Fire=>"minecraft:item.firecharge.use",Spell::Wind=>"minecraft:entity.breeze.charge",Spell::Spark=>"annoying_villagers_nclr:electrify"},0.8,0.8);}
+  if admitted{super::poses::send(h,o,super::poses::STRIKE);let _=o.play_sound(h,match spell{Spell::Mage=>"annoying_villagers_nclr:electrify",Spell::Fire=>"minecraft:item.firecharge.use",Spell::Wind=>"annoying_villagers_nclr:woopie_wind",Spell::Spark=>"annoying_villagers_nclr:electrify"},0.8,0.8);}
   admitted
  }
  pub fn tick(&self,h:&mut dyn ServerHost,tick:u64){

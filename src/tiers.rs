@@ -61,7 +61,7 @@ pub fn willing(
     if retaliated {
         return true;
     }
-    if t == Tier::Low && side.is_none() {
+    if t == Tier::Low && side.is_none() && !vanilla_enemy {
         return false;
     }
     side.is_some_and(|b|super::hostile(Team::Players,b)) || (side.is_none() && vanilla_enemy)

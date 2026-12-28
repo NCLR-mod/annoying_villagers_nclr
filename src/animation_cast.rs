@@ -29,12 +29,12 @@ fn group(k:&str)->Option<Group>{Some(match k{MUSTARD|CONSTRUCT|HOTDOG|BERRY|DOUG
 pub fn manual(k:&str)->bool{group(k).is_some()}
 pub fn team(k:&str)->Option<Team>{Some(match group(k)?{Group::Royal=>Team::Guard,Group::Boop=>Team::Players,Group::Undead|Group::Rebel=>Team::Raider,_=>Team::Special})}
 pub fn golem(k:&str)->bool{matches!(k,CONSTRUCT|HOTDOG|BERRY|DOUG|NETHERITE)}
-fn hard_allies(a:&str,b:&str)->bool{
+pub fn hard_allies(a:&str,b:&str)->bool{
  if let (Some(x),Some(y))=(group(a),group(b)){return x==y||matches!((x,y),(Group::Joe,Group::Exile)|(Group::Exile,Group::Joe)|(Group::Creator,Group::Boop)|(Group::Boop,Group::Creator))}
  match group(a).or_else(||group(b)){
   Some(Group::Royal)=>super::team(if manual(a){b}else{a})==Some(Team::Guard),
   Some(Group::Boop)=>super::team(if manual(a){b}else{a})==Some(Team::Players),
-  Some(Group::Undead)=>matches!(if manual(a){b}else{a},"minecraft:zombie"|"minecraft:husk"|"minecraft:zombie_villager"),
+  Some(Group::Undead)=>matches!(if manual(a){b}else{a},"minecraft:zombie"|"minecraft:husk"|"minecraft:zombie_villager"|"minecraft:drowned"),
   _=>false,
  }
 }
@@ -46,7 +46,7 @@ fn proactive(a:&str,b:&str)->bool{
  let bt=super::team(b);
  let bg=group(b);
  let him=bt==Some(Team::Herobrine);
- let zombie=bg==Some(Group::Undead);
+ let zombie=bg==Some(Group::Undead)||super::vanilla_monster(b);
  let illager=bt==Some(Team::Raider);
  let guard=bt==Some(Team::Guard)||matches!(b,"minecraft:villager"|"minecraft:iron_golem");
  match role {
@@ -56,7 +56,7 @@ fn proactive(a:&str,b:&str)->bool{
   Group::Undead=>him||guard||bt==Some(Team::Players)||bg==Some(Group::Exile),
   Group::Royal=>him||zombie||illager||bg==Some(Group::Exile),
   Group::Boop=>him||zombie||illager,
-  Group::Mentor=>false,
+  Group::Mentor=>super::vanilla_monster(b),
   Group::Rebel=>guard||him||zombie||matches!(b,"annoying_villagers_nclr:steve"|"annoying_villagers_nclr:chris"),
  }
 }
@@ -87,7 +87,7 @@ fn valid(h:&dyn ServerHost,o:EntityRef,t:EntityRef)->bool{
  let (Some(a),Some(b))=(super::kind_of(h,o),super::kind_of(h,t))else{return false};
  if super::null_weapons::is_weapon(&b)||super::possession::corpse(&b)||super::elite_knocked::controlled(&b){return false}
  let retaliated=h.living(o).and_then(|l|l.last_attacker(h)).is_some_and(|e|e.id()==t.id())||super::mustard_squad::owner_attacker(h,o).is_some_and(|e|e.id()==t.id());
- enemy(&a,&b,retaliated)==Some(true)
+ !hard_allies(&a,&b)&&(super::vanilla_hostile(h,&b)||enemy(&a,&b,retaliated)==Some(true))
 }
 fn clear(h:&dyn ServerHost,o:EntityRef,t:EntityRef,l:LevelRef)->bool{
  o.eye_position(h).zip(t.eye_position(h)).is_some_and(|(a,b)|l.clip(h,a,b,ClipBlock::Collider,ClipFluid::None).is_some_and(|x|x.miss))
@@ -276,6 +276,8 @@ impl Combat{
 }
 #[test]fn animation_factions_and_roles(){
  assert_eq!(enemy(MUSTARD,CONSTRUCT,true),Some(false));
+ for k in [MUSTARD,CONSTRUCT,HOTDOG,BERRY,DOUG,NETHERITE,JOE,NOTCH,KING,BOOP,ENTITY_303,GRAVE]{assert_eq!(enemy(k,"minecraft:zombie",false),Some(true));}
+ assert_eq!(enemy(RED,"minecraft:zombie",true),Some(false));
  for k in [HOTDOG,BERRY,DOUG,NETHERITE]{assert!(golem(k));assert_eq!(enemy(MUSTARD,k,true),Some(false));assert_eq!(enemy(k,JOE,false),Some(false));assert!(Move::from(k).is_some());}
  assert_eq!(enemy(JOE,MUSTARD,false),Some(false));
  assert_eq!(enemy(NOTCH,"minecraft:player",false),Some(false));

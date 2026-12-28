@@ -114,13 +114,40 @@ fn team(kind: &str) -> Option<Team> {
         HUMAN | "annoying_villagers_nclr:steve" | "annoying_villagers_nclr:alex" | "annoying_villagers_nclr:chris" | "annoying_villagers_nclr:jev" => Some(Team::Players), _=>None }
 }
 fn team_for(h:&dyn ServerHost,e:EntityRef,k:&str)->Option<Team>{if k==reaper_dragons::DRAGON{if let Some(u)=player_dragon::owner(h,e){return Some(if h.entity_by_uuid(mod_api::EntityUuid(u)).is_some_and(|o|villager_society::disguise(h,o)){Team::Guard}else{Team::Players})}}if villager_society::disguise(h,e)||villager_society::ally_mount(h,e){Some(Team::Guard)}else{team(k)}}
-fn friends(h:&dyn ServerHost,a:EntityRef,b:EntityRef)->bool{if commanded::friendly(h,a,b){return true}let (ka,kb)=(kind_of(h,a),kind_of(h,b));if let Some(v)=ka.as_deref().zip(kb.as_deref()).and_then(|(a,b)|animation_cast::friendly(a,b)){return v}match (ka.as_deref().and_then(|k|team_for(h,a,k)),kb.as_deref().and_then(|k|team_for(h,b,k))){(Some(x),Some(y))=>x==y,_=>tactics::allied(ka,kb)}}
+fn vanilla_hostile(h:&dyn Host,k:&str)->bool{
+    k.starts_with("minecraft:")&&(vanilla_monster(k)||h.entity_type_is_enemy(k))
+}
+fn vanilla_monster(k:&str)->bool{
+    matches!(k,"minecraft:zombie"|"minecraft:zombie_villager"|"minecraft:husk"|"minecraft:drowned"|"minecraft:skeleton"|"minecraft:stray"|"minecraft:bogged"|"minecraft:parched"|"minecraft:wither_skeleton"|"minecraft:creeper"|"minecraft:spider"|"minecraft:cave_spider"|"minecraft:witch"|"minecraft:phantom"|"minecraft:slime"|"minecraft:magma_cube"|"minecraft:blaze"|"minecraft:breeze"|"minecraft:ghast"|"minecraft:silverfish"|"minecraft:endermite"|"minecraft:guardian"|"minecraft:elder_guardian"|"minecraft:pillager"|"minecraft:vindicator"|"minecraft:evoker"|"minecraft:illusioner"|"minecraft:ravager"|"minecraft:vex"|"minecraft:hoglin"|"minecraft:zoglin"|"minecraft:piglin_brute"|"minecraft:shulker"|"minecraft:warden"|"minecraft:wither"|"minecraft:ender_dragon"|"minecraft:creaking")
+}
+fn golem_actor(k:&str)->bool{k==IRON||bedrock_extras::golem(k)||animation_cast::golem(k)}
+fn manual_actor(k:&str)->bool{golem_actor(k)||animation_cast::manual(k)||bedrock_extras::raider(k)||matches!(team(k),Some(Team::Guard|Team::Players))}
+fn friends(h:&dyn ServerHost,a:EntityRef,b:EntityRef)->bool{
+ if commanded::friendly(h,a,b){return true}
+ let (ka,kb)=(kind_of(h,a),kind_of(h,b));
+ if let Some((ka,kb))=ka.as_deref().zip(kb.as_deref()){
+  if animation_cast::hard_allies(ka,kb){return true}
+  if (animation_cast::manual(ka)&&vanilla_hostile(h,kb))||(animation_cast::manual(kb)&&vanilla_hostile(h,ka)){return false}
+  if let Some(v)=animation_cast::friendly(ka,kb){return v}
+ }
+ match (ka.as_deref().and_then(|k|team_for(h,a,k)),kb.as_deref().and_then(|k|team_for(h,b,k))){(Some(x),Some(y))=>x==y,_=>tactics::allied(ka,kb)}
+}
+fn target_eligible(h:&dyn ServerHost,attacker:&str,side:Team,tier:Option<tiers::Tier>,target:&str,faction:Option<Team>,retaliated:bool,player_attackable:bool,d2:f64)->bool{
+ if !d2.is_finite()||target=="minecraft:armor_stand"||(target==HUMAN&&!player_attackable){return false}
+ if animation_cast::hard_allies(attacker,target){return false}
+ let vanilla_enemy=faction.is_none()&&vanilla_hostile(h,target);
+ // Animation characters retain canon allies, but should fight vanilla monsters
+ // rather than blindly excluding every entity without a mod faction.
+ if animation_cast::manual(attacker)&&vanilla_enemy{return true}
+ animation_cast::enemy(attacker,target,retaliated).unwrap_or_else(||bedrock_extras::extra_enemy(attacker,target)||enemy_candidate(side,tier,faction,vanilla_enemy,retaliated,target==HUMAN,player_attackable,d2))
+}
 // One eligibility policy for selecting new enemies and abandoning old native AI targets.
 fn enemy_candidate(side:Team,tier:Option<tiers::Tier>,faction:Option<Team>,vanilla_enemy:bool,retaliated:bool,is_player:bool,player_attackable:bool,d2:f64)->bool {
     if !d2.is_finite() || (is_player&&!player_attackable) {return false;}
     if let Some(t)=tier {
         return tiers::willing(t,faction,vanilla_enemy,retaliated,is_player,player_attackable,d2);
     }
+    if faction.is_none() && (vanilla_enemy||retaliated){return true;}
     match side {
         Team::Guard|Team::Players => faction.is_some_and(|b|hostile(side,b)) || (faction.is_none()&&vanilla_enemy),
         Team::Raider|Team::Herobrine|Team::Special => faction.is_some_and(|b|hostile(side,b)) || (is_player&&player_attackable),
@@ -133,7 +160,8 @@ fn faction_enemy_policy_keeps_creative_and_allies_safe() {
         assert!(!enemy_candidate(side,None,Some(side),false,true,false,false,9.));
     }
     assert!(enemy_candidate(Team::Guard,None,None,true,false,false,false,9.));
-    assert!(!enemy_candidate(Team::Herobrine,None,None,true,false,false,false,9.));
+    assert!(enemy_candidate(Team::Herobrine,None,None,true,false,false,false,9.));
+    assert!(vanilla_monster("minecraft:zombie"));assert!(vanilla_monster("minecraft:skeleton"));assert!(!vanilla_monster("minecraft:villager"));
     assert!(enemy_candidate(Team::Herobrine,None,Some(Team::Guard),false,false,false,false,9.));
     assert!(enemy_candidate(Team::Raider,None,Some(Team::Players),false,false,true,true,9.));
     assert!(!enemy_candidate(Team::Players,Some(tiers::Tier::High),Some(Team::Players),false,true,true,true,9.));
@@ -259,7 +287,7 @@ impl Hooks for VillageCombat {
     fn player_input(&self,_:&mut dyn ServerHost,e:&mut mod_api::PlayerInputEvent<'_>){self.player_dragon.input(e);}
     fn living_shield_block(&self,_:&mut dyn mod_api::LevelRandomHost,e:&mut mod_api::LivingShieldBlockEvent<'_>){self.golem_arms.shield(e);self.aegis.blocked(e);self.universal_guard.shield(e);}
     fn living_damage_post(&self,_:&mut dyn mod_api::LevelRandomHost,event:&mut mod_api::LivingDamagePostEvent<'_>){if !self.ground_stuck.anchored(event.entity as u32){self.stun.post(event);}self.fx.hit(event);self.blades.hit(event);self.skills.damage_post(event);self.phases.hit(event);self.greg.hit(event);self.player_null.hit(event);self.blue_phase.hit(event);self.blue_chest.hit(event);self.rare_gear.damage_post(event);}
-    fn living_change_target(&self,h:&dyn Host,e:&mut mod_api::LivingChangeTargetEvent<'_>)->Flow{commanded::target_change(h,e);Flow::Continue}
+    fn living_change_target(&self,h:&dyn Host,e:&mut mod_api::LivingChangeTargetEvent<'_>)->Flow{commanded::target_change(h,e);if kind_of(h,e.mob.entity()).is_some_and(|k|golem_actor(&k)||animation_cast::manual(&k)||bedrock_extras::raider(&k)){*e.new_target=None;}Flow::Continue}
     fn mob_effect_remove(&self,h:&mut dyn ServerHost,e:&mut mod_api::MobEffectRemoveEvent)->Flow{self.ground_stuck.removed(h,e);Flow::Continue}
     fn mob_effect_applicable(&self,h:&mut dyn ServerHost,e:&mut mod_api::MobEffectApplicableEvent)->Option<mod_api::EffectApplicable>{if e.effect.id(h)==commanded::EFFECT&&!kind_of(h,e.entity.entity()).is_some_and(|k|commanded::allowed(&k)){return Some(mod_api::EffectApplicable::Deny)}if kind_of(h,e.entity.entity()).as_deref()==Some(blue_phase::BLUE)&&e.effect.id(h)!="minecraft:glowing"&&e.effect.category(h).is_some_and(|v|v!=mod_api::EffectCategory::Beneficial){Some(mod_api::EffectApplicable::Deny)}else{None}}
     fn should_apply_effect_tick_this_tick(&self,h:&dyn mod_api::Host,e:&mut mod_api::ShouldApplyEffectTickThisTickEvent){blue_effect::should(h,e);possession::should(h,e);commanded::should(h,e);ground_stuck::should(h,e);end_fire::should(h,e);}
@@ -419,12 +447,12 @@ impl Hooks for VillageCombat {
                 for (other,op,okind) in &nearby {
                     if other.id()==entity.id()||matches!(okind.as_str(),golem_arms::KIND|black_fire::KIND|vacuum_slice::KIND)||hazards::controlled(okind)||null_weapons::is_weapon(okind) {continue;}
                     let d=dist2(*at,*op);
-                    if friends(host,*entity,*other){continue;}
+                    if friends(host,*entity,*other)&&!(retaliate==Some(other.id())&&team_for(host,*other,okind).is_none()&&!animation_cast::hard_allies(kind,okind)&&!commanded::friendly(host,*entity,*other)){continue;}
                     if d>400.0{continue}
                     let faction=team_for(host,*other,okind);
-                    let vanilla_enemy=faction.is_none()&&okind!=HUMAN&&host.entity_type_is_enemy(okind);
+                    
                     if okind==HUMAN&&!attackable_players.contains(&other.id()){continue;}
-                    if !animation_cast::enemy(kind,okind,retaliate==Some(other.id())).unwrap_or_else(||bedrock_extras::extra_enemy(kind,okind)||enemy_candidate(side,tier,faction,vanilla_enemy,retaliate==Some(other.id()),okind==HUMAN,attackable_players.contains(&other.id()),d)){continue;}
+                    if !target_eligible(host,kind,side,tier,okind,faction,retaliate==Some(other.id()),attackable_players.contains(&other.id()),d){continue;}
                     let assist=tactics::support(side,tier)&&alarms.iter().any(|(a,pos,f)|*f==side&&*a==other.id()&&dist2(*pos,*at)<=144.0);
                     let score=2*tactics::rank(side,tier,retaliate==Some(other.id()),assist)+tactics::vessel_priority(side,okind)+if kind==blue_phase::BLUE{blue_combat::target_priority(okind,retaliate==Some(other.id()))}else{0};
                     if (score>rank || (score==rank && d<best)) && host.living(*other).is_some(){
@@ -436,7 +464,7 @@ impl Hooks for VillageCombat {
                         let valid=current.id()!=entity.id()&&current.level(host)==Some(level)&&current.is_alive(host)==Some(true)
                             &&kind_of(host,current).zip(current.position(host)).is_some_and(|(k,p)|{
                                 let f=team_for(host,current,&k);let d=dist2(*at,p);
-                                d<=2304.&&!matches!(k.as_str(),golem_arms::KIND|black_fire::KIND|vacuum_slice::KIND)&&!hazards::controlled(&k)&&!null_weapons::is_weapon(&k)&&!(k==HUMAN&&!attackable_players.contains(&current.id()))&&animation_cast::enemy(kind,&k,retaliate==Some(current.id())).unwrap_or_else(||enemy_candidate(side,tier,f,f.is_none()&&k!=HUMAN&&host.entity_type_is_enemy(&k),retaliate==Some(current.id()),k==HUMAN,attackable_players.contains(&current.id()),d))
+                                d<=2304.&&!matches!(k.as_str(),golem_arms::KIND|black_fire::KIND|vacuum_slice::KIND)&&!hazards::controlled(&k)&&!null_weapons::is_weapon(&k)&&!(k==HUMAN&&!attackable_players.contains(&current.id()))&&target_eligible(host,kind,side,tier,&k,f,retaliate==Some(current.id()),attackable_players.contains(&current.id()),d)
                             });
                         if !valid||mounted.is_some(){let _=mob.set_target(host,None);if !valid{let _=mob.stop(host);}}
                     }
@@ -445,7 +473,7 @@ impl Hooks for VillageCombat {
                     if let Some(other)=mob.target(host).map(|l|l.entity()).or_else(||retaliate.and_then(|id|host.entity(id))){
                         if let (Some(op),Some(ok))=(other.position(host),kind_of(host,other)){
                             let d=dist2(*at,op);
-                            if d>400.&&combat_rules::pearl(d)&&other.level(host)==Some(level)&&other.is_alive(host)==Some(true)&&enemy_candidate(side,tier,team_for(host,other,&ok),team_for(host,other,&ok).is_none()&&ok!=HUMAN&&host.entity_type_is_enemy(&ok),retaliate==Some(other.id()),ok==HUMAN,attackable_players.contains(&other.id()),d){
+                            if d>400.&&combat_rules::pearl(d)&&other.level(host)==Some(level)&&other.is_alive(host)==Some(true)&&enemy_candidate(side,tier,team_for(host,other,&ok),team_for(host,other,&ok).is_none()&&vanilla_hostile(host,&ok),retaliate==Some(other.id()),ok==HUMAN,attackable_players.contains(&other.id()),d){
                                 self.elite.act(host,*entity,kind,other,d,tick);
                             }
                         }
@@ -472,12 +500,12 @@ impl Hooks for VillageCombat {
                     if kind==IRON||bedrock_extras::golem(kind)||animation_cast::golem(kind){let _=mob.set_target(host,None);}else if self.elite.act(host,*entity,kind,other,best,tick){continue}
                     if kind!=shadow_pillars::SHADOW{self.skills.combat(host,*entity,kind,other,best);}
                     self.story.combat(host,*entity,kind,other,best);
-                    if matches!(side,Team::Raider|Team::Special|Team::Herobrine)&&!bedrock_extras::raider(kind)&&!animation_cast::manual(kind) {
+                    if !manual_actor(kind) {
                         if let Some(living)=host.living(other){let _=mob.set_target(host,Some(living));}
                     } else {
                         let visible=level.clip(host,[at[0],at[1]+1.3,at[2]],[op[0],op[1]+1.1,op[2]],ClipBlock::Collider,ClipFluid::None).is_some_and(|hit|hit.miss);
                         if visible && tier.is_some_and(|t|tactics::fight(host,*entity,t,*at,op,best,tick,&self.shields)){continue}
-                        if best > 2.8*2.8 || !visible { let _=mob.move_to(host,if visible{additions::flank(kind,*at,op,&nearby)}else{op},tiers::tier(kind).map(tiers::speed).unwrap_or(if guard_balance::profile(kind).is_some(){1.30}else{1.12})); }
+                        if best > (if golem_actor(kind){3.6*3.6}else{2.8*2.8}) || !visible { let _=mob.move_to(host,if visible{additions::flank(kind,*at,op,&nearby)}else{op},tiers::tier(kind).map(tiers::speed).unwrap_or(if guard_balance::profile(kind).is_some(){1.30}else{1.12})); }
                         else if let Some(combo_beat)=entity.known_uuid(host).and_then(|uuid|self.melee.admit(uuid,tick,tiers::tier(kind).map(tiers::delay).or_else(||guard_balance::profile(kind).map(|p|p.delay)).unwrap_or(if kind==IRON||bedrock_extras::golem(kind)||animation_cast::golem(kind){30}else{20}))) {
                             if let Some(living)=host.living(*entity) {let _=living.swing(host,Hand::Main,true);}
                             poses::send(host,*entity,poses::STRIKE);

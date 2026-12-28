@@ -1,20 +1,23 @@
 {
-  "template": "minecraft:villager",
+  "template": "minecraft:iron_golem",
   "attributes": {
     "minecraft:max_health": 235,
     "minecraft:movement_speed": 0.25,
     "minecraft:armor": 16,
     "minecraft:armor_toughness": 3,
     "minecraft:knockback_resistance": 0.7,
-    "minecraft:follow_range": 40
+    "minecraft:follow_range": 40,
+    "minecraft:attack_damage": 9
   },
   "width": 1.4,
   "height": 2.7,
   "shadow_radius": 0.7,
   "sounds": {
     "ambient": "none",
-    "hurt": "minecraft:entity.iron_golem.hurt",
-    "death": "minecraft:entity.iron_golem.death",
-    "step": "minecraft:entity.iron_golem.step"
-  }
+    "hurt": "annoying_villagers_nclr:blade_hit",
+    "death": "none",
+    "step": "none"
+  },
+  "model": "minecraft:iron_golem#main",
+  "texture": "annoying_villagers_nclr:entity/recolored/animation_mustard_doug"
 }

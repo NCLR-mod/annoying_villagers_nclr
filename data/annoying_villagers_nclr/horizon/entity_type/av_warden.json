@@ -11,9 +11,9 @@
   "height": 2.9,
   "shadow_radius": 0.9,
   "sounds": {
-    "ambient": "minecraft:entity.warden.ambient",
-    "hurt": "minecraft:entity.warden.hurt",
-    "death": "minecraft:entity.warden.death",
-    "step": "minecraft:entity.warden.step"
+    "ambient": "none",
+    "hurt": "annoying_villagers_nclr:blade_hit",
+    "death": "none",
+    "step": "none"
   }
 }

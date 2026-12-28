@@ -1,6 +1,6 @@
 {
   "parent": "minecraft:item/generated",
   "textures": {
-    "layer0": "minecraft:item/blaze_rod"
+    "layer0": "annoying_villagers_nclr:item/recolored/demoniac_voltage_reaver_hilt"
   }
 }

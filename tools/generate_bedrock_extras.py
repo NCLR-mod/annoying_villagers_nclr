@@ -2,7 +2,6 @@
 """Generate independent illustrative assets and registry content for Bedrock-inspired extras."""
 from pathlib import Path
 import json
-from PIL import Image, ImageDraw
 from native_item_visuals import apply_visual
 R=Path(__file__).resolve().parents[1]; NS='annoying_villagers_nclr'; D=R/'data'/NS; A=R/'assets'/NS
 def load(p): return json.loads(p.read_text())
@@ -73,19 +72,4 @@ for n,base,cn,en,pal,attrs in more:
  doc=load(D/'horizon/entity_type'/f'{base}.json');doc['attributes'].update(attrs)
  write(D/'horizon/entity_type'/f'{n}.json',doc);lang(n,cn,en,True)
  egg=n+'_spawn_egg';item(egg,{'template':'minecraft:villager_spawn_egg','components':{'minecraft:entity_data':{'id':id(n)}}},cn+'刷怪蛋',en+' Spawn Egg')
- if 'illager_' not in n:continue
- # 64x64 independently designed illager humanoid texture: head, body,
- # sleeve and boots are drawn on standard Minecraft UV regions.
- im=Image.new('RGBA',(64,64));d=ImageDraw.Draw(im)
- skin=(139,140,151,255);shade=(106,108,119,255);lo,hi=pal;lo=(*lo,255);hi=(*hi,255);dark=(36,34,44,255)
- d.rectangle((0,0,31,15),fill=skin);d.rectangle((8,0,15,7),fill=shade)
- d.rectangle((8,8,15,15),fill=skin);d.line((9,10,14,10),fill=dark,width=1)
- d.point((10,11),fill=(193,231,219,255));d.point((13,11),fill=(193,231,219,255));d.rectangle((11,11,12,13),fill=shade);d.line((10,14,13,14),fill=dark)
- d.rectangle((16,16,39,31),fill=lo);d.rectangle((20,20,27,31),fill=hi);d.line((23,20,23,31),fill=lo,width=2);d.rectangle((20,27,27,28),fill=dark);d.point((24,27),fill=(229,208,122,255))
- for x0,y0,x1,y1 in [(40,16,55,31),(32,48,47,63)]:
-  d.rectangle((x0,y0,x1,y1),fill=lo);d.rectangle((x0,y0+5,x1,y0+9),fill=hi);d.rectangle((x0,y1-3,x1,y1),fill=skin)
- for x0,y0,x1,y1 in [(0,16,15,31),(16,48,31,63)]:
-  d.rectangle((x0,y0,x1,y1),fill=dark);d.rectangle((x0,y0+3,x1,y0+8),fill=lo)
- # Hood or headband distinct to each role, confined to overlay UV.
- d.rectangle((40,0,47,7),fill=lo);d.rectangle((40,8,47,9),fill=hi);d.rectangle((40,10,40,14),fill=lo);d.rectangle((47,10,47,14),fill=lo)
- im.save(A/'textures/item/npc_skin'/f'{n}.png')
+print("Run native_creature_visuals.py with the installed 26.3 client archive to restore stock textures/models.")

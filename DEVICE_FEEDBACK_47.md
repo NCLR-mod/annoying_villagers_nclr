@@ -8,3 +8,9 @@
 - 模组 NPC 耐久装备掉落时在 10–30% 剩余耐久的整数范围内使用实际世界 RNG 随机（极小最大耐久保留至少1点）。不改真实玩家死亡背包。不允许模组生物用原版拾取系统自动换上地面装备；旧存档也在生成加载与扫描时关闭，保留明确的弓箭补给和角色有限背包逻辑。
 - 村民守卫血量、基础护甲、击退抗性及手动近战攻击增强，村侦、队长、四色村骑、附魔蓝村骑按等级递增，村骑追击速度提高、弓手命中及箭基础伤害增强。旧存档角色按原健康比例一次性迁移属性（不刷装备或无条件治疗）。未将不属于村民模板的 attack_damage 写入实体 JSON。
 - NCLR 真实 26.3 实体资源合并验证：96/96 全过；1090 JSON与本地引用全过；37原始护甲与68武器规格核验保持。
+
+### Verified compiled package
+- Official NCLR V2.2.1 package checker and WebAssembly verifier passed standard-library linking, package linking, API, initialization and registration.
+- All 1448 packaged resource files are byte-identical to the validated build stage; 96 native entity rows and 274 item definitions validated without errors.
+- HMOD SHA-256: `096fa42446f3f40f4272cab5a9e8144d2e00a08c797029dacca905873288b04c`
+- Internal mod ID remains `annoying_villagers_nclr`; 125 native tests passed. Real in-game iOS rendering and audio remain to be tested.

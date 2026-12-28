@@ -27,10 +27,50 @@ fn unit(v:V)->V{let n=len(v);if n>1e-6{mul(v,1./n)}else{[0.;3]}}
 fn yaw(v:V,a:f64)->V{let (s,c)=a.to_radians().sin_cos();[v[0]*c-v[2]*s,v[1],v[0]*s+v[2]*c]}
 fn pickaxe(id:&str)->bool{id.ends_with("_pickaxe")&&Identifier::parse_namespaced(id).is_some()}
 #[derive(Clone,Copy,Debug,PartialEq,Eq)]
-enum Mode{Grapple,Snowball,Water,FireCharge,Flint,Shield}
+enum Mode{Grapple,Snowball,Water,FireCharge,Flint,Shield,Weapon}
 fn mode(id:&str)->Option<Mode>{
  if pickaxe(id){return Some(Mode::Grapple)}
  Some(match id{"minecraft:snowball"=>Mode::Snowball,"minecraft:water_bucket"=>Mode::Water,"minecraft:fire_charge"=>Mode::FireCharge,"minecraft:flint_and_steel"=>Mode::Flint,"minecraft:shield"=>Mode::Shield,_=>return None})
+}
+fn mode_for(h:&dyn Host,s:&ItemStack)->Option<Mode>{
+ let id=s.item().id(h);
+ if let Some(m)=mode(&id){return Some(m)}
+ let r=ItemResource::of(s);
+ // Native weapon/tool component plus main-hand attack modifier supports
+ // vanilla swords/axes/hoes/shovels and AV custom melee items, not bows.
+ let melee=["_sword","_axe","_hoe","_shovel"].iter().any(|suffix|id.ends_with(suffix))
+  ||["minecraft:weapon","minecraft:tool"].iter().any(|c|ComponentId::new(c).is_some_and(|k|r.value(h,&k).is_some()));
+ if melee&&attack_modifiers(h,s).is_some(){Some(Mode::Weapon)}else{None}
+}
+fn number(t:Option<&Tag>)->Option<f64>{match t?{Tag::Double(v)=>Some(f64::from_bits(*v)),Tag::Float(v)=>Some(f32::from_bits(*v)as f64),Tag::Int(v)=>Some(*v as f64),Tag::Long(v)=>Some(*v as f64),_=>None}.filter(|x|x.is_finite())}
+fn attack_modifiers(h:&dyn Host,s:&ItemStack)->Option<Vec<(String,f64)>>{
+ let r=ItemResource::of(s);
+ let tag=r.value(h,&ComponentId::new("minecraft:attribute_modifiers")?)?;
+ let list=match tag{Tag::List(v)=>v,Tag::Compound(c)=>{let Tag::List(v)=c.get(&"modifiers".into())?else{return None};v.clone()},_=>return None};
+ let mut result=Vec::new();
+ for t in list{
+  let Tag::Compound(c)=t else{continue};
+  let name=|k:&str|match c.get(&k.into()){Some(Tag::String(v))=>Some(v.to_string_lossy()),_=>None};
+  if name("type").as_deref()!=Some("minecraft:attack_damage"){continue}
+  if name("slot").is_some_and(|v|!matches!(v.as_str(),"mainhand"|"main_hand"|"hand"|"any")){continue}
+  let (Some(op),Some(n))=(name("operation"),number(c.get(&"amount".into())))else{continue};
+  if matches!(op.as_str(),"add_value"|"add_multiplied_base"|"add_multiplied_total"){result.push((op,n));}
+ }
+ (!result.is_empty()).then_some(result)
+}
+fn source_damage(attrs:&[(String,f64)])->f64{
+ let mut d=1.;for (operation,n) in attrs{match operation.as_str(){"add_value"=>d+=n,"add_multiplied_base"=>d+=d*n,"add_multiplied_total"=>d*=1.+n,_=>{}}}d
+}
+fn enchantment(s:&ItemStack,id:&str)->u32{s.enchantments().iter().find(|(k,_)|k==id).map(|(_,v)|(*v).min(255)).unwrap_or(0)}
+fn weapon_damage(h:&dyn Host,s:&ItemStack,t:EntityRef)->Option<(f32,u32,u32,u32)>{
+ let attrs=attack_modifiers(h,s)?;
+ let mut d=source_damage(&attrs);
+ let kind=super::kind_of(h,t)?;
+ let sharp=enchantment(s,"minecraft:sharpness");if sharp>0{d+=0.5+0.5*sharp as f64;}
+ if h.entity_type_in_tag(&kind,"minecraft:sensitive_to_smite"){d+=2.5*enchantment(s,"minecraft:smite")as f64;}
+ let bane=if h.entity_type_in_tag(&kind,"minecraft:sensitive_to_bane_of_arthropods"){enchantment(s,"minecraft:bane_of_arthropods")}else{0};
+ d+=2.5*bane as f64;
+ Some((d.clamp(1.,2048.)as f32,enchantment(s,"minecraft:fire_aspect"),enchantment(s,"minecraft:knockback"),bane))
 }
 fn gun(s:&ItemStack,h:&dyn Host)->bool{s.item().id(h)==GUN}
 fn custom(h:&dyn Host,s:&ItemStack)->Compound{
@@ -62,7 +102,7 @@ fn bind(h:&mut dyn ServerHost,p:PlayerRef,hand:usize)->bool{
  let other=held(h,p,os);let previous=bound(h,&g);
  let mut new=other.clone();
  if let Some(s)=new.as_mut(){
-  if mode(&s.item().id(h)).is_none(){msg(h,p,"当前支持镐、雪球、水桶、火焰弹、打火石和盾牌");return true}
+  if mode_for(h,s).is_none(){msg(h,p,"当前支持镐、近战武器、雪球、水桶、火焰弹、打火石和盾牌");return true}
   if s.set_count(1).is_err(){return false}
  }else if previous.is_none(){msg(h,p,"另一只手持支持的道具，潜行右键绑定；普通右键发射");return true}
  let Some(updated)=with_bound(h,&g,new.as_ref())else{return false};
@@ -107,7 +147,7 @@ impl RopeFrame{
   let start=[f(0),f(1),f(2)];let end=[f(3),f(4),f(5)];
   let n=usize::from(b[54]);if n==0||n>100||b.len()!=55+n{return None}
   let tool=std::str::from_utf8(&b[55..]).ok()?.to_owned();
-  if mode(&tool).is_none()||start.into_iter().chain(end).any(|v|!v.is_finite()||v.abs()>30_000_100.)||len(sub(end,start))>DESPAWN+4.{return None}
+  if Identifier::parse_namespaced(&tool).is_none()||start.into_iter().chain(end).any(|v|!v.is_finite()||v.abs()>30_000_100.)||len(sub(end,start))>DESPAWN+4.{return None}
   Some(Self{owner,hand:b[0],phase:b[1],start,end,tool})
  }
 }
@@ -134,7 +174,7 @@ fn return_hook(h:&mut dyn ServerHost,hook:&mut Hook){
 }
 fn launch(h:&mut dyn ServerHost,p:PlayerRef,hand:usize,tool:&ItemStack,angle:f64,now:u64)->Option<Hook>{
  let o=p.entity();let level=o.level(h)?;let l=h.living(o)?;
- let gun_stack=current_gun(h,p,hand)?;let mode=mode(&tool.item().id(h))?;
+ let gun_stack=current_gun(h,p,hand)?;let mode=mode_for(h,tool)?;
  if p.has_infinite_materials(h)!=Some(true){
   let max=ItemResource::of(&gun_stack).value(h,&ComponentId::new("minecraft:max_damage")?);
   if let Some(Tag::Int(n))=max{if n>0&&gun_stack.damage_component().unwrap_or(0).saturating_add(1)>=n as u32{msg(h,p,"钩爪枪耐久不足，请先取回绑定道具再修理");return None}}
@@ -160,6 +200,7 @@ fn item_hit(h:&mut dyn ServerHost,p:PlayerRef,k:&Hook,t:EntityRef,projectile:Opt
  let Some(g)=matching_gun(h,p,k)else{return};
  let Some(mut item)=bound(h,&g).filter(|s|s.item().id(h)==k.tool)else{return};
  let Some(i)=slot(h,p,k.hand)else{return};
+ let weapon=if k.mode==Mode::Weapon{let Some(v)=weapon_damage(h,&item,t)else{return};Some(v)}else{None};
  let mut replacement=None;
  match k.mode{
   Mode::Grapple=>return,
@@ -169,9 +210,12 @@ fn item_hit(h:&mut dyn ServerHost,p:PlayerRef,k:&Hook,t:EntityRef,projectile:Opt
    if end||t.fire_ticks(h).unwrap_or(0)<=0{return}
    replacement=super::make_stack(h,"minecraft:bucket");if replacement.is_none(){return}
   }
-  Mode::Shield|Mode::Flint=>{
-   let max=match ItemResource::of(&item).value(h,&ComponentId::new("minecraft:max_damage").unwrap()){Some(Tag::Int(n)) if n>0=>n as u32,_=>return};
-   let n=item.damage().saturating_add(1);if n<max{item.set_damage(n);replacement=Some(item);}
+  Mode::Shield|Mode::Flint|Mode::Weapon=>{
+   let max=number(ItemResource::of(&item).value(h,&ComponentId::new("minecraft:max_damage").unwrap()).as_ref()).filter(|n|*n>0.&&*n<=u32::MAX as f64).map(|v|v as u32);
+   if let Some(max)=max{let unbreaking=enchantment(&item,"minecraft:unbreaking");
+    let wears=unbreaking==0||k.level.with_random(h,|r|r.next_int_bound((unbreaking+1)as i32).unwrap_or(0)==0).unwrap_or(true);
+    let n=item.damage().saturating_add(u32::from(wears));if n<max{item.set_damage(n);replacement=Some(item);}
+   }else if k.mode==Mode::Weapon{replacement=Some(item)}else{return}
   }
  }
  let creative=p.has_infinite_materials(h)==Some(true);
@@ -181,6 +225,16 @@ fn item_hit(h:&mut dyn ServerHost,p:PlayerRef,k:&Hook,t:EntityRef,projectile:Opt
   Mode::Water=>{let ok=t.set_remaining_fire_ticks(h,0);let _=t.play_sound(h,"minecraft:item.bucket.empty",0.8,1.);ok}
   Mode::FireCharge|Mode::Flint=>{let ok=t.set_remaining_fire_ticks(h,160);let _=t.play_sound(h,if k.mode==Mode::Flint{"minecraft:item.flintandsteel.use"}else{"minecraft:item.firecharge.use"},1.,1.);ok}
   Mode::Shield=>{let ok=t.hurt(h,"minecraft:thrown",15.,projectile.or(Some(o)),Some(o))==Some(true);if ok{let _=t.play_sound(h,"annoying_villagers_nclr:blade_hit",0.8,0.95);}ok}
+  Mode::Weapon=>{
+   let Some((damage,fire,knock,bane))=weapon else{return};
+   let ok=t.hurt(h,"minecraft:thrown",damage,projectile.or(Some(o)),Some(o))==Some(true);
+   if ok{
+    if fire>0{let _=t.set_remaining_fire_ticks(h,(fire*80)as i32);}
+    if knock>0{if let (Some(a),Some(b))=(o.position(h),t.position(h)){let dir=unit([b[0]-a[0],0.,b[2]-a[2]]);let _=t.push(h,add(mul(dir,0.5*knock.min(10)as f64),[0.,0.15,0.]));}}
+    if bane>0{let ticks=k.level.with_random(h,|r|20+r.next_int_bound((bane*10)as i32).unwrap_or(0)).unwrap_or(20);super::story::effect(h,t,"minecraft:slowness",ticks,3);}
+    let _=t.play_sound(h,"annoying_villagers_nclr:blade_clash",0.8,1.);
+   }ok
+  }
   Mode::Grapple=>false,
  };
  if !ok&&!creative&&matching_gun(h,p,k).is_some(){let _=p.update_inventory_slot(h,i,g);}
@@ -224,7 +278,7 @@ impl HookGun{
   let mut tools:Vec<(usize,ItemStack)>=Vec::new();
   for (i,s) in items.iter().enumerate(){
    if !double&&i!=hand{continue}
-   if let Some(tool)=s.as_ref().and_then(|s|bound(h,s)).filter(|s|mode(&s.item().id(h)).is_some()){tools.push((i,tool));}
+   if let Some(tool)=s.as_ref().and_then(|s|bound(h,s)).filter(|s|mode_for(h,s).is_some()){tools.push((i,tool));}
   }
   if tools.is_empty(){msg(h,p,"钩爪枪：另一只手持支持道具，潜行右键绑定");return Some(Flow::Cancel)}
   if !self.state.lock().is_ok_and(|s|s.hooks.len()+tools.len()<=MAX_HOOKS){msg(h,p,"当前钩爪数量已达上限");return Some(Flow::Cancel)}
@@ -365,4 +419,11 @@ impl IPayloadHandler for HookGun{
   let f=RopeFrame{owner:1,hand:1,phase:2,start:[0.;3],end:[4.,0.,0.],tool:tool.into()};
   assert_eq!(RopeFrame::decode(&f.encode()).unwrap().tool,tool);
  }
+}
+
+#[test]fn source_hook_weapon_components(){
+ assert_eq!(source_damage(&[("add_value".to_owned(),6.)]),7.);
+ assert_eq!(source_damage(&[("add_value".to_owned(),5.),("add_multiplied_base".to_owned(),0.5),("add_multiplied_total".to_owned(),0.25)]),11.25);
+ assert_eq!(number(Some(&Tag::Double(3.5f64.to_bits()))),Some(3.5));
+ assert_eq!(number(Some(&Tag::Double(f64::NAN.to_bits()))),None);
 }

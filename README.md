@@ -1,3 +1,7 @@
+# Preview.45 战斗格挡与装备掉落
+
+所有实际战斗生命体统一防御反馈、玩家原生武器右键格挡、战斗姿态手册保留旧技能、有限NPC真实补给、装备实际附魔且掉落仅少量耐久。详见 [COMBAT_GUARD_LOOT_ZH.md](COMBAT_GUARD_LOOT_ZH.md)。
+
 # Preview.44 芥末傀儡编队
 
 加入热狗烈焰、蓝莓蓝附魔、道格黑曜石护卫、下界合金共四种新傀儡。三槽两攻一防、持久UUID防重复召唤、阶段补位及协同作战。详情见 [MUSTARD_SQUAD_ZH.md](MUSTARD_SQUAD_ZH.md)。

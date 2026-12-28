@@ -110,8 +110,9 @@ impl Elite {
                 sound(h, e, "minecraft:entity.generic.eat");
                 continue;
             }
-            if let (Some(l), Some(stack)) =
-                (h.living(e), super::make_stack(h, "minecraft:golden_apple"))
+            let kind=super::kind_of(h,e).unwrap_or_default();
+            let stack=if super::combat_loot::supplies(&kind){super::combat_loot::take(h,e,"minecraft:enchanted_golden_apple").or_else(||super::combat_loot::take(h,e,"minecraft:golden_apple"))}else{super::make_stack(h,"minecraft:golden_apple")};
+            if let (Some(l), Some(stack)) = (h.living(e), stack)
             {
                 if !matches!(l.apply_consume_effect(h, &stack, 0), Ok(Some(true))) {
                     for (key, time, amp) in [
@@ -161,6 +162,9 @@ impl Elite {
         let shield = k == "annoying_villagers_nclr:player_high"
             && l.equipment(h, EquipmentSlot::OffHand)
                 .is_some_and(|s| super::tactics::is_shield(&s.item().id(h)));
+        let limited=super::combat_loot::supplies(k);
+        let apple_available=!limited||super::combat_loot::has(h,e,"minecraft:golden_apple")||super::combat_loot::has(h,e,"minecraft:enchanted_golden_apple");
+        let pearl_available=!limited||super::combat_loot::has(h,e,"minecraft:ender_pearl");
         let action = {
             let Ok(mut q) = self.data.lock() else {
                 return false;
@@ -174,7 +178,7 @@ impl Elite {
             if s.eat > n {
                 return true;
             }
-            if weak && n >= s.apple {
+            if weak && apple_available && n >= s.apple {
                 s.eat = n + 32;
                 s.apple = n + 600;
                 poses::EAT
@@ -184,7 +188,7 @@ impl Elite {
                 s.until = n + 10;
                 s.guard = n + 50;
                 poses::PARRY
-            } else if clear && !weak && super::combat_rules::pearl(d) && n >= s.pearl {
+            } else if clear && !weak && pearl_available && super::combat_rules::pearl(d) && n >= s.pearl {
                 s.pearl = n + 200;
                 poses::PEARL
             } else if clear && d > 8. && d < 100. && n >= s.jump {
@@ -226,7 +230,7 @@ impl Elite {
             let pitch = -((b[1] - a[1] + 0.1 + 0.008 * r * r).atan2(r)).to_degrees() as f32;
             let _ = e.set_rotation(h, (-dx.atan2(dz)).to_degrees() as f32, pitch);
             let (Some(stack), Ok(ty)) = (
-                super::make_stack(h, "minecraft:ender_pearl"),
+                if limited{super::combat_loot::take(h,e,"minecraft:ender_pearl")}else{super::make_stack(h, "minecraft:ender_pearl")},
                 Identifier::parse("minecraft:ender_pearl"),
             ) else {
                 return false;
@@ -234,6 +238,7 @@ impl Elite {
             if h.spawn_projectile_from_rotation(l, &ty, &stack, 0., 1.5, 0.)
                 .is_none()
             {
+                if limited{super::combat_loot::refund(h,e,stack);}
                 if let Ok(mut q) = self.data.lock() {
                     if let Some(s) = q.get_mut(&uuid) {
                         s.pearl = n + 40

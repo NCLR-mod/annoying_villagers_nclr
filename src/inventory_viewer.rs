@@ -106,7 +106,7 @@ impl Viewer{
  }
 }
 pub fn drop_bag(h:&mut dyn ServerHost,e:&mut LivingDropsEvent<'_>){
- if !supports(e.kind){return}let Some(target)=h.entity(e.entity)else{return};
+ if !supports(e.kind)&&!super::combat_loot::supplies(e.kind){return}let Some(target)=h.entity(e.entity)else{return};
  let (Some(level),Some(pos))=(target.level(h),target.position(h))else{return};if !matches!(level.game_rule(h,"minecraft:mob_drops"),Ok(Some(GameRuleValue::Bool(true)))){return}
  let Ok(Some(list))=BAG.get_existing(h,Holder::Entity(target.id()))else{return};let items=list.into_iter().take(BAG_SIZE).flatten().filter_map(|(r,n)|r.to_stack(n)).collect::<Vec<_>>();
  if e.drops.len()+items.len()>128||BAG.remove(h,Holder::Entity(target.id())).is_err(){return}

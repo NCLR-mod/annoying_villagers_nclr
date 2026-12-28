@@ -375,5 +375,6 @@
   "entity.annoying_villagers_nclr.animation_mustard_doug": "Doug · Obsidian Guard",
   "item.annoying_villagers_nclr.animation_mustard_doug_spawn_egg": "Doug · Obsidian Guard Spawn Egg",
   "entity.annoying_villagers_nclr.animation_mustard_netherite": "Mustard · Netherite Golem",
-  "item.annoying_villagers_nclr.animation_mustard_netherite_spawn_egg": "Mustard · Netherite Golem Spawn Egg"
+  "item.annoying_villagers_nclr.animation_mustard_netherite_spawn_egg": "Mustard · Netherite Golem Spawn Egg",
+  "item.annoying_villagers_nclr.combat_stance_manual": "Combat Stance Manual"
 }

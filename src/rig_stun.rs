@@ -13,7 +13,7 @@ impl Reaction{
 }
 #[derive(Clone,Copy)]struct Stun{uuid:u128,until:i64,chain:u8,pose:Reaction}
 #[derive(Clone)]struct Critical{owner:u128,kind:String,tick:u64}
-#[derive(Clone)]struct Hit{id:u32,kind:String,critical:Option<(u32,u128)>,fall:bool,attacker:Option<u32>,tick:u64}
+#[derive(Clone)]struct Hit{id:u32,kind:String,critical:Option<(u32,u128)>,rig_critical:Option<u128>,fall:bool,attacker:Option<u32>,tick:u64}
 #[derive(Clone,Copy,Default)]struct Streak{attacker:u128,first:u64,last:u64,count:u8,immune_until:u64}
 fn record_hit(s:&mut Streak,attacker:u128,now:u64)->bool{
  if attacker==0||now<s.immune_until{return false}
@@ -44,7 +44,7 @@ impl Stuns{
   if !e.critical||!supported(e.target_kind){return}let Some(p)=h.players().acting_player()else{return};
   if let Ok(mut s)=self.0.lock(){let tick=s.tick;if s.critical.len()<32{s.critical.insert(p.entity().id(),Critical{owner:p.uuid(),kind:e.target_kind.into(),tick});}}
  }
- pub fn post(&self,e:&LivingDamagePostEvent<'_>){
+ pub fn post(&self,e:&LivingDamagePostEvent<'_>,rig_critical:Option<u128>){
   if e.entity<=0||(!supported(e.kind)&&!combo_supported(e.kind))||!e.container.health_damage().is_finite()||e.container.health_damage()<=0.{return}
   if let Ok(mut s)=self.0.lock(){if s.hits.len()>=64{return}let tick=s.tick;
    let active=s.active.get(&(e.entity as u32)).is_some_and(|v|v.pose!=Reaction::Flinch);let fall=e.source.damage_type=="minecraft:fall"&&e.container.health_damage()>1.;
@@ -52,7 +52,12 @@ impl Stuns{
     s.critical.remove(&(e.source.causing as u32)).filter(|v|v.kind==e.kind&&tick.saturating_sub(v.tick)<=1).map(|v|(e.source.causing as u32,v.owner))
    }else{None};
    let attacker=(combo_supported(e.kind)&&e.source.causing>0&&e.source.causing==e.source.direct&&e.source.causing!=e.entity&&matches!(e.source.damage_type,"minecraft:player_attack"|"minecraft:player_attack_sweep"|"minecraft:mob_attack"|"minecraft:mob_attack_no_aggro")).then_some(e.source.causing as u32);
-   if active||fall||critical.is_some()||attacker.is_some(){s.hits.push(Hit{id:e.entity as u32,kind:e.kind.to_owned(),critical,fall,attacker,tick});}
+   // RigDamageContext in the original triggers stun on a true NPC
+   // critical, unlike vanilla player criticals (only 30%). Require
+   // positive post-health damage and a supported NPC; ordinary player
+   // flinch stays on the requested three-contact path.
+   let rig_critical=rig_critical.filter(|_|supported(e.kind));
+   if active||fall||critical.is_some()||rig_critical.is_some()||attacker.is_some(){s.hits.push(Hit{id:e.entity as u32,kind:e.kind.to_owned(),critical,rig_critical,fall,attacker,tick});}
   }
  }
  pub fn block(&self,e:&LivingIncomingDamageEvent<'_>)->bool{
@@ -111,6 +116,12 @@ impl Stuns{
    }
   }
   for hit in hits{let Some(e)=h.entity(hit.id).filter(|e|super::kind_of(h,*e).as_deref()==Some(&hit.kind)&&e.is_alive(h)==Some(true))else{continue};
+   if let Some(uuid)=hit.rig_critical{
+    // A recycled network ID is not the original contact. Do not fall
+    // back to a weaker by-kind lookup for a mismatched rig target.
+    if e.known_uuid(h)==Some(uuid){self.apply(h,e,None);}
+    continue
+   }
    if let Some(a)=hit.attacker.and_then(|id|h.entity(id)){self.flinch(h,e,a,hit.tick);}
    if hit.fall{self.apply(h,e,Some(Reaction::Landing));continue}
    let already=self.0.lock().is_ok_and(|s|s.active.get(&hit.id).is_some_and(|v|v.pose!=Reaction::Flinch));let verified_critical=hit.critical.is_some_and(|(id,u)|h.entity(id).is_some_and(|p|p.known_uuid(h)==Some(u)&&p.level(h)==e.level(h)&&h.living(p).and_then(|l|l.last_hurt_mob(h)).is_some_and(|v|v.0.id()==e.id())));

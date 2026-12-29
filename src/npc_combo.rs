@@ -25,8 +25,21 @@ impl State{
  fn finished(&self,now:u64)->bool{self.age(now)>=u64::from(self.spec.duration)}
  fn start_next(&mut self,now:u64){self.spec=rig_combo::next(self.sig.style,self.next_index);self.next_index=(self.spec.index+1)%rig_combo::sequence(self.sig.style).len()as u8;self.chain+=1;self.start=now;self.attempted=0;self.visual=0;self.last=now;self.trail=[None;2];self.hit_targets=std::array::from_fn(|_|Vec::new());}
 }
+// A scoped contact belongs to this one native hurt call, not another entity
+// of the same kind or another attack in the same tick. Its UUID is captured
+// from the real ServerHost before invoking hurt; guest damage hooks expose
+// IDs but cannot read an arbitrary live entity handle.
+#[derive(Clone,Copy,Debug,PartialEq,Eq)]
+struct HitPermit{attacker:u32,target:u32,target_uuid:u128,critical:bool}
+impl HitPermit{
+ fn matches(self,attacker:u32,target:u32)->bool{self.attacker==attacker&&self.target==target}
+ fn critical_target(self,attacker:i32,direct:i32,target:i32,kind:&str)->Option<u128>{
+  (self.critical&&attacker>0&&target>0&&attacker==direct&&kind=="minecraft:mob_attack"&&self.matches(attacker as u32,target as u32)).then_some(self.target_uuid)
+ }
+ fn pair(self)->(u32,u32){(self.attacker,self.target)}
+}
 #[derive(Default)]
-pub struct Combos{states:Mutex<HashMap<u32,State>>,active_ids:Mutex<HashSet<u32>>,authorized_hit:Mutex<Option<(u32,u32)>>}
+pub struct Combos{states:Mutex<HashMap<u32,State>>,active_ids:Mutex<HashSet<u32>>,authorized_hit:Mutex<Option<HitPermit>>}
 /// Humanoid vanilla-template raiders and most HIM forms can use the source
 /// combo controller. Keep dedicated flying/dragon/giant controllers intact.
 pub fn supports_actor(k:&str)->bool{
@@ -132,8 +145,13 @@ impl Combos{
   if e.source.causing<=0||e.source.causing!=e.source.direct||e.entity<=0||!matches!(e.source.damage_type,"minecraft:mob_attack"|"minecraft:mob_attack_no_aggro"){return false}
   let a=e.source.causing as u32;let t=e.entity as u32;
   let active=self.active_ids.lock().is_ok_and(|ids|ids.contains(&a));
-  let allowed=self.authorized_hit.lock().ok().and_then(|v|*v);
+  let allowed=self.authorized_hit.lock().ok().and_then(|v|v.map(HitPermit::pair));
   native_duplicate(active,allowed,a,t)
+ }
+ /// Rig damage context is only visible while its own authorized native hit
+ /// is posting. A zero-health/blocked contact is rejected by Stuns::post.
+ pub fn critical_target(&self,e:&LivingDamagePostEvent<'_>)->Option<u128>{
+  self.authorized_hit.lock().ok().and_then(|v|v.and_then(|p|p.critical_target(e.source.causing,e.source.direct,e.entity,e.source.damage_type)))
  }
  pub fn busy(&self,h:&dyn Host,o:EntityRef)->bool{self.states.lock().is_ok_and(|s|s.get(&o.id()).is_some_and(|v|v.active&&o.known_uuid(h)==Some(v.owner)))}
  /// False means the actor is not a valid combo actor or global capacity is
@@ -250,7 +268,7 @@ impl Combos{
       // multiple contact windows. NCLR separates the damage cooldown.
       let old_cd=if s.spec.windows.len()>1{victim.damage_cooldown_time(h).filter(|v|*v>0)}else{None};
       let reset=old_cd.is_some_and(|_|victim.set_damage_cooldown_time(h,0));
-      if let Ok(mut permit)=self.authorized_hit.lock(){*permit=Some((o.id(),victim.id()));}
+      if let Ok(mut permit)=self.authorized_hit.lock(){*permit=Some(HitPermit{attacker:o.id(),target:victim.id(),target_uuid:uuid,critical:crit});}
       let hit=victim.hurt(h,"minecraft:mob_attack",damage,Some(o),Some(o))==Some(true);
       if let Ok(mut permit)=self.authorized_hit.lock(){*permit=None;}
       if reset{let _=victim.set_damage_cooldown_time(h,old_cd.unwrap_or(0));}
@@ -339,4 +357,15 @@ mod tests{
   assert_eq!(rig_combo::classify("annoying_villagers_nclr:earth_axe","","x"),Style::Axe);
   assert!(!rig_combo::melee_item("minecraft:bow"));
  }
+}
+
+
+#[test]fn rig_critical_scope_matches_only_the_confirmed_direct_contact(){
+ let p=HitPermit{attacker:7,target:8,target_uuid:12345,critical:true};
+ assert_eq!(p.critical_target(7,7,8,"minecraft:mob_attack"),Some(12345));
+ assert_eq!(p.critical_target(7,7,9,"minecraft:mob_attack"),None);
+ assert_eq!(p.critical_target(9,9,8,"minecraft:mob_attack"),None);
+ assert_eq!(p.critical_target(7,99,8,"minecraft:mob_attack"),None);
+ assert_eq!(p.critical_target(7,7,8,"minecraft:thorns"),None);
+ assert_eq!(HitPermit{critical:false,..p}.critical_target(7,7,8,"minecraft:mob_attack"),None);
 }

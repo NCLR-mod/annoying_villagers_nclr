@@ -1,3 +1,6 @@
 {
-  "parent": "minecraft:item/allay_spawn_egg"
+  "parent": "minecraft:item/generated",
+  "textures": {
+    "layer0": "annoying_villagers_nclr:item/spawn_egg/animation_mustard_blueberry_spawn_egg"
+  }
 }

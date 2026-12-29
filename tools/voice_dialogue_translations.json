@@ -1,0 +1,758 @@
+[
+  {
+    "clip": 0,
+    "source": "entity/alex/dammit_damit",
+    "duration_seconds": 4.68,
+    "english": "(Crying / frustrated)",
+    "chinese": "（懊恼、哭喊）"
+  },
+  {
+    "clip": 1,
+    "source": "entity/alex/guess_what_youre_dead",
+    "duration_seconds": 10.752,
+    "english": "(Laughs) Guess what? You're dead.",
+    "chinese": "（大笑）猜猜看？你死定了。"
+  },
+  {
+    "clip": 2,
+    "source": "entity/alex/im_perfect_picture_perfect",
+    "duration_seconds": 3.888,
+    "english": "I'm perfect. Picture perfect.",
+    "chinese": "我太完美了，完美无瑕。"
+  },
+  {
+    "clip": 3,
+    "source": "entity/alex/laughing",
+    "duration_seconds": 4.992,
+    "english": "(Laughing)",
+    "chinese": "（大笑）"
+  },
+  {
+    "clip": 4,
+    "source": "entity/alex/no_youre_kidding_me",
+    "duration_seconds": 3.216,
+    "english": "No! You're kidding me!",
+    "chinese": "不！你在开玩笑吧！"
+  },
+  {
+    "clip": 5,
+    "source": "entity/alex/you_will_now_be_punished",
+    "duration_seconds": 5.232,
+    "english": "You will now be punished for your sins.",
+    "chinese": "你现在要为自己的罪行受到惩罚。"
+  },
+  {
+    "clip": 6,
+    "source": "entity/bbq/cococococ",
+    "duration_seconds": 3.672,
+    "english": "(Squawking)",
+    "chinese": "（鸡叫声）"
+  },
+  {
+    "clip": 7,
+    "source": "entity/bbq/cocococooccoc",
+    "duration_seconds": 2.953,
+    "english": "(Laughing / squawking)",
+    "chinese": "（笑声、鸡叫）"
+  },
+  {
+    "clip": 8,
+    "source": "entity/bbq/cococoococococococoocococ",
+    "duration_seconds": 6.744,
+    "english": "(No clear speech)",
+    "chinese": "（没有可辨认的对白）"
+  },
+  {
+    "clip": 9,
+    "source": "entity/blue_demon/anyone_who_dare_toy_with_the_innocent",
+    "duration_seconds": 13.752,
+    "english": "Anyone who dares toy with the innocent… (rest unclear)",
+    "chinese": "任何胆敢戏弄无辜者的人……（后半段不清）"
+  },
+  {
+    "clip": 10,
+    "source": "entity/blue_demon/clever_monkey_but_not_clever_enough",
+    "duration_seconds": 5.76,
+    "english": "Clever monkey, but not clever enough.",
+    "chinese": "聪明的猴子，可惜还不够聪明。"
+  },
+  {
+    "clip": 11,
+    "source": "entity/blue_demon/conserve_your_energy",
+    "duration_seconds": 2.28,
+    "english": "Conserve your energy.",
+    "chinese": "保存你的体力吧。"
+  },
+  {
+    "clip": 12,
+    "source": "entity/blue_demon/do_you_know",
+    "duration_seconds": 8.202,
+    "english": "Do you know… your arrogance will be your downfall.",
+    "chinese": "你知道吗……你的傲慢终将毁掉你。"
+  },
+  {
+    "clip": 13,
+    "source": "entity/blue_demon/dont_get_cocky",
+    "duration_seconds": 2.88,
+    "english": "Don't get cocky.",
+    "chinese": "别太得意。"
+  },
+  {
+    "clip": 14,
+    "source": "entity/blue_demon/electrify",
+    "duration_seconds": 2.688,
+    "english": "Electrify!",
+    "chinese": "雷电！"
+  },
+  {
+    "clip": 15,
+    "source": "entity/blue_demon/fight_with_me",
+    "duration_seconds": 2.088,
+    "english": "Fight with me!",
+    "chinese": "与我一战！"
+  },
+  {
+    "clip": 16,
+    "source": "entity/blue_demon/how_amusing_show_me_what_else_you_can_do",
+    "duration_seconds": 5.616,
+    "english": "How amusing. Show me what else you can do.",
+    "chinese": "真有意思，让我看看你还有什么本事。"
+  },
+  {
+    "clip": 17,
+    "source": "entity/blue_demon/how_we_just_safe",
+    "duration_seconds": 5.825,
+    "english": "Players are such fascinating creatures…",
+    "chinese": "玩家真是有趣的生物……"
+  },
+  {
+    "clip": 18,
+    "source": "entity/blue_demon/i_pray_you_find_light_in_your_next_life",
+    "duration_seconds": 5.112,
+    "english": "I pray you find light in your next life.",
+    "chinese": "愿你在来世找到光明。"
+  },
+  {
+    "clip": 19,
+    "source": "entity/blue_demon/it_is_foolish_to_think_we_are_all_the_same",
+    "duration_seconds": 10.08,
+    "english": "It is foolish to judge us by appearances. Your arrogance will be your downfall.",
+    "chinese": "仅凭外表就以为我们都一样，未免愚蠢。你的傲慢会让你败亡。"
+  },
+  {
+    "clip": 20,
+    "source": "entity/blue_demon/time_to_respawn_player",
+    "duration_seconds": 4.008,
+    "english": "Time to respawn, player.",
+    "chinese": "该重生了，玩家。"
+  },
+  {
+    "clip": 21,
+    "source": "entity/blue_demon/try_to_stop_me",
+    "duration_seconds": 3.72,
+    "english": "Try to stop me.",
+    "chinese": "试着阻止我啊。"
+  },
+  {
+    "clip": 22,
+    "source": "entity/blue_demon/you_are_indeed_prey_worthy_of_me",
+    "duration_seconds": 4.512,
+    "english": "You are indeed prey worthy of me.",
+    "chinese": "你确实是值得我出手的猎物。"
+  },
+  {
+    "clip": 23,
+    "source": "entity/blue_demon/you_leave_your_back_side_defenseless_you_desire_to_fail",
+    "duration_seconds": 6.48,
+    "english": "You leave your backside defenseless. You deserve to fail.",
+    "chinese": "你让自己的背后毫无防备，难怪会失败。"
+  },
+  {
+    "clip": 24,
+    "source": "entity/blue_demon/you_shall_protect_your_home",
+    "duration_seconds": 1.933,
+    "english": "You should protect your home… (part unclear)",
+    "chinese": "你该保护自己的家园……（部分语音不清）"
+  },
+  {
+    "clip": 25,
+    "source": "entity/blue_demon/you_will_learn_first_hand_why_they_fear_me",
+    "duration_seconds": 8.52,
+    "english": "You will learn firsthand why they fear me, why no one dares challenge me.",
+    "chinese": "你会亲身体会他们为什么惧怕我，为什么无人敢挑战我。"
+  },
+  {
+    "clip": 26,
+    "source": "entity/blue_demon/your_strategy_is_impressive",
+    "duration_seconds": 8.496,
+    "english": "Your strategy is impressive, but not without flaws. You assume your defense can withstand me.",
+    "chinese": "你的策略不错，但并非毫无破绽。你以为自己的防御能挡住我。"
+  },
+  {
+    "clip": 27,
+    "source": "entity/blue_demon/trident_festival",
+    "duration_seconds": 2.833,
+    "english": "Trident Festival!",
+    "chinese": "三叉戟盛宴！"
+  },
+  {
+    "clip": 28,
+    "source": "entity/blue_demon/phase_2_release",
+    "duration_seconds": 13.608,
+    "english": "I've been through so much. I know my hatred will destroy me, but it will destroy you too.",
+    "chinese": "我经历了太多。我知道仇恨会毁了我，但它也会毁了你。"
+  },
+  {
+    "clip": 29,
+    "source": "entity/blue_demon/the_world_will_be_able_to_recover_once_i_am_finished",
+    "duration_seconds": 5.736,
+    "english": "The world will be able to recover once I'm finished.",
+    "chinese": "等我完成这一切，世界就能恢复。"
+  },
+  {
+    "clip": 30,
+    "source": "entity/chris/chris_spawn",
+    "duration_seconds": 18.12,
+    "english": "I know the journey ahead will be tough; challenges and mistakes await. Isn't this what growing up entails?",
+    "chinese": "我知道前路艰难，大家都会面对挑战、犯下错误。但成长不正是如此吗？"
+  },
+  {
+    "clip": 31,
+    "source": "entity/jev/her_name_is_alex_and_she_is_my_master",
+    "duration_seconds": 7.44,
+    "english": "Her name is Alex. She is my master!",
+    "chinese": "她叫 Alex，她是我的主人！"
+  },
+  {
+    "clip": 32,
+    "source": "entity/jev/absolutely_whatever_you_say_master",
+    "duration_seconds": 5.064,
+    "english": "Absolutely, whatever you say, Master.",
+    "chinese": "当然，主人说什么就是什么。"
+  },
+  {
+    "clip": 33,
+    "source": "entity/jev/master_what_should_we_do",
+    "duration_seconds": 3.528,
+    "english": "Master, what should we do?",
+    "chinese": "主人，我们该怎么办？"
+  },
+  {
+    "clip": 34,
+    "source": "entity/steve/steve_on_spawn",
+    "duration_seconds": 5.486,
+    "english": "My name is Steve and I've come to destroy Herobrine.",
+    "chinese": "我叫 Steve，我是来消灭 Herobrine 的。"
+  },
+  {
+    "clip": 35,
+    "source": "entity/steve/angry_steve_on_spawn",
+    "duration_seconds": 9.001,
+    "english": "If you let me out back then, I could have prevented this. I'm strong. You're the one holding me back.",
+    "chinese": "如果当时你让我出来，我就能阻止这一切。我很强，是你在束缚我。"
+  },
+  {
+    "clip": 36,
+    "source": "entity/steve/steve_on_death",
+    "duration_seconds": 1.776,
+    "english": "No!",
+    "chinese": "不——！"
+  },
+  {
+    "clip": 37,
+    "source": "entity/steve/what",
+    "duration_seconds": 0.679,
+    "english": "What?",
+    "chinese": "什么？"
+  },
+  {
+    "clip": 38,
+    "source": "entity/steve/i_can_not_believe",
+    "duration_seconds": 4.153,
+    "english": "I can't believe… (rest unclear)",
+    "chinese": "我不敢相信……（后半段不清）"
+  },
+  {
+    "clip": 39,
+    "source": "entity/steve/steve_attack",
+    "duration_seconds": 1.489,
+    "english": "(Attack grunt)",
+    "chinese": "（攻击时的喊声）"
+  },
+  {
+    "clip": 40,
+    "source": "entity/steve/i_am_not_your_enemy",
+    "duration_seconds": 7.811,
+    "english": "I am not your enemy! Why do you insist on fighting me?",
+    "chinese": "我不是你的敌人！为什么你执意要和我战斗？"
+  },
+  {
+    "clip": 41,
+    "source": "entity/steve/leave_now",
+    "duration_seconds": 4.859,
+    "english": "Leave now. I never want to see you again.",
+    "chinese": "现在离开。我再也不想见到你。"
+  },
+  {
+    "clip": 42,
+    "source": "entity/steve/please_i_will_again",
+    "duration_seconds": 3.318,
+    "english": "Leave. I will not ask again.",
+    "chinese": "离开吧，我不会再说第二遍。"
+  },
+  {
+    "clip": 43,
+    "source": "entity/steve/screaming",
+    "duration_seconds": 2.351,
+    "english": "(Screams)",
+    "chinese": "（尖叫）"
+  },
+  {
+    "clip": 44,
+    "source": "entity/steve/steve_breath",
+    "duration_seconds": 3.5,
+    "english": "(Sighing / breathing)",
+    "chinese": "（叹气、喘息）"
+  },
+  {
+    "clip": 45,
+    "source": "entity/steve/this_end_now",
+    "duration_seconds": 1.306,
+    "english": "This ends now!",
+    "chinese": "到此为止！"
+  },
+  {
+    "clip": 46,
+    "source": "entity/steve/we_can_reason",
+    "duration_seconds": 5.512,
+    "english": "We can reason this out. No one has to die.",
+    "chinese": "我们可以讲道理，不必有人死去。"
+  },
+  {
+    "clip": 47,
+    "source": "entity/steve/why_are_the_players_fighting",
+    "duration_seconds": 17.58,
+    "english": "Why are the players fighting villagers? Where did you get those items? Who are these players with unique abilities?",
+    "chinese": "玩家为什么要和村民战斗？那些物品从哪来的？这些拥有特殊能力的玩家是谁？"
+  },
+  {
+    "clip": 48,
+    "source": "entity/steve/why_why_do_we_have_to_keep",
+    "duration_seconds": 4.049,
+    "english": "Why? Why do we have to keep fighting?",
+    "chinese": "为什么？为什么我们非得一直战斗？"
+  },
+  {
+    "clip": 49,
+    "source": "entity/steve/you_can_settle_this",
+    "duration_seconds": 7.34,
+    "english": "We can settle this without fighting. This world is big enough for all of us.",
+    "chinese": "我们可以不靠战斗解决问题，这个世界足够容纳我们所有人。"
+  },
+  {
+    "clip": 50,
+    "source": "entity/steve/you_re_right_there",
+    "duration_seconds": 14.707,
+    "english": "You're right. There's no point reasoning with you. I'll force you into submission and beat the answers out of you. How does that sound?",
+    "chinese": "你说得对，跟你讲道理毫无意义。不如先制服你，再让你说出答案。怎么样？"
+  },
+  {
+    "clip": 51,
+    "source": "entity/steve/angry_screaming",
+    "duration_seconds": 3.318,
+    "english": "(Angry scream)",
+    "chinese": "（愤怒的吼叫）"
+  },
+  {
+    "clip": 52,
+    "source": "entity/steve/crazy_laughter",
+    "duration_seconds": 3.762,
+    "english": "(Maniacal laughter)",
+    "chinese": "（狂笑）"
+  },
+  {
+    "clip": 53,
+    "source": "entity/steve/angry_steve_say_kill_you",
+    "duration_seconds": 9.0,
+    "english": "I'll kill you! I'll kill you!",
+    "chinese": "我要杀了你！我要杀了你！"
+  },
+  {
+    "clip": 54,
+    "source": "entity/steve/angry_steve_say_what_your_learn",
+    "duration_seconds": 4.873,
+    "english": "Watch and learn, then handle the ones approaching from behind.",
+    "chinese": "看好了，学着点，然后对付从后面接近的那些家伙。"
+  },
+  {
+    "clip": 55,
+    "source": "entity/villager_knights/fire",
+    "duration_seconds": 1.149,
+    "english": "Fire!",
+    "chinese": "开火！"
+  },
+  {
+    "clip": 56,
+    "source": "entity/villager_knights/destroy_them_fire",
+    "duration_seconds": 2.586,
+    "english": "Destroy them! Fire!",
+    "chinese": "消灭他们！开火！"
+  },
+  {
+    "clip": 57,
+    "source": "entity/villager_knights/breath_and_say_long",
+    "duration_seconds": 12.722,
+    "english": "The battle went on too long. We should have retreated when our advance squad was eliminated. We underestimated that creature.",
+    "chinese": "战斗持续太久了。先遣队被消灭时我们就该撤退。最大的错误就是低估了那个生物。"
+  },
+  {
+    "clip": 58,
+    "source": "entity/villager_knights/breath_it_player",
+    "duration_seconds": 5.12,
+    "english": "This player is more than I anticipated!",
+    "chinese": "这个玩家比我预想的还要强！"
+  },
+  {
+    "clip": 59,
+    "source": "entity/villager_knights/destroy_that_player_make_him_suffer",
+    "duration_seconds": 3.944,
+    "english": "Destroy that player! Make him suffer!",
+    "chinese": "消灭那个玩家！让他吃点苦头！"
+  },
+  {
+    "clip": 60,
+    "source": "entity/villager_knights/i_i_want_to_know",
+    "duration_seconds": 6.844,
+    "english": "I… I want to know… (rest unclear)",
+    "chinese": "我……我想知道……（后半段不清）"
+  },
+  {
+    "clip": 61,
+    "source": "entity/villager_knights/i_want_to_fight_you",
+    "duration_seconds": 1.933,
+    "english": "I want to fight you!",
+    "chinese": "我想和你战斗！"
+  },
+  {
+    "clip": 62,
+    "source": "entity/villager_knights/i_want_to_know_how_strong_a_player",
+    "duration_seconds": 4.284,
+    "english": "I want to know how strong a player can be!",
+    "chinese": "我想知道玩家究竟能有多强！"
+  },
+  {
+    "clip": 63,
+    "source": "entity/villager_knights/it_simple_if_youre_player",
+    "duration_seconds": 5.198,
+    "english": "It's simple. If you're a player, then you're our enemy.",
+    "chinese": "很简单，只要你是玩家，你就是我们的敌人。"
+  },
+  {
+    "clip": 64,
+    "source": "entity/villager_knights/you_you_player",
+    "duration_seconds": 9.038,
+    "english": "You players! You're nothing but devils! You expect us to forgive your past crimes?",
+    "chinese": "你们这些玩家，简直就是恶魔！难道还指望我们原谅你们过去的罪行？"
+  },
+  {
+    "clip": 65,
+    "source": "entity/villager_scouts/fire",
+    "duration_seconds": 1.097,
+    "english": "Fire!",
+    "chinese": "开火！"
+  },
+  {
+    "clip": 66,
+    "source": "entity/villager_scouts/fire_2",
+    "duration_seconds": 1.071,
+    "english": "Fire! (unclear variant)",
+    "chinese": "开火！（语音略不清）"
+  },
+  {
+    "clip": 67,
+    "source": "entity/villager_scouts/open_fire",
+    "duration_seconds": 1.384,
+    "english": "Open fire!",
+    "chinese": "开火！"
+  },
+  {
+    "clip": 68,
+    "source": "entity/villager_scouts/finish_him_quickly",
+    "duration_seconds": 6.531,
+    "english": "Let's finish him quickly! You take the left; I'll take the right!",
+    "chinese": "快点解决他！你从左边，我从右边！"
+  },
+  {
+    "clip": 69,
+    "source": "entity/villager_scouts/take_him_down",
+    "duration_seconds": 1.332,
+    "english": "Take him down!",
+    "chinese": "拿下他！"
+  },
+  {
+    "clip": 70,
+    "source": "entity/villager_scouts/scout_say_and_hurt",
+    "duration_seconds": 1.585,
+    "english": "(Hurt voice; words unclear)",
+    "chinese": "（受伤时说话，语音不清）"
+  },
+  {
+    "clip": 71,
+    "source": "entity/villager_scouts/scout_say_long",
+    "duration_seconds": 11.017,
+    "english": "He's missing and may still be alive. Our destination is the seventh northward tower of the Villager Kingdom.",
+    "chinese": "他失踪了，很可能还活着。我们的目的地是村民王国北方的第七座塔。"
+  },
+  {
+    "clip": 72,
+    "source": "entity/villager_scouts/scout_say_stop_it",
+    "duration_seconds": 8.355,
+    "english": "Captain, there's a player approaching. He appears unarmed. Should we open fire?",
+    "chinese": "队长，有玩家正在接近。他似乎没有武器，我们要开火吗？"
+  },
+  {
+    "clip": 73,
+    "source": "understood",
+    "duration_seconds": 7.094,
+    "english": "Understood. (unclear audio)",
+    "chinese": "明白。（语音不清）"
+  },
+  {
+    "clip": 74,
+    "source": "entity/armored_herobrine/armored_herobrine_defeated",
+    "duration_seconds": 23.016,
+    "english": "This vessel is too unstable. It can't handle any more energy. We are no match for him. Transferring the collected data. Understood.",
+    "chinese": "这个容器已经不稳定，无法承受更多能量。我们不是他的对手。正在传输收集的数据。明白。"
+  },
+  {
+    "clip": 75,
+    "source": "entity/armored_herobrine/this_vessel_this_vessel_is_too_weak",
+    "duration_seconds": 4.488,
+    "english": "This vessel… this vessel is too weak.",
+    "chinese": "这个容器……太弱了。"
+  },
+  {
+    "clip": 76,
+    "source": "entity/armored_herobrine/armored_herobrine_when_fighting",
+    "duration_seconds": 18.12,
+    "english": "I will not allow this world to be raised by incapable hands. I will guide it to a perfect world where suffering does not exist.",
+    "chinese": "我不会让这个世界落入无能者手中。我将引导这个世界走向完美，不再有痛苦。"
+  },
+  {
+    "clip": 77,
+    "source": "entity/armored_herobrine/armor_herobrine_say_lets_serve",
+    "duration_seconds": 14.017,
+    "english": "Serve me. Let me be your god. If you serve me well, I will make you a king.",
+    "chinese": "效忠于我，让我成为你的神。如果你表现出色，我会让你成为国王。"
+  },
+  {
+    "clip": 78,
+    "source": "entity/elite_herobrine/many_worthy_vessels",
+    "duration_seconds": 14.04,
+    "english": "Scanning. Many worthy vessels. Time to harvest. (Repeats)",
+    "chinese": "扫描中。发现大量合适的容器。收割的时候到了。（重复）"
+  },
+  {
+    "clip": 79,
+    "source": "entity/elite_herobrine/you_can_not_stop_me",
+    "duration_seconds": 8.088,
+    "english": "You cannot stop me because I am peace, and peace is inevitable.",
+    "chinese": "你无法阻止我，因为我就是和平，而和平终将到来。"
+  },
+  {
+    "clip": 80,
+    "source": "entity/elite_herobrine/you_know_i_am_a_creator",
+    "duration_seconds": 9.247,
+    "english": "You know I'm a creator, and I'm fundamental to the nature of this world.",
+    "chinese": "你知道我是创造者，我是这个世界本质的一部分。"
+  },
+  {
+    "clip": 81,
+    "source": "entity/elite_herobrine/for_how_can",
+    "duration_seconds": 8.49,
+    "english": "How can light exist without darkness? Darkness is defined by the absence of light.",
+    "chinese": "没有黑暗，光又如何存在？光的缺席就是黑暗。"
+  },
+  {
+    "clip": 82,
+    "source": "entity/elite_herobrine/so_you_know_i_can_nt_be_destroy",
+    "duration_seconds": 4.885,
+    "english": "So you know I can't be destroyed!",
+    "chinese": "你知道，我是无法被消灭的！"
+  },
+  {
+    "clip": 83,
+    "source": "entity/elite_herobrine/second_form_release",
+    "duration_seconds": 5,
+    "english": "Second form, release.",
+    "chinese": "第二形态，解放。"
+  },
+  {
+    "clip": 84,
+    "source": "entity/knocked_elite_herobrine/requesting_immediate_assistance",
+    "duration_seconds": 19.8,
+    "english": "The transporter has perished. Requesting assistance, requesting immediate assistance. I do not understand. It is illogical.",
+    "chinese": "传送者已阵亡。请求支援，请求立即支援。我无法理解，这不合逻辑。"
+  },
+  {
+    "clip": 85,
+    "source": "entity/knocked_elite_herobrine/warden_eating",
+    "duration_seconds": 22.08,
+    "english": "You say I've been defeated, but how can you kill something that exists everywhere, part of your reality? How can you remove it from your heart and mind? We've only just begun.",
+    "chinese": "你说我被击败了，但如何杀死一个无处不在、属于你现实的一部分的存在？如何将它从你的内心和思想中抹去？我们才刚刚开始。"
+  },
+  {
+    "clip": 86,
+    "source": "entity/herobrine_clone/are_you_talking_about_me",
+    "duration_seconds": 4.127,
+    "english": "Are you talking about me?",
+    "chinese": "你在说我吗？"
+  },
+  {
+    "clip": 87,
+    "source": "entity/herobrine_clone/whoever_gets_in_my_way_shall_be_eliminated",
+    "duration_seconds": 5,
+    "english": "Whoever gets in my way shall be eliminated.",
+    "chinese": "任何挡住我去路的人，都将被消灭。"
+  },
+  {
+    "clip": 88,
+    "source": "entity/herobrine_clone/resistance_is_futile",
+    "duration_seconds": 3.288,
+    "english": "Resistance is futile!",
+    "chinese": "抵抗是徒劳的！"
+  },
+  {
+    "clip": 89,
+    "source": "entity/herobrine_clone/herobrine_hurt_1",
+    "duration_seconds": 3.918,
+    "english": "(Breathing / sighing)",
+    "chinese": "（喘息、叹气）"
+  },
+  {
+    "clip": 90,
+    "source": "entity/herobrine_clone/herobrine_hurt_2",
+    "duration_seconds": 5,
+    "english": "(Hurt sound)",
+    "chinese": "（受伤声）"
+  },
+  {
+    "clip": 91,
+    "source": "entity/herobrine_clone/herobrine_death_1",
+    "duration_seconds": 5,
+    "english": "(Screaming)",
+    "chinese": "（惨叫）"
+  },
+  {
+    "clip": 92,
+    "source": "entity/herobrine_clone/herobrine_death_2",
+    "duration_seconds": 5,
+    "english": "(Screaming)",
+    "chinese": "（惨叫）"
+  },
+  {
+    "clip": 93,
+    "source": "entity/herobrine_clone/enough",
+    "duration_seconds": 5,
+    "english": "Enough!",
+    "chinese": "够了！"
+  },
+  {
+    "clip": 94,
+    "source": "entity/herobrine_clone/herobrine_attack_1",
+    "duration_seconds": 0.784,
+    "english": "(Attack shout)",
+    "chinese": "（攻击喊声）"
+  },
+  {
+    "clip": 95,
+    "source": "entity/herobrine_clone/herobrine_attack_2",
+    "duration_seconds": 1.071,
+    "english": "(Attack shout)",
+    "chinese": "（攻击喊声）"
+  },
+  {
+    "clip": 96,
+    "source": "entity/herobrine_clone/herobrine_attack_3",
+    "duration_seconds": 1.332,
+    "english": "(Attack sound)",
+    "chinese": "（战斗音效）"
+  },
+  {
+    "clip": 97,
+    "source": "entity/herobrine_clone/herobrine_breath",
+    "duration_seconds": 6.216,
+    "english": "(Heavy breathing)",
+    "chinese": "（沉重的喘息）"
+  },
+  {
+    "clip": 98,
+    "source": "entity/herobrine_clone/how_foolish",
+    "duration_seconds": 2.351,
+    "english": "How foolish…",
+    "chinese": "多么愚蠢……"
+  },
+  {
+    "clip": 99,
+    "source": "entity/herobrine_clone/im_a_god",
+    "duration_seconds": 1.829,
+    "english": "I am a god!",
+    "chinese": "我就是神！"
+  },
+  {
+    "clip": 100,
+    "source": "entity/herobrine_clone/herobrine_lets_begin",
+    "duration_seconds": 2.809,
+    "english": "Let's begin… (rest unclear)",
+    "chinese": "开始吧……（后半段不清）"
+  },
+  {
+    "clip": 101,
+    "source": "entity/null/to_think_he_will_go_this_far_why",
+    "duration_seconds": 5.088,
+    "english": "To think he'll go this far. Why?",
+    "chinese": "没想到他会做到这种地步。为什么？"
+  },
+  {
+    "clip": 102,
+    "source": "entity/null/we_player_we_declare_war",
+    "duration_seconds": 4.92,
+    "english": "We players, we declare war.",
+    "chinese": "我们玩家，在此宣战。"
+  },
+  {
+    "clip": 103,
+    "source": "entity/null/we_players_we_seek_your_complete_annhilation",
+    "duration_seconds": 6.288,
+    "english": "We players, we seek your complete annihilation!",
+    "chinese": "我们玩家，要将你们彻底消灭！"
+  },
+  {
+    "clip": 104,
+    "source": "entity/null/where_are_you_running_off_to",
+    "duration_seconds": 5,
+    "english": "Where are you running off to? Why do you assist us so much? (rest unclear)",
+    "chinese": "你要跑到哪里去？为什么如此帮助我们？（后半段不清）"
+  },
+  {
+    "clip": 105,
+    "source": "entity/shadow_herobrine/obsidian_machine_gun",
+    "duration_seconds": 3.36,
+    "english": "Obsidian machine gun!",
+    "chinese": "黑曜石机关炮！"
+  },
+  {
+    "clip": 106,
+    "source": "entity/shadow_herobrine/requesting_assistance",
+    "duration_seconds": 7.945,
+    "english": "Requesting assistance. Channeling available energy from nearby vessels… (rest unclear)",
+    "chinese": "请求支援。从附近容器调集可用能量……（后半段不清）"
+  },
+  {
+    "clip": 107,
+    "source": "entity/shadow_herobrine/silence_i_shall_not_waste_my_breath_in_scam_like_you",
+    "duration_seconds": 5.952,
+    "english": "Silence. I shall not waste my breath on scum like you.",
+    "chinese": "安静。我不想在你这种家伙身上浪费口舌。"
+  }
+]

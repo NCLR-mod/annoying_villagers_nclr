@@ -191,7 +191,7 @@ impl GregEscape{
                 if !clone.add_tag(h,&escort_tag(owner,end))||!self.state.lock().is_ok_and(|mut s|{if s.escorts.len()>=48{false}else{s.escorts.insert(clone.id(),(id,end));true}}){let _=clone.discard(h);}
             }
         }
-        let _=level.play_sound(h,"annoying_villagers_nclr:herobrine_understood",at,SoundSource::Hostile,0.8,1.);
+        let _=super::dialogue::play(h,e,"herobrine_understood",true);
         self.particles(h,e,26);
     }
     fn hooked(&self,h:&mut dyn ServerHost,e:EntityRef,level:LevelRef,at:[f64;3])->bool{

@@ -54,7 +54,7 @@ struct Barrage{owner:u32,owner_uuid:u128,target:u32,target_uuid:u128,next:u64,le
 struct Wave{owner:u32,owner_uuid:u128,level:LevelRef,pos:[f64;3],step:u8,next:u64}
 #[derive(Default)]
 struct Runtime{
-    tick:u64,voices:HashMap<u32,u64>,window:u64,voice_count:u8,
+    tick:u64,
     hurt:VecDeque<(u32,Voice)>,transforms:VecDeque<Transform>,
     boss_cd:HashMap<u128,u64>,barrages:Vec<Barrage>,waves:Vec<Wave>,
 }
@@ -159,18 +159,7 @@ impl Skills{
 
     pub fn voice(&self,host:&mut dyn ServerHost,entity:EntityRef,kind:&str,mode:Voice){
         let Some(id)=event(kind,mode)else{return};
-        let admitted=if let Ok(mut s)=self.state.lock(){
-            let now=s.tick;
-            // Two spoken lines per second across the mod, at least ten seconds per NPC.
-            if now/20!=s.window{s.window=now/20;s.voice_count=0;}
-            if s.voice_count>=2 || (!matches!(mode,Voice::Death)&&s.voices.get(&entity.id()).is_some_and(|v|*v>now)){false}
-            else {
-                if s.voices.len()>512{s.voices.retain(|_,v|*v>now);}
-                s.voices.insert(entity.id(),now+240+u64::from(entity.id()%100));
-                s.voice_count+=1;true
-            }
-        }else{false};
-        if admitted{sound(host,entity,id,0.85);}
+        let _=super::dialogue::play(host,entity,id,matches!(mode,Voice::Death));
     }
     pub fn damage_post(&self,e:&LivingDamagePostEvent<'_>){
         if !e.kind.starts_with(NS)||e.entity<=0||e.container.health_damage()<=0.0{return}
@@ -246,7 +235,7 @@ impl Skills{
                 if s.barrages.len()>=8||s.barrages.iter().any(|b|b.owner==entity.id()){false}
                 else{let next=s.tick+1;s.barrages.push(Barrage{owner:entity.id(),owner_uuid,target:target.id(),target_uuid,next,left:duration,interval,volleys});true}
             }else{false};
-            if admitted{sound(host,entity,"shadow_herobrine_say_obsidian_machine_gun",0.85);}else if let Ok(mut s)=self.state.lock(){let next=s.tick+20;s.boss_cd.insert(owner_uuid,next);}
+            if admitted{let _=super::dialogue::play(host,entity,"shadow_herobrine_say_obsidian_machine_gun",true);}else if let Ok(mut s)=self.state.lock(){let next=s.tick+20;s.boss_cd.insert(owner_uuid,next);}
         }else if kind=="annoying_villagers_nclr:glaive_herobrine"&&distance2>=16.0&&distance2<=256.0{
             if self.vacuum.shoot(host,entity,Some(target)){sound(host,entity,"blade_clash",0.7);}
         }else if kind=="annoying_villagers_nclr:sledgehammer_herobrine"&&distance2<=256.0{

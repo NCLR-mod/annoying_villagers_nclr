@@ -1,6 +1,6 @@
 {
   "model": {
     "type": "minecraft:model",
-    "model": "annoying_villagers_nclr:item/villager_scout_captain_spawn_egg"
+    "model": "annoying_villagers_nclr:item/animation_villager_king_spawn_egg"
   }
 }

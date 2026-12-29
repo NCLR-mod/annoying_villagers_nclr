@@ -30,7 +30,7 @@ fn save(h:&mut dyn ServerHost,e:EntityRef,p:Phase)->bool{
 }
 fn clean(h:&mut dyn ServerHost,e:EntityRef){for t in e.tags(h).unwrap_or_default().iter().filter(|s|Phase::parse(s).is_some()||*s==OLD||s.starts_with(OLD_PROGRESS)){let _=e.remove_tag(h,t);}}
 fn admin(k:&str)->bool{matches!(k,"minecraft:generic_kill"|"minecraft:out_of_world")}
-fn sound(h:&mut dyn ServerHost,e:EntityRef,id:&str){let _=e.play_sound(h,&format!("annoying_villagers_nclr:{id}"),0.8,1.);}
+fn sound(h:&mut dyn ServerHost,e:EntityRef,id:&str){let _=super::dialogue::play(h,e,id,true);}
 fn lock_actor(h:&mut dyn ServerHost,e:EntityRef){if let Some(m)=h.mob(e){let _=m.set_target(h,None);let _=m.stop(h);if m.no_ai(h)!=Some(true){let _=m.set_no_ai(h,true);}}if let Some(v)=e.velocity(h){let _=e.set_velocity(h,[0.,v[1],0.]);}}
 fn enchant(h:&dyn Host,id:&str,list:&[(&str,i32)])->Option<ItemStack>{let mut s=super::make_stack(h,id)?;let patch=Compound::from([("minecraft:enchantments".into(),Tag::compound(list.iter().map(|&(id,n)|(id,Tag::Int(n)))))]);s.apply_components(&patch).ok()?;Some(s)}
 fn equip_second(h:&mut dyn ServerHost,e:EntityRef)->bool{

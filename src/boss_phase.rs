@@ -79,7 +79,7 @@ fn announce(h:&mut dyn ServerHost,e:EntityRef,k:&str,begin:bool){
     let sound=if begin&&k.ends_with(":shadow_herobrine"){"annoying_villagers_nclr:shadow_herobrine_say_on_phase_2"}
         else if begin{"annoying_villagers_nclr:herobrine_understood"}
         else{"annoying_villagers_nclr:elite_herobrine_say_second_form_release"};
-    let _=level.play_sound(h,sound,at,SoundSource::Hostile,0.8,1.);
+    let _=super::dialogue::play(h,e,sound,true);
     for p in h.players().server_players().into_iter().take(32){if p.level(h)==Some(level)&&p.entity().position(h).is_some_and(|q|super::dist2(q,at)<48.*48.){
         let _=p.action_bar(h,Text::literal(text));
     }}

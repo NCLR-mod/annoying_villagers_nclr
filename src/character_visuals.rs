@@ -23,14 +23,12 @@ const GOLD:&str="block/gold_block";
 const EMERALD:&str="block/emerald_block";
 const BLACK:&str="block/black_wool";
 const DARK:&str="block/gray_wool";
-const BROWN:&str="block/brown_wool";
 const RED:&str="block/red_wool";
 const WHITE:&str="block/white_wool";
 const PURPLE:&str="block/purple_wool";
 const CHAIN:&str="block/iron_block";
 const BLUE:&str="block/blue_wool";
 const ORANGE:&str="block/orange_wool";
-const RUBY:&str="annoying_villagers_nclr:item/ruby";
 fn box_(d:&mut dyn BlockEntityDrawContext,tex:&str,lo:[f32;3],hi:[f32;3],tint:u32){
  let _=d.cube(lo,hi,[Some(CubeFace::new(tex));6],tint);
 }
@@ -53,6 +51,7 @@ pub fn head(role:Role,d:&mut dyn BlockEntityDrawContext,t:u32){
    for x in [-4.5,-1.,2.5]{box_(d,GOLD,[x,34.,3.6],[x+2.,35.5,4.5],t);}
    for x in [-4.5,2.5]{box_(d,GOLD,[x,34.,-4.5],[x+2.,35.5,-3.6],t);}
    box_(d,EMERALD,[-1.,32.5,4.5],[1.,34.4,4.85],t);
+   for x in [-3.4,2.2]{box_(d,EMERALD,[x,32.5,4.5],[x+1.2,33.7,4.82],t);}
   },
   Role::Entity303=>{
    // White hood is hollow, not another opaque cube over the red eyes.
@@ -70,9 +69,9 @@ pub fn head(role:Role,d:&mut dyn BlockEntityDrawContext,t:u32){
   },
   Role::Notch=>{
    // Black beard modeled into the jaw rather than a Steve hair recolour.
-   box_(d,BLACK,[-2.75,24.1,3.92],[2.75,27.4,4.42],t);
-   box_(d,BLACK,[-1.7,23.5,3.25],[1.7,24.5,4.31],t);
-   box_(d,WHITE,[-1.6,26.1,4.43],[1.6,26.85,4.48],t);
+   // The animation's beard is a broad flat black patch, not a pointed protrusion.
+   box_(d,BLACK,[-2.85,24.1,3.98],[2.85,27.8,4.10],t);
+   box_(d,WHITE,[-1.6,26.0,4.11],[1.6,26.8,4.15],t);
   },
   Role::Mage=>{
    // Angular indigo cowl, open front so eyes and illager nose stay visible.
@@ -92,7 +91,7 @@ pub fn head(role:Role,d:&mut dyn BlockEntityDrawContext,t:u32){
 }
 pub fn body(role:Role,d:&mut dyn BlockEntityDrawContext,t:u32){
  // Independent back halves: no opaque villager robe around both walking legs.
- let coat=match role{Role::Mustard=>Some((BLACK,0x608489,7.5)),Role::Boop=>Some((BROWN,0xb28b60,9.5)),Role::King=>Some((RED,0xffffff,6.)),Role::Mage=>Some((PURPLE,0x9d81c0,7.)),Role::Entity303=>Some((WHITE,0xffffff,8.)),_=>None};
+ let coat=match role{Role::Mustard=>Some((BLACK,0x626f81,7.5)),Role::Boop=>Some((PURPLE,0x776080,8.5)),Role::King=>Some((RED,0xffffff,6.)),Role::Mage=>Some((PURPLE,0x9d81c0,7.)),Role::Entity303=>Some((WHITE,0xffffff,8.)),_=>None};
  if let Some((tex,c,y))=coat{
   let tint=tint_with(c,t);
   box_(d,tex,[-4.2,12.,-3.15],[4.2,24.,-2.03],tint);
@@ -100,17 +99,9 @@ pub fn body(role:Role,d:&mut dyn BlockEntityDrawContext,t:u32){
   box_(d,tex,[0.45,y,-3.05],[4.15,12.,-2.05],tint);
  }
  match role{
-  Role::Mustard=>{
-   // Black high collar and raised pink-red research brooch.
-   box_(d,BLACK,[-4.15,22.6,-2.5],[-1.4,24.3,2.5],tint_with(0x769092,t));
-   box_(d,BLACK,[1.4,22.6,-2.5],[4.15,24.3,2.5],tint_with(0x769092,t));
-   box_(d,GOLD,[-1.05,19.4,2.02],[1.05,21.5,2.42],t);
-   box_(d,RUBY,[-0.74,19.75,2.43],[0.74,21.15,2.72],t);
-  },
   Role::King=>{
    // Red royal tabard and gold clasp, as indicated by the throne scene.
    box_(d,RED,[-3.75,12.1,2.04],[3.75,23.7,2.5],t);
-   box_(d,GOLD,[-1.,21.6,2.51],[1.,23.4,2.75],t);
    box_(d,RED,[-4.15,9.,2.04],[-0.5,12.1,2.42],t);
    box_(d,RED,[0.5,9.,2.04],[4.15,12.1,2.42],t);
   },
@@ -137,7 +128,6 @@ pub fn body(role:Role,d:&mut dyn BlockEntityDrawContext,t:u32){
 // glued to world coordinates. They do not grant or duplicate real equipment.
 pub fn arm(role:Role,d:&mut dyn BlockEntityDrawContext,x0:f32,x1:f32,t:u32){
  match role{
-  Role::Mustard=>box_(d,GOLD,[x0-0.12,13.0,-2.12],[x1+0.12,14.4,2.12],t),
   Role::King|Role::IllagerGuard=>{
    let c=if role==Role::King{0xa1b8de}else{0x8297b4};
    box_(d,CHAIN,[x0-0.18,21.,-2.23],[x1+0.18,24.15,2.23],tint_with(c,t));
@@ -210,8 +200,9 @@ mod geometry_tests{
  }
  #[test]fn independent_model_parts_are_submitted(){
   let mut a=Rec::default();head(Role::Mustard,&mut a,0xffffff);body(Role::Mustard,&mut a,0xffffff);arm(Role::Mustard,&mut a,-8.,-4.,0xffffff);
-  assert!(a.boxes.len()>=9);assert!(a.boxes.iter().any(|(p,q,_)|p[2]>3. && q[2]>5.));
-  assert!(a.boxes.iter().any(|(_,_,t)|t==RUBY));assert!(a.boxes.iter().any(|(_,_,t)|t==GOLD));
+  assert!(a.boxes.len()>=4);assert!(a.boxes.iter().any(|(p,q,_)|p[2]>3. && q[2]>5.));
+  // Ep30 shows an undecorated dark robe. No imaginary gold cuffs/brooch.
+  assert!(!a.boxes.iter().any(|(_,_,t)|t==GOLD));
   let mut k=Rec::default();head(Role::King,&mut k,0xffffff);assert!(k.boxes.iter().any(|(_,q,t)|q[1]>34.&&t==EMERALD));
   let mut e=Rec::default();head(Role::Entity303,&mut e,0xffffff);assert!(!e.lit);assert_eq!(e.boxes.iter().filter(|(_,_,t)|t=="block/redstone_block").count(),2);
   let mut b=Rec::default();head(Role::Boop,&mut b,0xffffff);body(Role::Boop,&mut b,0xffffff);assert_ne!(a.boxes,b.boxes);

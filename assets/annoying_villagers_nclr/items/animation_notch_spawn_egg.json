@@ -1,6 +1,6 @@
 {
   "model": {
     "type": "minecraft:model",
-    "model": "annoying_villagers_nclr:item/steve_spawn_egg"
+    "model": "annoying_villagers_nclr:item/animation_notch_spawn_egg"
   }
 }

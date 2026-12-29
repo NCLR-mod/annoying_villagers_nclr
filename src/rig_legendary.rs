@@ -12,6 +12,19 @@ pub fn ghost_frame(code:u8,age:u64)->bool{
  match code{210=>matches!(age,3|5|7|9|11),211=>matches!(age,3|5|7|9|11|13|15|17),_=>false}
 }
 pub fn slam_frame(code:u8,age:u64)->bool{code==211&&age==18}
+// Authored normal heavy weapon ground-slam hooks. Only clips already in the
+// NCLR pose bank are mapped; the original extra greatsword attack has no
+// imported wire code yet. Particle geometry remains the existing SDK adaptation.
+#[derive(Clone,Copy,Debug,PartialEq)]
+pub struct HeavySlam{pub offset:f64,pub particle_radius:f64,pub count:i32,pub spread:f64,pub fracture_radius:f64}
+pub fn heavy_slam_frame(code:u8,age:u64)->Option<HeavySlam>{
+ match (code,age){
+  (104,18)|(197,12)|(198,18)|(199,18)=>Some(HeavySlam{offset:1.4,particle_radius:0.7,count:35,spread:0.7,fracture_radius:2.0}),
+  (227,28)=>Some(HeavySlam{offset:1.4,particle_radius:1.0,count:50,spread:1.0,fracture_radius:3.5}),
+  _=>None
+ }
+}
+
 pub fn ult_ring_frame(code:u8,age:u64)->bool{code==233&&age==10}
 pub fn ult_awaken_frame(code:u8,age:u64)->bool{code==249&&age==11}
 fn normal_damage(kind:&str)->bool{!matches!(kind,"minecraft:generic_kill"|"minecraft:out_of_world")}
@@ -135,11 +148,21 @@ impl Fx{
    }
  }
  fn impact(&self,h:&mut dyn ServerHost,o:EntityRef,impact:V,count:i32,speed:f64){
+   self.impact_params(h,o,impact,count,speed,0.8,2.5);
+ }
+ fn impact_params(&self,h:&mut dyn ServerHost,o:EntityRef,impact:V,count:i32,speed:f64,particle_radius:f64,fracture_radius:f64){
    let Some(l)=o.level(h)else{return};let Some(surface)=super::fracture_fx::slam_surface(h,l,impact)else{return};
    let p=[impact[0],f64::from(surface[1])+1.,impact[2]];
    let _=l.play_sound(h,"minecraft:item.mace.smash_ground",p,SoundSource::Blocks,0.8,1.);
-   if let Some(key)=self.dust.lock().ok().and_then(|k|*k){let _=l.send_particles(h,&ParticleOptions::simple(key),None,p,[0.8,0.18,0.8],speed,count);}
-   super::fracture_fx::emit(h,o,[impact[0],f64::from(surface[1]),impact[2]],2.5);
+   if let Some(key)=self.dust.lock().ok().and_then(|k|*k){let _=l.send_particles(h,&ParticleOptions::simple(key),None,p,[particle_radius,0.18,particle_radius],speed,count);}
+   super::fracture_fx::emit(h,o,[impact[0],f64::from(surface[1]),impact[2]],fracture_radius);
+ }
+ pub fn heavy_slam(&self,h:&mut dyn ServerHost,o:EntityRef,code:u8,age:u64,at:V,facing:[f64;2],scale:f64,hook:HeavySlam){
+   let Some(impact)=super::rig_pose::weapon_point(code,age as f32,false,at,facing,-hook.offset)else{return};
+   let impact=std::array::from_fn(|i|at[i]+(impact[i]-at[i])*scale);
+   // Source custom particle interprets spread as a parameter; native cloud
+   // speed is scaled down as in previous legendary dust adaptation.
+   self.impact_params(h,o,impact,hook.count,hook.spread*0.1,hook.particle_radius,hook.fracture_radius);
  }
  pub fn slam(&self,h:&mut dyn ServerHost,o:EntityRef,at:V,facing:[f64;2],scale:f64){
    // Source samples RIGHT_WEAPON with local -1.5 forward offset at tick18.
@@ -231,4 +254,16 @@ mod tests{
   assert!(g.same(g));assert!(!g.same(Ghost{tick:101,..g}));
   assert!(Ghost::decode(&Ghost{frame:18,..g}.encode()).is_none());assert!(Ghost::decode(&Ghost{uuid:0,..g}.encode()).is_none());assert!(Ghost::decode(&Ghost{scale:f32::NAN,..g}.encode()).is_none());
  }
+}
+
+#[test]fn authored_heavy_slam_hooks_exact_frames_radii_and_actual_pose(){
+ let expected=[(104,18,2.),(197,12,2.),(198,18,2.),(199,18,2.),(227,28,3.5)];
+ for (code,age,radius) in expected{
+  let hook=heavy_slam_frame(code,age).unwrap();assert_eq!(hook.offset,1.4);assert_eq!(hook.fracture_radius,radius);
+  assert_eq!(hook.count,if code==227{50}else{35});assert!(heavy_slam_frame(code,age-1).is_none()&&heavy_slam_frame(code,age+1).is_none());
+  let spec=super::rig_combo::by_code(code).unwrap();assert!(age<u64::from(spec.duration)&&age<=u64::from(spec.release()));
+  let point=super::rig_pose::weapon_point(code,age as f32,false,[10.,70.,-8.],[0.,1.],-hook.offset).unwrap();
+  assert!(point.iter().all(|p|p.is_finite()));
+ }
+ assert!(heavy_slam_frame(226,28).is_none());assert!(heavy_slam_frame(211,18).is_none());
 }

@@ -48,7 +48,9 @@ pub const STUN_DOWN_LEFT:u8=56;
 pub const STUN_DOWN_RIGHT:u8=57;
 pub const STUN_SUPER:u8=58;
 pub const STUN_LANDING:u8=59;
-pub fn authored_reaction(code:u8)->bool{matches!(code,STUN_BACK|STUN_LEFT|STUN_RIGHT|STUN_DOWN|STUN_DOWN_BACK|STUN_DOWN_LEFT|STUN_DOWN_RIGHT|STUN_SUPER|STUN_LANDING)}
+pub const STUN_WAKE_LEFT:u8=60;
+pub const STUN_WAKE_RIGHT:u8=61;
+pub fn authored_reaction(code:u8)->bool{matches!(code,STUN_BACK|STUN_LEFT|STUN_RIGHT|STUN_DOWN|STUN_DOWN_BACK|STUN_DOWN_LEFT|STUN_DOWN_RIGHT|STUN_SUPER|STUN_LANDING|STUN_WAKE_LEFT|STUN_WAKE_RIGHT)}
 pub const EAT: u8 = 3;
 pub const PARRY: u8 = 4;
 pub const PEARL: u8 = 5;
@@ -83,7 +85,7 @@ fn duration(action:u8)->Option<i64>{
         BLUE_TRANSFORM|BLUE_DEATH=>35,KNOCKED=>70,WARDEN_BITE=>24,WARDEN_BURROW=>110,
         ARMS_ONE|ARMS_RUN=>40,ARMS_TWO=>43,ARMS_THREE=>37,ARMS_AIR=>33,
         ARMS_GUARD_START|ARMS_FINISH=>10,ARMS_GUARD=>30,
-        STUN_BACK=>21,STUN_LEFT=>19,STUN_RIGHT=>17,STUN_DOWN|STUN_DOWN_LEFT|STUN_DOWN_RIGHT=>78,STUN_DOWN_BACK=>47,STUN_SUPER=>50,STUN_LANDING=>17,NULL_CHARGE=>60,STUN_FLINCH=>8,
+        STUN_BACK=>21,STUN_LEFT=>19,STUN_RIGHT=>17,STUN_DOWN|STUN_DOWN_LEFT|STUN_DOWN_RIGHT=>78,STUN_DOWN_BACK=>47,STUN_SUPER=>50,STUN_LANDING=>17,STUN_WAKE_LEFT|STUN_WAKE_RIGHT=>12,NULL_CHARGE=>60,STUN_FLINCH=>8,
         ROD_CAST=>10,CLEAR=>0,BLOCK|PARRY=>10,STRIKE|PEARL=>7,_=>return None,
     })
 }
@@ -356,7 +358,7 @@ pub fn sync_server(host:&mut dyn ServerHost,tick:u64){
 }
 
 #[test]fn source_reaction_wire_duration_matches_actual_clip(){
- for (code,ticks) in [(STUN_BACK,21),(STUN_LEFT,19),(STUN_RIGHT,17),(STUN_DOWN,78),(STUN_DOWN_BACK,47),(STUN_DOWN_LEFT,78),(STUN_DOWN_RIGHT,78),(STUN_SUPER,50),(STUN_LANDING,17)]{
+ for (code,ticks) in [(STUN_BACK,21),(STUN_LEFT,19),(STUN_RIGHT,17),(STUN_DOWN,78),(STUN_DOWN_BACK,47),(STUN_DOWN_LEFT,78),(STUN_DOWN_RIGHT,78),(STUN_SUPER,50),(STUN_LANDING,17),(STUN_WAKE_LEFT,12),(STUN_WAKE_RIGHT,12)]{
   assert!(authored_reaction(code));assert_eq!(duration(code),Some(ticks));
   let stamp=Stamp{uuid:10,dimension:20,seq:30,elapsed:(ticks-1)as u16};
   let packet=Packet{id:1,action:code,stamp:Some(stamp)};

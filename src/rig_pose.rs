@@ -239,3 +239,24 @@ pub fn closing_distance(code:u8,end:u8)->f64{
  for t in 1..=21{let d=root_delta(STUN_BACK,(t-1)as f32,t as f32,[0.,1.]);if let Some(d)=d{if last*d[2]<0.{reversed=true}last=d[2];}}
  assert!(reversed);
 }
+
+#[test]fn source_wakeup_clips_are_opposite_and_keep_safe_horizontal_root_motion(){
+ use crate::poses::{STUN_WAKE_LEFT,STUN_WAKE_RIGHT};
+ let left0=sample(STUN_WAKE_LEFT,0.).unwrap().get(Anchor::Body);
+ let right0=sample(STUN_WAKE_RIGHT,0.).unwrap().get(Anchor::Body);
+ let left=sample(STUN_WAKE_LEFT,12.).unwrap().get(Anchor::Body);
+ let right=sample(STUN_WAKE_RIGHT,12.).unwrap().get(Anchor::Body);
+ assert!((left.pos[0]-41.161).abs()<0.001);
+ assert!((right.pos[0]+41.993).abs()<0.001);
+ assert!(left0.pos[0]>0.&&right0.pos[0]<0.);
+ let mut motion=[0.,0.];
+ for t in 1..=12{
+  for (i,code) in [STUN_WAKE_LEFT,STUN_WAKE_RIGHT].into_iter().enumerate(){
+   if let Some(delta)=root_delta(code,(t-1)as f32,t as f32,[0.,1.]){
+    assert_eq!(delta[1],0.);assert!(delta[0].hypot(delta[2])<=0.5500001);
+    motion[i]+=delta[0];
+   }
+  }
+ }
+ assert!(motion[0]>1.&&motion[1]< -1.);
+}

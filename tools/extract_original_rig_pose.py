@@ -10,7 +10,8 @@ mapping[54] = "POINT_LEFT_HAND_TOWARD"  # NPC combat rod source animation
 mapping.update({48:"HIT_BACKWARD",49:"HIT_LEFT",50:"HIT_RIGHT",
                 51:"KNOCKDOWN_FORWARD",55:"KNOCKDOWN_BACKWARD",
                 56:"KNOCKDOWN_LEFT",57:"KNOCKDOWN_RIGHT",
-                58:"SUPER_KNOCK_BACK",59:"LANDING"})
+                58:"SUPER_KNOCK_BACK",59:"LANDING",
+                60:"KNOCKDOWN_WAKEUP_LEFT",61:"KNOCKDOWN_WAKEUP_RIGHT"})
 source_url="https://github.com/PlaIsMe/AnnoyingLib/tree/d9aadbfe012bc4f3387ffe63e817ea42ec28b598/src/main/java/com/pla/annoyingvillagers/rig/pose/generated"
 # A partial source fetch can extend the already verified, same-commit tracks.
 # The full mode remains reproducible from all original generated Java classes.
@@ -45,5 +46,5 @@ if seed:
 missing={k:v for k,v in mapping.items() if v not in poses}
 print('parsed',len(poses),'animation names; normal code count',len(mapping),'missing',missing)
 if missing: sys.exit(1)
-out.write_text(json.dumps({'source':source_url,'license':'GPL-3.0-only','animation_codes':mapping,'animations':{name:poses[name] for name in sorted(set(mapping.values()))}},ensure_ascii=False,separators=(',',':'))+'\n')
+out.write_text(json.dumps({'source':source_url,'license':'GPL-3.0-only','animation_codes':mapping,'animations':{name:poses[name] for name in sorted(set(mapping.values()))}},ensure_ascii=False,separators=(',',':'))+'\n',newline='\n')
 print('source JSON bytes',out.stat().st_size,'tracks',sum(len(poses[n]) for n in set(mapping.values())))

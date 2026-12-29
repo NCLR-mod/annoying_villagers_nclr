@@ -255,3 +255,7 @@
 ### Preview.73 pose timing and guard arbitration
 - Observe two humanoid NPCs in close combat from the start and while entering their 48-block range mid-chain. A sword clash still produces sharp sound and sparks; a running original swing, movement, stun or transformation must not suddenly restart as a generic guard. An idle NPC hit should still display the guard.
 - Leave and re-enter range through a long attack; the pose should continue at the current frame. Repeat after a different dimension, save exit/re-entry, source actor death and newly spawned actor; old poses must not transfer or persist. Test with multiple NPCs and measure FPS/TPS. An old peer may see initial actions but should not get a mid-action legacy restart.
+
+## preview.77 击倒翻滚脱离实机复核
+- 村民卫兵或玩家NPC被连续受击击倒，真实敌方模组临时黑曜石与其碰撞盒重叠时，短时获得脱离机会，5–9t首次检查，随机12t左右翻滚后恢复。无接触、己方、过期、跨维度不触发。翻滚再次受击重启第一段，旧Boss/地陷/玩家格挡不变。
+- 检查真实地面、墙、悬崖附近左右滚动与骨骼、持武器姿势，观察是否穿墙或提前恢复AI。测试同版本服务端/客户端；旧版客户端不理解新增姿势码。

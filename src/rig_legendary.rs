@@ -1,0 +1,208 @@
+//! Legendary Sword approach hooks from GPL AnnoyingLib d9aadbfe:
+//! RigAnimationSpecs, RigAnimationController, RigStunCombatEvent,
+//! WhiteAfterimageParticle, and CommonUtil.spawnGroundSlamFracture.
+use mod_api::*;
+use std::{collections::HashMap,sync::{Arc,Mutex}};
+const NS:&str="annoying_villagers_nclr";
+const PAYLOAD:&str="annoying_villagers_nclr:legendary_afterimage_v1";
+const LIMIT:usize=64;
+const LIFE:i64=20;
+pub fn invulnerable(code:u8)->bool{matches!(code,210|211)}
+pub fn ghost_frame(code:u8,age:u64)->bool{
+ match code{210=>matches!(age,3|5|7|9|11),211=>matches!(age,3|5|7|9|11|13|15|17),_=>false}
+}
+pub fn slam_frame(code:u8,age:u64)->bool{code==211&&age==18}
+fn normal_damage(kind:&str)->bool{!matches!(kind,"minecraft:generic_kill"|"minecraft:out_of_world")}
+#[derive(Clone,Copy,PartialEq,Eq,Debug)]
+struct Identity{owner:u128,start:u64,code:u8}
+fn encode(v:&Identity)->Result<Compound,AttachmentError>{
+ Ok(Compound::from([("owner".into(),Tag::String(format!("{:032x}",v.owner).as_str().into())),("start".into(),Tag::Long(v.start as i64)),("code".into(),Tag::Byte(v.code as i8))]))
+}
+fn decode(v:&Compound)->Result<Identity,AttachmentError>{
+ let owner=match v.get(&"owner".into()){Some(Tag::String(s))=>u128::from_str_radix(&s.to_string_lossy(),16).ok().filter(|u|*u!=0),_=>None}.ok_or(AttachmentError::Decode)?;
+ let start=match v.get(&"start".into()){Some(Tag::Long(n)) if *n>=0=>*n as u64,_=>return Err(AttachmentError::Decode)};
+ let code=match v.get(&"code".into()){Some(Tag::Byte(n)) if invulnerable(*n as u8)=>*n as u8,_=>return Err(AttachmentError::Decode)};
+ Ok(Identity{owner,start,code})
+}
+// A borrowed damage host cannot resolve arbitrary entity handles in WASM,
+// but can read the actual victim's level-scoped attachment. The saved marker
+// alone can NEVER protect a mob: an in-memory active permit must match it.
+static MARK:AttachmentType<Identity>=AttachmentType{namespace:NS,name:"legendary_approach_permit_v1",default:||Identity{owner:0,start:0,code:0},codec:Some(AttachmentCodec{encode,decode}),copy_on_death:false,sync:false};
+#[derive(Clone)]struct Permit{identity:Identity,kind:String,end:u64}
+impl Permit{
+ fn active(&self,now:u64,kind:&str,damage:&str,actual:Option<Identity>)->bool{
+  normal_damage(damage)&&kind==self.kind&&now>=self.identity.start&&now<self.end&&actual==Some(self.identity)
+ }
+}
+#[derive(Default)]struct Book{now:u64,active:HashMap<u32,Permit>}
+#[derive(Default)]pub struct Protection(Mutex<Book>);
+impl Protection{
+ pub fn reset(&self){if let Ok(mut b)=self.0.lock(){*b=Book::default();}}
+ pub fn clock(&self,now:u64){if let Ok(mut b)=self.0.lock(){b.now=now;b.active.retain(|_,p|now>=p.identity.start&&now<p.end);}}
+ pub fn has(&self,id:u32)->bool{self.0.lock().is_ok_and(|b|b.active.contains_key(&id))}
+ pub fn forget(&self,id:u32){if let Ok(mut b)=self.0.lock(){b.active.remove(&id);}}
+ pub fn stop(&self,h:&mut dyn ServerHost,o:EntityRef){
+  self.forget(o.id());
+  let Some(owner)=o.known_uuid(h)else{return};
+  let holder=Holder::Entity(o.id());
+  if MARK.get_existing(h,holder).ok().flatten().is_some_and(|v|v.owner==owner){let _=MARK.remove(h,holder);}
+ }
+ pub fn begin(&self,h:&mut dyn ServerHost,o:EntityRef,kind:&str,code:u8,now:u64){
+  if !invulnerable(code){return}
+  let Some(owner)=o.known_uuid(h).filter(|u|*u!=0)else{return};let Some(spec)=super::rig_combo::by_code(code)else{return};
+  let identity=Identity{owner,start:now,code};let holder=Holder::Entity(o.id());
+  if MARK.set(h,holder,identity).is_err()||MARK.get_existing(h,holder).ok().flatten()!=Some(identity){return}
+  if let Ok(mut b)=self.0.lock(){
+   if b.active.len()<LIMIT||b.active.contains_key(&o.id()){b.active.insert(o.id(),Permit{identity,kind:kind.into(),end:now.saturating_add(u64::from(spec.duration))});}
+  }
+ }
+ pub fn blocks(&self,h:&mut dyn LevelRandomHost,id:i32,kind:&str,damage:&str)->bool{
+  if id<=0||!normal_damage(damage){return false}
+  let Some((now,p))=self.0.lock().ok().and_then(|b|b.active.get(&(id as u32)).cloned().map(|p|(b.now,p)))else{return false};
+  if kind!=p.kind||now<p.identity.start||now>=p.end{return false}
+  // No map lock is held across a host call (nested damage is possible).
+  let actual=MARK.get_existing(h,Holder::Entity(id as u32)).ok().flatten();
+  p.active(now,kind,damage,actual)
+ }
+}
+type V=[f64;3];
+#[derive(Clone,Copy,Debug,PartialEq)]
+struct Ghost{code:u8,frame:u8,id:u32,uuid:u128,dim:u64,tick:i64,at:V,yaw:f32,scale:f32,slim:bool}
+fn dim_hash(s:&str)->u64{s.bytes().fold(14695981039346656037u64,|h,b|(h^u64::from(b)).wrapping_mul(1099511628211))}
+impl Ghost{
+ fn encode(self)->Vec<u8>{
+  let mut out=vec![self.code,self.frame,u8::from(self.slim)];
+  out.extend(self.id.to_le_bytes());out.extend(self.uuid.to_le_bytes());out.extend(self.dim.to_le_bytes());out.extend(self.tick.to_le_bytes());
+  for v in self.at{out.extend(v.to_le_bytes());}out.extend(self.yaw.to_le_bytes());out.extend(self.scale.to_le_bytes());out
+ }
+ fn decode(b:&[u8])->Option<Self>{
+  if b.len()!=71||b[2]>1||!ghost_frame(b[0],u64::from(b[1])){return None}
+  let g=Self{code:b[0],frame:b[1],slim:b[2]==1,id:u32::from_le_bytes(b[3..7].try_into().ok()?),uuid:u128::from_le_bytes(b[7..23].try_into().ok()?),dim:u64::from_le_bytes(b[23..31].try_into().ok()?),tick:i64::from_le_bytes(b[31..39].try_into().ok()?),at:std::array::from_fn(|i|f64::from_le_bytes(b[39+i*8..47+i*8].try_into().unwrap())),yaw:f32::from_le_bytes(b[63..67].try_into().ok()?),scale:f32::from_le_bytes(b[67..71].try_into().ok()?)};
+  if g.id==0||g.uuid==0||g.tick<0||g.at.iter().any(|v|!v.is_finite()||v.abs()>30_000_100.)||g.at[1].abs()>4096.||!g.yaw.is_finite()||!(0.3..=4.).contains(&g.scale){return None}
+  Some(g)
+ }
+ fn received(self,now:i64,dim:u64)->Option<i64>{
+  // Same world game clock, but a client snapshot may be a few ticks behind
+  // the authoritative server. Start on receipt when the stamp is slightly
+  // ahead; do not make newer packets extend an existing ghost's lifetime.
+  (self.dim==dim&&now.saturating_sub(self.tick)<LIFE&&self.tick.saturating_sub(now)<=LIFE).then_some(self.tick.min(now))
+ }
+ fn same(self,o:Self)->bool{self.uuid==o.uuid&&self.dim==o.dim&&self.tick==o.tick&&self.code==o.code&&self.frame==o.frame}
+}
+#[derive(Clone,Copy)]struct Snapshot{ghost:Ghost,start:i64}
+impl Snapshot{fn alive(self,now:i64,dim:u64)->bool{self.ghost.dim==dim&&now>=self.start&&now-self.start<LIFE}}
+#[derive(Default)]pub struct Fx{ghosts:Mutex<Vec<Snapshot>>,dust:Mutex<Option<ParticleKey>>}
+impl IPayloadHandler for Fx{
+ fn handle(&self,bytes:PayloadBytes,ctx:&mut dyn IPayloadContext)->Result<(),PayloadHandleError>{
+  let Some(g)=Ghost::decode(&bytes.0)else{return Ok(())};
+  let (Ok(p),Ok(h))=(ctx.player(),ctx.client_host())else{return Ok(())};let Some(l)=p.level(h)else{return Ok(())};let Some(now)=l.game_time(h)else{return Ok(())};let dim=dim_hash(l.dimension_id());
+  let Some(start)=g.received(now,dim)else{return Ok(())};
+  if !p.entity().position(h).is_some_and(|p|super::dist2(p,g.at)<=64.*64.){return Ok(())}
+  if let Ok(mut v)=self.ghosts.lock(){
+   v.retain(|a|a.alive(now,dim));
+   if v.iter().any(|a|a.ghost.same(g)){return Ok(())}
+   if v.len()>=LIMIT{v.remove(0);}
+   v.push(Snapshot{ghost:g,start});
+  }
+  Ok(())
+ }
+}
+impl Fx{
+ pub fn register(self:&Arc<Self>,r:&mut dyn Registrar){
+  r.payload_handlers().registrar("1").optional().play_to_client(PayloadId(PAYLOAD.into()),Some(self.clone()));
+  if let Ok(mut d)=self.dust.lock(){*d=Some(r.particle_key("minecraft:cloud"));}
+ }
+ pub fn clear(&self){if let Ok(mut v)=self.ghosts.lock(){v.clear();}}
+ pub fn ghost(&self,h:&mut dyn ServerHost,o:EntityRef,kind:&str,code:u8,age:u64,scale:f64){
+  if !ghost_frame(code,age){return}
+  let (Some(uuid),Some(l),Some(at),Some(yaw))=(o.known_uuid(h),o.level(h),o.position(h),o.body_yaw(h))else{return};
+  let Some(tick)=l.game_time(h)else{return};
+  let g=Ghost{code,frame:age as u8,id:o.id(),uuid,dim:dim_hash(l.dimension_id()),tick,at,yaw,scale:scale as f32,slim:matches!(kind,"annoying_villagers_nclr:alex"|"annoying_villagers_nclr:jev")};
+  let data=g.encode();if Ghost::decode(&data).is_none(){return}
+  let id=PayloadId(PAYLOAD.into());for p in h.players().server_players().into_iter().take(16){
+   if p.level(h)==Some(l)&&p.entity().position(h).is_some_and(|p|super::dist2(p,at)<=48.*48.){let _=p.send_payload(h,&id,PayloadBytes(data.clone()));}
+  }
+ }
+ pub fn slam(&self,h:&mut dyn ServerHost,o:EntityRef,at:V,facing:[f64;2],scale:f64){
+  // Source samples RIGHT_WEAPON with local -1.5 forward offset at tick18.
+  let Some(impact)=super::rig_pose::weapon_point(211,18.,false,at,facing,-1.5)else{return};
+  let impact=std::array::from_fn(|i|at[i]+(impact[i]-at[i])*scale);
+  let Some(l)=o.level(h)else{return};
+  let Some(surface)=super::fracture_fx::slam_surface(h,l,impact)else{return};
+  let p=[impact[0],f64::from(surface[1])+1.,impact[2]];
+  let _=l.play_sound(h,"minecraft:item.mace.smash_ground",p,SoundSource::Blocks,0.8,1.);
+  if let Some(key)=self.dust.lock().ok().and_then(|k|*k){let _=l.send_particles(h,&ParticleOptions::simple(key),None,p,[0.8,0.18,0.8],0.07,45);}
+  super::fracture_fx::emit(h,o,[impact[0],f64::from(surface[1]),impact[2]],2.5);
+ }
+ pub fn draw(&self,h:&dyn ClientHost,e:&mut RenderLevelStageEvent<'_>){
+  if e.stage!=RenderLevelStage::AfterLevel{return}
+  let Some(l)=h.local_player().and_then(|p|p.level(h))else{return};
+  let dim=dim_hash(l.dimension_id());let now=e.view.game_time;
+  let mut q=Vec::new();let usage=e.draw.usage();let capacity=usage.quad_capacity.saturating_sub(usage.quads)as usize;
+  if let Ok(mut v)=self.ghosts.lock(){
+   v.retain(|g|g.alive(now,dim));
+   // A snapshot is immutable: all ten articulated cuboids stay at the original
+   // position, orientation and source frame, fading linearly for 20 ticks.
+   for snapshot in v.iter().rev().filter(|g|super::dist2(g.ghost.at,e.view.camera)<=48.*48.){
+    let g=snapshot.ghost;
+    if capacity.saturating_sub(q.len())<60{break}
+    let fade=(1.-((now-snapshot.start)as f64+f64::from(e.view.partial_tick))/LIFE as f64).clamp(0.,1.);
+    let color=((fade*255.)as u32)<<24|0xffffff;
+    if let Some(cubes)=super::rig_pose::ghost_cubes(g.code,f32::from(g.frame),g.at,f64::from(g.yaw),f64::from(g.scale),g.slim){
+     for c in cubes{for indices in [[0,1,3,2],[4,6,7,5],[0,4,5,1],[2,3,7,6],[0,2,6,4],[1,5,7,3]]{
+      q.push(WorldQuad::new(indices.map(|i|c[i]),color,WorldDepth::Tested));
+     }}
+    }
+   }
+  }
+  if !q.is_empty(){let _=e.draw.quads(&q);}
+ }
+}
+#[cfg(test)]
+mod tests{
+ use super::*;
+ #[test]fn source_timing_and_permit_identity(){
+  assert_eq!((0..54).filter(|t|ghost_frame(210,*t)).collect::<Vec<_>>(),[3,5,7,9,11]);
+  assert_eq!((0..54).filter(|t|ghost_frame(211,*t)).collect::<Vec<_>>(),[3,5,7,9,11,13,15,17]);assert!(slam_frame(211,18));assert!(!slam_frame(210,18));
+  let identity=Identity{owner:128,start:100,code:211};
+  let p=Permit{identity,kind:"mob".into(),end:153};
+  assert_eq!(decode(&encode(&identity).unwrap()),Ok(identity));
+  assert!(p.active(100,"mob","minecraft:fall",Some(identity)));
+  assert!(p.active(152,"mob","minecraft:player_attack",Some(identity)));
+  assert!(!p.active(153,"mob","minecraft:player_attack",Some(identity)));
+  assert!(!p.active(99,"mob","minecraft:player_attack",Some(identity)));
+  assert!(!p.active(100,"different","minecraft:player_attack",Some(identity)));
+  assert!(!p.active(100,"mob","minecraft:generic_kill",Some(identity)));
+  assert!(!p.active(100,"mob","minecraft:out_of_world",Some(identity)));
+  assert!(!p.active(100,"mob","minecraft:player_attack",None));
+  assert!(!p.active(100,"mob","minecraft:player_attack",Some(Identity{owner:129,..identity})));
+ }
+ #[derive(Default)]struct HitStore{values:HashMap<u32,Attachments>}
+ impl AttachmentHost for HitStore{
+  fn attachments(&mut self,holder:Holder,_:AttachmentAccess)->Result<&mut Attachments,AttachmentError>{
+   match holder{Holder::Entity(id)=>self.values.get_mut(&id).ok_or(AttachmentError::MissingHolder),_=>Err(AttachmentError::MissingHolder)}
+  }
+ }
+ impl LevelHost for HitStore{}
+ impl LevelRandomHost for HitStore{fn attachments(&mut self)->&mut dyn AttachmentStore{self}}
+ #[test]fn hit_host_reads_scoped_marker_and_lifecycle_revokes(){
+  let identity=Identity{owner:128,start:100,code:210};let g=Protection::default();
+  let mut h=HitStore::default();h.values.insert(8,Attachments::default());h.values.insert(9,Attachments::default());
+  g.clock(100);g.0.lock().unwrap().active.insert(8,Permit{identity,kind:"mob".into(),end:125});
+  assert!(!g.blocks(&mut h,8,"mob","minecraft:fall"));
+  MARK.set(&mut h,Holder::Entity(8),identity).unwrap();
+  assert!(g.blocks(&mut h,8,"mob","minecraft:fall"));
+  MARK.set(&mut h,Holder::Entity(9),identity).unwrap();
+  assert!(!g.blocks(&mut h,9,"mob","minecraft:fall"));
+  g.forget(8);assert!(!g.blocks(&mut h,8,"mob","minecraft:fall"));
+  g.0.lock().unwrap().active.insert(8,Permit{identity,kind:"mob".into(),end:125});
+  h.values.insert(8,Attachments::default());assert!(!g.blocks(&mut h,8,"mob","minecraft:fall"));
+  MARK.set(&mut h,Holder::Entity(8),identity).unwrap();g.clock(125);assert!(!g.blocks(&mut h,8,"mob","minecraft:fall"));
+ }
+ #[test]fn ghost_wire_frame_identity_and_expiry(){
+  let g=Ghost{code:211,frame:17,id:8,uuid:3,dim:5,tick:100,at:[0.,64.,0.],yaw:90.,scale:1.,slim:false};
+  assert_eq!(Ghost::decode(&g.encode()),Some(g));assert_eq!(g.received(119,5),Some(100));assert_eq!(g.received(120,5),None);assert_eq!(g.received(99,5),Some(99));assert_eq!(g.received(79,5),None);assert_eq!(g.received(101,6),None);let s=Snapshot{ghost:g,start:99};assert!(s.alive(118,5));assert!(!s.alive(119,5));
+  assert!(g.same(g));assert!(!g.same(Ghost{tick:101,..g}));
+  assert!(Ghost::decode(&Ghost{frame:18,..g}.encode()).is_none());assert!(Ghost::decode(&Ghost{uuid:0,..g}.encode()).is_none());assert!(Ghost::decode(&Ghost{scale:f32::NAN,..g}.encode()).is_none());
+ }
+}

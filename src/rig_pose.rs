@@ -73,24 +73,75 @@ fn rotate_source(mut p:[f64;3],r:[f32;3])->[f64;3]{
 }
 /// Original RigPoseSampler hierarchy (arm, hand, tool) and collider endpoints.
 /// Camera coordinates are never involved; these are world-space blade edges.
-pub fn blade_edge(code:u8,tick:f32,left:bool,style:super::rig_combo::Style,at:[f64;3],forward:[f64;2])->Option<Edge>{
- let frame=sample(code,tick)?;let body=frame.get(Anchor::Body);
+pub fn weapon_point(code:u8,tick:f32,left:bool,at:[f64;3],forward:[f64;2],z:f64)->Option<[f64;3]>{
+ weapon_point_frame(sample(code,tick)?,left,at,forward,z)
+}
+fn weapon_point_frame(frame:Frame,left:bool,at:[f64;3],forward:[f64;2],z:f64)->Option<[f64;3]>{
+ let body=frame.get(Anchor::Body);
  let (arm,hand,tool,x)=if left{(Anchor::LeftArm,Anchor::LeftHand,Anchor::LeftTool,5.)}else{(Anchor::RightArm,Anchor::RightHand,Anchor::RightTool,-5.)};
- let (length,center)=blade_shape(style);
  let n=forward[0].hypot(forward[1]);if !n.is_finite()||n<0.001{return None}
  let f=[forward[0]/n,forward[1]/n];let right=[-f[1],f[0]];
- let point=|z:f64|{
-  let mut p=[0.,0.,z*16.];
-  for (a,pivot,top) in [(tool,[0.,6.,0.],false),(hand,[0.,4.,0.],false),(arm,[x,2.,0.],true)]{
+ let mut p=[0.,0.,z*16.];
+ for (a,pivot,top) in [(tool,[0.,6.,0.],false),(hand,[0.,4.,0.],false),(arm,[x,2.,0.],true)]{
    let pose=frame.get(a);p=rotate_source(p,pose.rot);
    let delta=[f64::from(pose.pos[0]-if top{body.pos[0]}else{0.}),f64::from(-pose.pos[1]+if top&&frame.vertical{body.pos[1]}else{0.}),f64::from(pose.pos[2]-if top{body.pos[2]}else{0.})];
    p=std::array::from_fn(|i|p[i]+pivot[i]+delta[i]);
-  }
-  let local=[-p[0]/16.,1.5-p[1]/16.,-p[2]/16.];
-  [at[0]+right[0]*local[0]+f[0]*local[2],at[1]+local[1],at[2]+right[1]*local[0]+f[1]*local[2]]
+ }
+ let local=[-p[0]/16.,1.5-p[1]/16.,-p[2]/16.];
+ let world=[at[0]+right[0]*local[0]+f[0]*local[2],at[1]+local[1],at[2]+right[1]*local[0]+f[1]*local[2]];
+ world.iter().all(|v|v.is_finite()).then_some(world)
+}
+pub fn blade_edge(code:u8,tick:f32,left:bool,style:super::rig_combo::Style,at:[f64;3],forward:[f64;2])->Option<Edge>{
+ let (length,center)=blade_shape(style);let frame=sample(code,tick)?;
+ Some([weapon_point_frame(frame,left,at,forward,center+length*0.5)?,weapon_point_frame(frame,left,at,forward,center-length*0.5)?])
+}
+/// Fixed world-space model-space snapshot of the very same base cuboids and
+/// parent/child retargeted source pose used by render.rs. The original white
+/// particle copies the rig body (not equipment); use no live entity render
+/// state, texture fallback, or moving item to fake its silhouette.
+type Cube=[[f64;3];8];
+fn render_point(frame:Frame,a:Anchor,top:bool,pivot:[f64;3],point:[f64;3])->[f64;3]{
+ let p=frame.get(a);let body=frame.get(Anchor::Body);
+ let delta=if top{[(p.pos[0]-body.pos[0])/16.,(p.pos[1]-if frame.vertical{body.pos[1]}else{0.})/16.,-(p.pos[2]-body.pos[2])/16.]}else{[p.pos[0]/16.,p.pos[1]/16.,-p.pos[2]/16.]};
+ let from=std::array::from_fn(|i|point[i]-pivot[i]);
+ let r=rotate_source(from,[p.rot[0],-p.rot[1],-p.rot[2]]);
+ std::array::from_fn(|i|r[i]+pivot[i]+f64::from(delta[i].clamp(-6.,6.)))
+}
+pub fn ghost_cubes(code:u8,tick:f32,at:[f64;3],yaw:f64,scale:f64,slim:bool)->Option<Vec<Cube>>{
+ if !super::rig_legendary::invulnerable(code)||!yaw.is_finite()||!scale.is_finite()||!(0.3..=4.).contains(&scale)||at.iter().any(|v|!v.is_finite()){return None}
+ let frame=sample(code,tick)?;let mut cubes=Vec::with_capacity(10);
+ let mut cuboid=|lo:[f64;3],hi:[f64;3],a,pivot,child:Option<(Anchor,[f64;3])>|{
+  cubes.push(std::array::from_fn(|mask|{
+   let mut p=std::array::from_fn(|i|if mask&(1<<i)==0{lo[i]/16.}else{hi[i]/16.});
+   if let Some((c,cp))=child{p=render_point(frame,c,false,cp,p);}
+   p=render_point(frame,a,true,pivot,p).map(|v|v*scale);
+   let(s,c)=(-yaw).to_radians().sin_cos();
+   [at[0]+c*p[0]+s*p[2],at[1]+p[1],at[2]-s*p[0]+c*p[2]]
+  }));
  };
- let edge=[point(center+length*0.5),point(center-length*0.5)];
- edge.iter().flatten().all(|v|v.is_finite()).then_some(edge)
+ cuboid([-4.,12.,-2.],[4.,24.,2.],Anchor::Body,[0.,1.5,0.],None);
+ cuboid([-4.,24.,-4.],[4.,32.,4.],Anchor::Head,[0.,1.5,0.],None);
+ for (x0,x1,leg,lower) in [(-4.,0.,Anchor::RightLeg,Anchor::RightLowerLeg),(0.,4.,Anchor::LeftLeg,Anchor::LeftLowerLeg)]{
+  let mid=(x0+x1)/32.;
+  cuboid([x0,6.,-2.],[x1,12.,2.],leg,[mid,0.75,0.],None);
+  cuboid([x0,0.,-2.],[x1,6.,2.],leg,[mid,0.75,0.],Some((lower,[mid,0.375,0.])));
+ }
+ let w=if slim{3.}else{4.};
+ for (x0,x1,arm,hand) in [(-4.-w,-4.,Anchor::RightArm,Anchor::RightHand),(4.,4.+w,Anchor::LeftArm,Anchor::LeftHand)]{
+  let mid=(x0+x1)/32.;
+  cuboid([x0,18.,-2.],[x1,24.,2.],arm,[mid,1.375,0.],None);
+  cuboid([x0,12.,-2.],[x1,18.,2.],arm,[mid,1.375,0.],Some((hand,[mid,1.125,0.])));
+ }
+ cubes.iter().flatten().flatten().all(|v|v.is_finite()).then_some(cubes)
+}
+#[test]fn legendary_ghost_preserves_pose_and_geometry(){
+ let a=ghost_cubes(211,3.,[0.;3],0.,1.,false).unwrap();
+ let b=ghost_cubes(211,17.,[0.;3],0.,1.,false).unwrap();assert_eq!(a.len(),10);assert_eq!(b.len(),10);assert_ne!(a,b);
+ let c=ghost_cubes(211,3.,[10.,5.,-7.],0.,1.,false).unwrap();
+ for (a,b) in a.iter().flatten().zip(c.iter().flatten()){for i in 0..3{assert!((b[i]-a[i]-[10.,5.,-7.][i]).abs()<1e-8);}}
+ let slim=ghost_cubes(211,3.,[0.;3],0.,1.,true).unwrap();assert!((super::dist2(slim[6][0],slim[6][1]).sqrt()-3./16.).abs()<1e-8);
+ assert!((super::dist2(a[6][0],a[6][1]).sqrt()-4./16.).abs()<1e-8);
+ assert!(ghost_cubes(70,3.,[0.;3],0.,1.,false).is_none());
 }
 #[test]fn source_weapon_edge_has_exact_collider_length(){
  use super::rig_combo::Style;

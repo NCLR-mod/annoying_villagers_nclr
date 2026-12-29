@@ -48,6 +48,12 @@ fn surface(h:&dyn ServerHost,l:LevelRef,x:i32,y:i32,z:i32)->Option<P>{
  }
  None
 }
+/// A source slam must hit real loaded terrain; share the exact checked surface
+/// with the particles, sound and temporary fracture geometry.
+pub fn slam_surface(h:&dyn ServerHost,l:LevelRef,center:V)->Option<P>{
+ if center.iter().any(|v|!v.is_finite()||v.abs()>30_000_100.)||center[1].abs()>4096.{return None}
+ let p=center.map(|v|v.floor()as i32);surface(h,l,p[0],p[1],p[2])
+}
 /// Only the server's successful slam calls this. Positions are sampled from
 /// real loaded terrain and never edited, mined, dropped or replaced.
 pub fn emit(h:&mut dyn ServerHost,o:EntityRef,center:V,radius:f64){

@@ -30,11 +30,17 @@ impl State{
 // from the real ServerHost before invoking hurt; guest damage hooks expose
 // IDs but cannot read an arbitrary live entity handle.
 #[derive(Clone,Copy,Debug,PartialEq,Eq)]
-struct HitPermit{attacker:u32,target:u32,target_uuid:u128,critical:bool}
+struct HitPermit{attacker:u32,target:u32,target_uuid:u128,critical:bool,confirmed:bool}
 impl HitPermit{
  fn matches(self,attacker:u32,target:u32)->bool{self.attacker==attacker&&self.target==target}
+ fn direct_contact(self,attacker:i32,direct:i32,target:i32,kind:&str)->bool{
+  attacker>0&&target>0&&attacker==direct&&kind=="minecraft:mob_attack"&&self.matches(attacker as u32,target as u32)
+ }
  fn critical_target(self,attacker:i32,direct:i32,target:i32,kind:&str)->Option<u128>{
-  (self.critical&&attacker>0&&target>0&&attacker==direct&&kind=="minecraft:mob_attack"&&self.matches(attacker as u32,target as u32)).then_some(self.target_uuid)
+  (self.critical&&self.direct_contact(attacker,direct,target,kind)).then_some(self.target_uuid)
+ }
+ fn confirm(&mut self,attacker:i32,direct:i32,target:i32,kind:&str,health:f32){
+  if health.is_finite()&&health>0.&&self.direct_contact(attacker,direct,target,kind){self.confirmed=true;}
  }
  fn pair(self)->(u32,u32){(self.attacker,self.target)}
 }
@@ -151,7 +157,10 @@ impl Combos{
  /// Rig damage context is only visible while its own authorized native hit
  /// is posting. A zero-health/blocked contact is rejected by Stuns::post.
  pub fn critical_target(&self,e:&LivingDamagePostEvent<'_>)->Option<u128>{
-  self.authorized_hit.lock().ok().and_then(|v|v.and_then(|p|p.critical_target(e.source.causing,e.source.direct,e.entity,e.source.damage_type)))
+  self.authorized_hit.lock().ok().and_then(|mut v|v.as_mut().and_then(|p|{
+   p.confirm(e.source.causing,e.source.direct,e.entity,e.source.damage_type,e.container.health_damage());
+   p.critical_target(e.source.causing,e.source.direct,e.entity,e.source.damage_type)
+  }))
  }
  pub fn forget_entity(&self,id:u32){self.protection.forget(id);if let Ok(mut m)=self.states.lock(){m.remove(&id);}if let Ok(mut m)=self.active_ids.lock(){m.remove(&id);}}
  pub fn busy(&self,h:&dyn Host,o:EntityRef)->bool{self.states.lock().is_ok_and(|s|s.get(&o.id()).is_some_and(|v|v.active&&o.known_uuid(h)==Some(v.owner)))}
@@ -203,7 +212,7 @@ impl Combos{
   if let Ok(mut ids)=self.active_ids.lock(){ids.insert(o.id());}
   start_pose(h,o,t,spec);if code==233{fx.start_ultimate(h,o);}true
  }
- pub fn tick(&self,h:&mut dyn ServerHost,now:u64,legendary_fx:&super::rig_legendary::Fx,legendary:&super::legendary::Legendary,earth:&super::earth::Earth,blocked:impl Fn(&dyn ServerHost,EntityRef)->bool){
+ pub fn tick(&self,h:&mut dyn ServerHost,now:u64,legendary_fx:&super::rig_legendary::Fx,legendary:&super::legendary::Legendary,earth:&super::earth::Earth,stun:&super::rig_stun::Stuns,blocked:impl Fn(&dyn ServerHost,EntityRef)->bool){
   let mut map=self.states.lock().map(|mut q|std::mem::take(&mut *q)).unwrap_or_default();
   let mut trail_budget=12usize;let mut sweep_budget=24usize;
   map.retain(|id,s|{
@@ -297,9 +306,10 @@ impl Combos{
       // multiple contact windows. NCLR separates the damage cooldown.
       let old_cd=if s.spec.windows.len()>1{victim.damage_cooldown_time(h).filter(|v|*v>0)}else{None};
       let reset=old_cd.is_some_and(|_|victim.set_damage_cooldown_time(h,0));
-      if let Ok(mut permit)=self.authorized_hit.lock(){*permit=Some(HitPermit{attacker:o.id(),target:victim.id(),target_uuid:uuid,critical:crit});}
+      if let Ok(mut permit)=self.authorized_hit.lock(){*permit=Some(HitPermit{attacker:o.id(),target:victim.id(),target_uuid:uuid,critical:crit,confirmed:false});}
       let hit=victim.hurt(h,"minecraft:mob_attack",damage,Some(o),Some(o))==Some(true);
-      if let Ok(mut permit)=self.authorized_hit.lock(){*permit=None;}
+      let confirmed=self.authorized_hit.lock().ok().and_then(|mut permit|permit.take()).is_some_and(|p|p.matches(o.id(),victim.id())&&p.target_uuid==uuid&&p.confirmed);
+      if hit&&confirmed{if let Some(speed)=rig_combo::source_launch(s.spec.code){stun.queue_launch(h,victim,now,speed);}}
       if reset{let _=victim.set_damage_cooldown_time(h,old_cd.unwrap_or(0));}
       if hit&&crit{let _=victim.play_sound(h,"minecraft:entity.player.attack.crit",0.8,1.);}
       if hit&&finisher{let _=victim.push(h,[0.,0.32,0.]);}
@@ -401,11 +411,16 @@ mod tests{
 
 
 #[test]fn rig_critical_scope_matches_only_the_confirmed_direct_contact(){
- let p=HitPermit{attacker:7,target:8,target_uuid:12345,critical:true};
+ let p=HitPermit{attacker:7,target:8,target_uuid:12345,critical:true,confirmed:false};
  assert_eq!(p.critical_target(7,7,8,"minecraft:mob_attack"),Some(12345));
  assert_eq!(p.critical_target(7,7,9,"minecraft:mob_attack"),None);
  assert_eq!(p.critical_target(9,9,8,"minecraft:mob_attack"),None);
  assert_eq!(p.critical_target(7,99,8,"minecraft:mob_attack"),None);
  assert_eq!(p.critical_target(7,7,8,"minecraft:thorns"),None);
  assert_eq!(HitPermit{critical:false,..p}.critical_target(7,7,8,"minecraft:mob_attack"),None);
+ let mut q=p;q.confirm(7,7,8,"minecraft:mob_attack",0.);assert!(!q.confirmed);
+ q.confirm(7,7,9,"minecraft:mob_attack",4.);assert!(!q.confirmed);
+ q.confirm(7,9,8,"minecraft:mob_attack",4.);assert!(!q.confirmed);
+ q.confirm(7,7,8,"minecraft:mob_attack",f32::NAN);assert!(!q.confirmed);
+ q.confirm(7,7,8,"minecraft:mob_attack",4.);assert!(q.confirmed);
 }

@@ -33,7 +33,15 @@ fn record_hit(s:&mut Streak,attacker:u128,now:u64)->bool{
  s.last=now;s.count=s.count.saturating_add(1);
  if s.count>=COMBO_HITS{s.count=0;s.immune_until=now+FLINCH_TICKS+FLINCH_IMMUNITY;true}else{false}
 }
-#[derive(Default)]struct State{escapes:HashMap<u32,EscapeCharge>,streaks:HashMap<u128,Streak>,tick:u64,active:HashMap<u32,Stun>,critical:HashMap<u32,Critical>,hits:Vec<Hit>,cleanup:VecDeque<u32>}
+// A confirmed source launcher is applied after the next damage reaction pass:
+// installing a stun resets velocity, so applying it earlier would erase the lift.
+#[derive(Clone,Copy)]struct Launch{uuid:u128,level:LevelRef,tick:u64,speed:f64}
+fn launch_velocity(current:[f64;3],speed:f64)->Option<[f64;3]>{
+ if !current.iter().all(|v|v.is_finite())||!speed.is_finite()||speed<=0.{return None}
+ Some([current[0],current[1].max(speed),current[2]])
+}
+fn launch_due(queued:u64,now:u64)->bool{now>queued&&now.saturating_sub(queued)<=2}
+#[derive(Default)]struct State{launches:HashMap<u32,Launch>,escapes:HashMap<u32,EscapeCharge>,streaks:HashMap<u128,Streak>,tick:u64,active:HashMap<u32,Stun>,critical:HashMap<u32,Critical>,hits:Vec<Hit>,cleanup:VecDeque<u32>}
 #[derive(Default)]pub struct Stuns(Mutex<State>);
 pub fn supported(k:&str)->bool{super::villager_society::soldier(k)||k==super::KNIGHT||super::tiers::tier(k).is_some()}
 fn combo_supported(k:&str)->bool{
@@ -86,7 +94,16 @@ fn elapsed_step(stun:Stun,now:i64)->Option<(f32,f32)>{
 impl Stuns{
  pub fn reset(&self){if let Ok(mut s)=self.0.lock(){*s=State::default()}}
  pub fn join(&self,e:&EntityJoinLevelEvent<'_>){if supported(e.kind)||combo_supported(e.kind){if let Ok(mut s)=self.0.lock(){s.escapes.remove(&e.entity);if e.loaded_from_disk&&s.cleanup.len()<128{s.cleanup.push_back(e.entity)}}}}
- pub fn leave(&self,id:u32){if let Ok(mut s)=self.0.lock(){s.escapes.remove(&id);}}
+ pub fn leave(&self,id:u32){if let Ok(mut s)=self.0.lock(){s.escapes.remove(&id);s.launches.remove(&id);}}
+ pub fn queue_launch(&self,h:&dyn ServerHost,e:EntityRef,tick:u64,speed:f64){
+  if e.is_alive(h)!=Some(true)||e.is_passenger(h)==Some(true)||e.vehicle(h).is_some()||!matches!(speed,1.85|2.85){return}
+  let (Some(uuid),Some(level))=(e.known_uuid(h),e.level(h))else{return};
+  if let Ok(mut s)=self.0.lock(){
+   if s.launches.len()>=96&&!s.launches.contains_key(&e.id()){return}
+   let speed=s.launches.get(&e.id()).filter(|v|v.uuid==uuid&&v.level==level&&v.tick==tick).map_or(speed,|v|v.speed.max(speed));
+   s.launches.insert(e.id(),Launch{uuid,level,tick,speed});
+  }
+ }
  /// Called only for a confirmed hostile tracked obsidian contact. The source
  /// increments AVNpc/SmartNpc escape opportunity by 20 if below 100, then
  /// decreases it each mob tick. We use actual level time and the existing
@@ -199,7 +216,7 @@ impl Stuns{
  }
  pub fn player_locked(&self,h:&dyn Host,e:EntityRef)->bool{self.0.lock().is_ok_and(|s|s.active.get(&e.id()).is_some_and(|a|a.pose==Reaction::Flinch&&e.known_uuid(h)==Some(a.uuid)))}
  pub fn tick(&self,h:&mut dyn ServerHost,tick:u64){
-  let (active,hits,cleanup)=if let Ok(mut s)=self.0.lock(){s.tick=tick;s.escapes.retain(|_,v|tick.saturating_sub(v.last_seen)<=140);s.streaks.retain(|_,v|tick<=v.immune_until||tick.saturating_sub(v.last)<=COMBO_WINDOW);s.critical.retain(|_,c|tick.saturating_sub(c.tick)<=2);let n=s.cleanup.len().min(16);(s.active.clone(),std::mem::take(&mut s.hits),s.cleanup.drain(..n).collect::<Vec<_>>())}else{return};
+  let (active,hits,cleanup,launches)=if let Ok(mut s)=self.0.lock(){s.tick=tick;s.escapes.retain(|_,v|tick.saturating_sub(v.last_seen)<=140);s.streaks.retain(|_,v|tick<=v.immune_until||tick.saturating_sub(v.last)<=COMBO_WINDOW);s.critical.retain(|_,c|tick.saturating_sub(c.tick)<=2);let n=s.cleanup.len().min(16);(s.active.clone(),std::mem::take(&mut s.hits),s.cleanup.drain(..n).collect::<Vec<_>>(),std::mem::take(&mut s.launches))}else{return};
   for id in cleanup{if !active.contains_key(&id){if let Some(e)=h.entity(id).filter(|e|super::kind_of(h,*e).is_some_and(|k|supported(&k)||combo_supported(&k))){restore(h,e);}}}
   for (id,s) in active{
    let e=h.entity(id).filter(|e|e.known_uuid(h)==Some(s.uuid)&&e.is_alive(h)==Some(true));
@@ -229,6 +246,11 @@ impl Stuns{
    if hit.fall{self.apply(h,e,Some(Reaction::Landing));continue}
    let already=self.0.lock().is_ok_and(|s|s.active.get(&hit.id).is_some_and(|v|v.pose!=Reaction::Flinch));let verified_critical=hit.critical.is_some_and(|(id,u)|h.entity(id).is_some_and(|p|p.known_uuid(h)==Some(u)&&p.level(h)==e.level(h)&&h.living(p).and_then(|l|l.last_hurt_mob(h)).is_some_and(|v|v.0.id()==e.id())));
    if already||verified_critical&&e.level(h).and_then(|l|l.with_random(h,|r|r.next_float()<0.3)).unwrap_or(false){self.apply(h,e,None);}
+  }
+  for (id,launch) in launches{
+   if !launch_due(launch.tick,tick){continue}
+   let Some(e)=h.entity(id).filter(|e|e.known_uuid(h)==Some(launch.uuid)&&e.level(h)==Some(launch.level)&&e.is_alive(h)==Some(true)&&e.is_passenger(h)!=Some(true)&&e.vehicle(h).is_none())else{continue};
+   if let Some(v)=e.velocity(h).and_then(|v|launch_velocity(v,launch.speed)){let _=e.set_velocity(h,v);}
   }
  }
 }
@@ -286,4 +308,14 @@ impl Stuns{
  assert_eq!(Reaction::WakeRight.spec(),(12,super::poses::STUN_WAKE_RIGHT,false));
  assert_eq!(chain_for(Some(wake),None),1);assert!(!stable_reaction(Some(wake.pose),None));
  assert!(stable_reaction(Some(wake.pose),Some(Reaction::Landing)));
+}
+
+#[test]fn original_strong_launch_only_on_two_moves_and_preserves_vertical_momentum(){
+ assert_eq!(super::rig_combo::source_launch(145),Some(2.85));
+ assert_eq!(super::rig_combo::source_launch(164),Some(1.85));
+ assert_eq!((0..=255).filter(|c|super::rig_combo::source_launch(*c).is_some()).collect::<Vec<_>>(),[145,164]);
+ assert_eq!(launch_velocity([0.4,-0.3,-0.2],2.85),Some([0.4,2.85,-0.2]));
+ assert_eq!(launch_velocity([0.4,3.1,-0.2],1.85),Some([0.4,3.1,-0.2]));
+ assert!(launch_velocity([f64::NAN,0.,0.],2.85).is_none());
+ assert!(!launch_due(10,10));assert!(launch_due(10,11));assert!(launch_due(10,12));assert!(!launch_due(10,13));
 }

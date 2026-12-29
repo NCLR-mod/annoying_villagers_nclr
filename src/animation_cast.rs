@@ -71,7 +71,7 @@ pub fn friendly(a:&str,b:&str)->Option<bool>{
 pub fn kit(k:&str)->Option<(&'static str,Option<&'static str>)>{Some(match k{
  MUSTARD=>("minecraft:iron_ingot",None),CONSTRUCT|HOTDOG|BERRY|DOUG|NETHERITE|JOE|DINNERBONE|BOOP=>("minecraft:air",None),
  NOTCH=>("annoying_villagers_nclr:bedrock_weapon",None),RED=>("minecraft:iron_sword",None),
- SOLDIER=>("minecraft:stone_sword",None),KING=>("minecraft:golden_sword",None),ENTITY_303=>("minecraft:air",None),FUDGE=>("minecraft:chest",None),GRAVE=>("annoying_villagers_nclr:diamond_longsword",Some("minecraft:diamond_helmet")),_=>return None})}
+ SOLDIER=>("minecraft:stone_sword",None),KING=>("minecraft:golden_sword",None),ENTITY_303=>("minecraft:air",None),FUDGE=>("minecraft:chest",None),GRAVE=>("annoying_villagers_nclr:diamond_longsword",None),_=>return None})}
 pub fn damage(k:&str)->Option<f32>{Some(match k{MUSTARD=>5.,CONSTRUCT=>15.,HOTDOG=>12.,BERRY=>10.,DOUG=>9.,NETHERITE=>18.,JOE=>9.,NOTCH=>12.,RED=>9.,SOLDIER=>5.,BOOP=>4.,DINNERBONE=>5.,KING=>8.,ENTITY_303=>12.,FUDGE=>5.,GRAVE=>10.,_=>return None})}
 #[derive(Clone,Copy,Debug,PartialEq,Eq)]enum Move{Forge,Slam,Inflate,Judgment,Command,Charge,Dance,Bless,Rally,Stasis,Chest,Ambush,Flame,Arc,Bulwark,Crusher}
 impl Move{

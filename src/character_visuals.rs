@@ -125,10 +125,7 @@ pub fn body(role:Role,d:&mut dyn BlockEntityDrawContext,t:u32){
    box_(d,BLUE,[-3.8,15.,2.04],[3.8,22.,2.35],t);
    box_(d,CHAIN,[-3.8,21.1,2.36],[3.8,22.4,2.55],tint_with(0x9daec5,t));
   },
-  Role::TrainedZombie=>{
-   // Light waist sash rather than merely reskinning the stock arms-forward pose.
-   box_(d,DARK,[-4.1,12.7,-2.1],[4.1,14.2,2.1],tint_with(0x859181,t));
-  },
+  // Episode 24 soldiers retain native zombie humanoid proportions and no extra sash.
   _=>{}
  }
 }
@@ -226,6 +223,13 @@ mod geometry_tests{
   assert_eq!(idle.boxes.iter().filter(|(_,_,t)|t==WHITE).count(),2);
   let mut enraged=Rec::default();joe_face(&mut enraged,true,0xffffff);
   assert_eq!(enraged.boxes.iter().filter(|(_,_,t)|t==BLACK).count(),0);assert!(!enraged.lit);
+ }
+ #[test]fn grave_uses_real_chestplate_not_a_baked_or_hidden_helmet(){
+  use mod_api::EquipmentSlot;
+  let g=crate::animation_cast::GRAVE;
+  assert_eq!(crate::loadout(g),("annoying_villagers_nclr:diamond_longsword",None));
+  assert_eq!(crate::other_equipment(g),vec![(EquipmentSlot::Chest,"minecraft:diamond_chestplate")]);
+  let mut z=Rec::default();body(Role::TrainedZombie,&mut z,0xffffff);assert!(z.boxes.is_empty());
  }
  #[test]fn independent_model_parts_are_submitted(){
   let mut a=Rec::default();head(Role::Mustard,&mut a,0xffffff);body(Role::Mustard,&mut a,0xffffff);arm(Role::Mustard,&mut a,-8.,-4.,0xffffff);

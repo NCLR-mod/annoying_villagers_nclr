@@ -234,6 +234,9 @@ fn other_equipment(kind:&str)->Vec<(EquipmentSlot,&'static str)>{
         "annoying_villagers_nclr:player_mid"=>vec![(Chest,"minecraft:iron_chestplate"),(Legs,"minecraft:iron_leggings"),(Feet,"minecraft:iron_boots")],
         "annoying_villagers_nclr:player_high"=>vec![(OffHand,"minecraft:shield"),(Chest,"minecraft:diamond_chestplate"),(Legs,"minecraft:diamond_leggings"),(Feet,"minecraft:diamond_boots")],
         "annoying_villagers_nclr:blue_demon"=>vec![(OffHand,"annoying_villagers_nclr:blue_demon_trident"),(Chest,"annoying_villagers_nclr:blue_demon_chestplate")],
+        // Ep20: Grave fights bareheaded in an actual diamond chestplate.
+        // Spawn gear uses the normal enchantment/drop path; old mobs retain gear.
+        animation_cast::GRAVE=>vec![(Chest,"minecraft:diamond_chestplate")],
         "annoying_villagers_nclr:jev"=>vec![(OffHand,"annoying_villagers_nclr:jev_book")],
         "annoying_villagers_nclr:alex"|"annoying_villagers_nclr:chris"=>vec![(OffHand,"minecraft:ender_pearl")],
         _=>{

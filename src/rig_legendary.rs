@@ -7,11 +7,13 @@ const NS:&str="annoying_villagers_nclr";
 const PAYLOAD:&str="annoying_villagers_nclr:legendary_afterimage_v1";
 const LIMIT:usize=64;
 const LIFE:i64=20;
-pub fn invulnerable(code:u8)->bool{matches!(code,210|211)}
+pub fn invulnerable(code:u8)->bool{matches!(code,210|211|233|249)}
 pub fn ghost_frame(code:u8,age:u64)->bool{
  match code{210=>matches!(age,3|5|7|9|11),211=>matches!(age,3|5|7|9|11|13|15|17),_=>false}
 }
 pub fn slam_frame(code:u8,age:u64)->bool{code==211&&age==18}
+pub fn ult_ring_frame(code:u8,age:u64)->bool{code==233&&age==10}
+pub fn ult_awaken_frame(code:u8,age:u64)->bool{code==249&&age==11}
 fn normal_damage(kind:&str)->bool{!matches!(kind,"minecraft:generic_kill"|"minecraft:out_of_world")}
 #[derive(Clone,Copy,PartialEq,Eq,Debug)]
 struct Identity{owner:u128,start:u64,code:u8}
@@ -91,7 +93,7 @@ impl Ghost{
 }
 #[derive(Clone,Copy)]struct Snapshot{ghost:Ghost,start:i64}
 impl Snapshot{fn alive(self,now:i64,dim:u64)->bool{self.ghost.dim==dim&&now>=self.start&&now-self.start<LIFE}}
-#[derive(Default)]pub struct Fx{ghosts:Mutex<Vec<Snapshot>>,dust:Mutex<Option<ParticleKey>>}
+#[derive(Default)]pub struct Fx{ghosts:Mutex<Vec<Snapshot>>,dust:Mutex<Option<ParticleKey>>,totem:Mutex<Option<ParticleKey>>}
 impl IPayloadHandler for Fx{
  fn handle(&self,bytes:PayloadBytes,ctx:&mut dyn IPayloadContext)->Result<(),PayloadHandleError>{
   let Some(g)=Ghost::decode(&bytes.0)else{return Ok(())};
@@ -111,6 +113,7 @@ impl Fx{
  pub fn register(self:&Arc<Self>,r:&mut dyn Registrar){
   r.payload_handlers().registrar("1").optional().play_to_client(PayloadId(PAYLOAD.into()),Some(self.clone()));
   if let Ok(mut d)=self.dust.lock(){*d=Some(r.particle_key("minecraft:cloud"));}
+  if let Ok(mut t)=self.totem.lock(){*t=Some(r.particle_key("minecraft:totem_of_undying"));}
  }
  pub fn clear(&self){if let Ok(mut v)=self.ghosts.lock(){v.clear();}}
  pub fn ghost(&self,h:&mut dyn ServerHost,o:EntityRef,kind:&str,code:u8,age:u64,scale:f64){
@@ -123,16 +126,36 @@ impl Fx{
    if p.level(h)==Some(l)&&p.entity().position(h).is_some_and(|p|super::dist2(p,at)<=48.*48.){let _=p.send_payload(h,&id,PayloadBytes(data.clone()));}
   }
  }
+ pub fn start_ultimate(&self,h:&mut dyn ServerHost,o:EntityRef){
+   let _=o.play_sound(h,"annoying_villagers_nclr:heavy_attack_legendary_sword",1.,1.);
+   let (Some(l),Some(at))=(o.level(h),o.position(h))else{return};
+   if let Some(key)=self.totem.lock().ok().and_then(|t|*t){
+    let _=l.send_particles(h,&ParticleOptions::simple(key),None,at,[0.;3],0.2,15);
+    if let Some(eye)=o.eye_position(h){let _=l.send_particles(h,&ParticleOptions::simple(key),None,eye,[0.;3],0.5,100);}
+   }
+ }
+ fn impact(&self,h:&mut dyn ServerHost,o:EntityRef,impact:V,count:i32,speed:f64){
+   let Some(l)=o.level(h)else{return};let Some(surface)=super::fracture_fx::slam_surface(h,l,impact)else{return};
+   let p=[impact[0],f64::from(surface[1])+1.,impact[2]];
+   let _=l.play_sound(h,"minecraft:item.mace.smash_ground",p,SoundSource::Blocks,0.8,1.);
+   if let Some(key)=self.dust.lock().ok().and_then(|k|*k){let _=l.send_particles(h,&ParticleOptions::simple(key),None,p,[0.8,0.18,0.8],speed,count);}
+   super::fracture_fx::emit(h,o,[impact[0],f64::from(surface[1]),impact[2]],2.5);
+ }
  pub fn slam(&self,h:&mut dyn ServerHost,o:EntityRef,at:V,facing:[f64;2],scale:f64){
-  // Source samples RIGHT_WEAPON with local -1.5 forward offset at tick18.
-  let Some(impact)=super::rig_pose::weapon_point(211,18.,false,at,facing,-1.5)else{return};
-  let impact=std::array::from_fn(|i|at[i]+(impact[i]-at[i])*scale);
-  let Some(l)=o.level(h)else{return};
-  let Some(surface)=super::fracture_fx::slam_surface(h,l,impact)else{return};
-  let p=[impact[0],f64::from(surface[1])+1.,impact[2]];
-  let _=l.play_sound(h,"minecraft:item.mace.smash_ground",p,SoundSource::Blocks,0.8,1.);
-  if let Some(key)=self.dust.lock().ok().and_then(|k|*k){let _=l.send_particles(h,&ParticleOptions::simple(key),None,p,[0.8,0.18,0.8],0.07,45);}
-  super::fracture_fx::emit(h,o,[impact[0],f64::from(surface[1]),impact[2]],2.5);
+   // Source samples RIGHT_WEAPON with local -1.5 forward offset at tick18.
+   let Some(impact)=super::rig_pose::weapon_point(211,18.,false,at,facing,-1.5)else{return};
+   let impact=std::array::from_fn(|i|at[i]+(impact[i]-at[i])*scale);
+   self.impact(h,o,impact,45,0.07);
+ }
+ pub fn ult_slam(&self,h:&mut dyn ServerHost,o:EntityRef,at:V,facing:[f64;2],scale:f64)->Option<[i32;3]>{
+   // Source uses distinct right weapon offsets: 2.0 for fracture, 1.5 for rings.
+   let fracture=super::rig_pose::weapon_point(233,10.,false,at,facing,-2.)?;
+   let ring=super::rig_pose::weapon_point(233,10.,false,at,facing,-1.5)?;
+   let fracture=std::array::from_fn(|i|at[i]+(fracture[i]-at[i])*scale);
+   let ring:V=std::array::from_fn(|i|at[i]+(ring[i]-at[i])*scale);
+   if !ring.iter().all(|v|v.is_finite()&&v.abs()<30_000_000.){return None}
+   self.impact(h,o,fracture,50,0.06);
+   Some(ring.map(|v|v.floor()as i32))
  }
  pub fn draw(&self,h:&dyn ClientHost,e:&mut RenderLevelStageEvent<'_>){
   if e.stage!=RenderLevelStage::AfterLevel{return}
@@ -164,6 +187,9 @@ mod tests{
  #[test]fn source_timing_and_permit_identity(){
   assert_eq!((0..54).filter(|t|ghost_frame(210,*t)).collect::<Vec<_>>(),[3,5,7,9,11]);
   assert_eq!((0..54).filter(|t|ghost_frame(211,*t)).collect::<Vec<_>>(),[3,5,7,9,11,13,15,17]);assert!(slam_frame(211,18));assert!(!slam_frame(210,18));
+   assert_eq!((0..45).filter(|t|ult_ring_frame(233,*t)).collect::<Vec<_>>(),[10]);
+   assert_eq!((0..45).filter(|t|ult_awaken_frame(249,*t)).collect::<Vec<_>>(),[11]);
+   assert!(invulnerable(233)&&invulnerable(249));assert!(!invulnerable(178)&&!invulnerable(232));
   let identity=Identity{owner:128,start:100,code:211};
   let p=Permit{identity,kind:"mob".into(),end:153};
   assert_eq!(decode(&encode(&identity).unwrap()),Ok(identity));

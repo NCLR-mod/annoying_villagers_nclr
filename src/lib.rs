@@ -65,6 +65,7 @@ mod snake;
 mod diamond_bolt;
 mod earth;
 mod legendary;
+mod legendary_awaken;
 mod native_stats;
 mod armor_rules;
 mod ender_aegis;
@@ -289,7 +290,7 @@ impl Hooks for VillageCombat {
  let skip=match h{mod_api::HostSide::Server(s)=>elite::at(s,e.level,e.position),mod_api::HostSide::Client(c)=>elite::at(c,e.level,e.position)};
  if skip{Flow::Cancel}else{Flow::Continue}
  }
- fn living_incoming_damage(&self,h:&mut dyn mod_api::LevelRandomHost,e:&mut mod_api::LivingIncomingDamageEvent<'_>)->Flow{if self.npc_combo.duplicate_damage(e)||self.npc_rods.duplicate_damage(e){return Flow::Cancel}if (matches!(e.kind,golem_arms::KIND|black_fire::KIND|vacuum_slice::KIND)||hazards::controlled(e.kind))&&!matches!(e.source.damage_type,"minecraft:generic_kill"|"minecraft:out_of_world"){return Flow::Cancel}if self.npc_combo.protection.blocks(h,e.entity,e.kind,e.source.damage_type){self.universal_guard.incoming(e,true);return Flow::Cancel}if self.stun.block(e)||self.player_dragon.defend(e)||self.null_hole.defend(e)||self.legendary.defend(e){self.universal_guard.incoming(e,true);return Flow::Cancel}if matches!(self.elite_knocked.defend(e),Flow::Cancel)||matches!(self.blue_combat.defend(e),Flow::Cancel)||matches!(self.blue_phase.defend(e),Flow::Cancel)||matches!(self.enchanted_arrows.defend(e),Flow::Cancel)||matches!(self.phases.defend(e),Flow::Cancel)||matches!(self.greg.defend(e),Flow::Cancel)||matches!(self.null_arms.defend(h,e),Flow::Cancel)||matches!(self.null_skeletons.defend(h,e),Flow::Cancel)||matches!(self.reaper_dragons.defend(e),Flow::Cancel)||matches!(self.shadow.defend(h,e),Flow::Cancel){self.universal_guard.incoming(e,true);Flow::Cancel}else{let r=self.elite.defend(e);self.universal_guard.incoming(e,matches!(r,Flow::Cancel));r}}
+ fn living_incoming_damage(&self,h:&mut dyn mod_api::LevelRandomHost,e:&mut mod_api::LivingIncomingDamageEvent<'_>)->Flow{if self.npc_combo.duplicate_damage(e)||self.npc_rods.duplicate_damage(e){return Flow::Cancel}if (matches!(e.kind,golem_arms::KIND|black_fire::KIND|vacuum_slice::KIND)||hazards::controlled(e.kind))&&!matches!(e.source.damage_type,"minecraft:generic_kill"|"minecraft:out_of_world"){return Flow::Cancel}if self.npc_combo.protection.blocks(h,e.entity,e.kind,e.source.damage_type){self.universal_guard.incoming(e,true);return Flow::Cancel}if self.stun.block(e)||self.player_dragon.defend(e)||self.null_hole.defend(e){self.universal_guard.incoming(e,true);return Flow::Cancel}if matches!(self.elite_knocked.defend(e),Flow::Cancel)||matches!(self.blue_combat.defend(e),Flow::Cancel)||matches!(self.blue_phase.defend(e),Flow::Cancel)||matches!(self.enchanted_arrows.defend(e),Flow::Cancel)||matches!(self.phases.defend(e),Flow::Cancel)||matches!(self.greg.defend(e),Flow::Cancel)||matches!(self.null_arms.defend(h,e),Flow::Cancel)||matches!(self.null_skeletons.defend(h,e),Flow::Cancel)||matches!(self.reaper_dragons.defend(e),Flow::Cancel)||matches!(self.shadow.defend(h,e),Flow::Cancel){self.universal_guard.incoming(e,true);Flow::Cancel}else{let r=self.elite.defend(e);self.universal_guard.incoming(e,matches!(r,Flow::Cancel));r}}
 
     fn register(&self,registrar:&mut dyn mod_api::Registrar,_:&mod_api::RegistrationContext){self.blue_sauces.register(registrar);self.blue_phase.register(registrar);self.blue_tridents.register(registrar);self.null_hole.register(registrar);self.transport.register(registrar);self.snakes.register(registrar);self.diamond_bolt.register(registrar);self.earth.register(registrar);self.legendary.register(registrar);self.blue_chest.register(registrar);self.blue_combat.register(registrar);self.possession.register(registrar);self.rare_gear.register(registrar);self.inventory_viewer.register(registrar);self.black_fire.register(registrar);self.aegis.register(registrar);self.player_dragon.register(registrar);self.ground_stuck.register(registrar);end_fire::register(registrar);self.elite_knocked.register(registrar);enchant_bed::register(registrar);self.obsidian_blocks.register(registrar);self.enchanted_arrows.register(registrar);self.reaper_dragons.register(registrar);self.reinforcements.register(registrar);self.bedrock_combat.register(registrar);self.animation_cast.register(registrar);self.universal_guard.register(registrar);self.weapon_fx.register(registrar);self.legendary_fx.register(registrar);self.fracture_fx.register(registrar);self.hook_gun.register(registrar);self.npc_rods.register(registrar);self.phases.register(registrar);self.greg.register(registrar);self.fx.register(registrar);self.eggs.register(registrar);self.blades.register(registrar);self.skins.poses.register(registrar);self.skills.register(registrar);self.story.register(registrar);}
     fn critical_hit(&self,h:&mut dyn ServerHost,event:&mut mod_api::CriticalHitEvent<'_>){self.earth.critical(h,event);self.stun.critical(h,event);}
@@ -396,9 +397,10 @@ impl Hooks for VillageCombat {
     fn register_entity_renderers(&self,_:&mod_api::RegistrationContext,event:&mut mod_api::RegisterEntityRenderersEvent<'_>){self.skins.register(event);event.renderers.register(hook_gun::KIND.to_owned(),self.hook_gun.clone());}
     fn register_entity_render_state_modifiers(&self,_:&mod_api::RegistrationContext,event:&mut mod_api::RegisterEntityRenderStateModifiersEvent<'_>){self.skins.modifiers(event);}
 
-    fn entity_leave_level(&self,_:&mut dyn ServerHost,event:&mut mod_api::EntityLeaveLevelEvent<'_>){self.npc_combo.forget_entity(event.entity);self.stun.leave(event.entity);}
+    fn entity_leave_level(&self,_:&mut dyn ServerHost,event:&mut mod_api::EntityLeaveLevelEvent<'_>){self.npc_combo.forget_entity(event.entity);self.stun.leave(event.entity);self.legendary.leave(event.entity);}
     fn entity_join_level(&self, host: &mut dyn ServerHost, event: &mut EntityJoinLevelEvent<'_>) -> Flow {
         self.npc_combo.forget_entity(event.entity);
+        if event.kind==legendary_awaken::NPC{if let Some(e)=host.entity(event.entity){self.legendary.join(host,e);}}
         if npc_combo::supports_actor(event.kind){if let Some(o)=host.entity(event.entity){self.npc_combo.protection.stop(host,o);}}
         if event.kind.starts_with("annoying_villagers_nclr:"){if let Some(e)=host.entity(event.entity){if let Some(m)=host.mob(e){let _=m.set_can_pick_up_loot(host,false);}noninfectious::join(host,e,event.kind);}}
         if event.loaded_from_disk && tiers::tier(event.kind)==Some(tiers::Tier::High){self.shields.schedule(event.entity,None,0);}
@@ -417,8 +419,8 @@ impl Hooks for VillageCombat {
         invasion::tick(host,tick,self.progression.current(),&self.greg);
         self.fx.tick(host,tick);self.eggs.tick(host,tick);self.elite.tick(host,tick);
         let commanded=self.blades.orders.tick(host,tick);
-        self.npc_rods.tick(host,tick,|h,o|commanded.contains(&o.id())||self.inventory_viewer.busy(o.id())||self.hero_life.transforming(h,o)||self.animation_cast.active(h,o)||self.legendary.active(h,o)||self.snakes.active(h,o)||self.bedrock_combat.active(h,o)||self.skills.barrage_active(h,o));
-        self.npc_combo.tick(host,tick,&self.legendary_fx,|h,o|self.npc_rods.busy(h,o)||commanded.contains(&o.id())||self.inventory_viewer.busy(o.id())||self.hero_life.transforming(h,o)||self.animation_cast.active(h,o)||self.legendary.active(h,o)||self.snakes.active(h,o)||self.bedrock_combat.active(h,o)||self.skills.barrage_active(h,o));
+        self.npc_rods.tick(host,tick,|h,o|commanded.contains(&o.id())||self.inventory_viewer.busy(o.id())||self.hero_life.transforming(h,o)||self.animation_cast.active(h,o)||self.snakes.active(h,o)||self.bedrock_combat.active(h,o)||self.skills.barrage_active(h,o));
+        self.npc_combo.tick(host,tick,&self.legendary_fx,&self.legendary,&self.earth,|h,o|self.npc_rods.busy(h,o)||commanded.contains(&o.id())||self.inventory_viewer.busy(o.id())||self.hero_life.transforming(h,o)||self.animation_cast.active(h,o)||self.snakes.active(h,o)||self.bedrock_combat.active(h,o)||self.skills.barrage_active(h,o));
 
         poses::sync_server(host,tick);
         self.blades.tick(host,tick);self.shields.tick(host,tick);
@@ -500,7 +502,7 @@ impl Hooks for VillageCombat {
                 if tick%10==0 && ((kind=="annoying_villagers_nclr:blue_demon"&&self.blue_phase.active(host,*entity))||self.story.observe(host,*entity,kind,&nearby)){continue;}
                 if self.npc_combo.busy(host,*entity){continue;}
                 if self.animation_cast.observe(host,*entity,kind,tick)||self.animation_cast.active(host,*entity){continue;}
-                if self.elite_knocked.protect_guard(host,*entity)||self.null_hole.active(host,*entity)||self.snakes.active(host,*entity)||self.legendary.active(host,*entity)||self.bedrock_combat.active(host,*entity){continue;}
+                if self.elite_knocked.protect_guard(host,*entity)||self.null_hole.active(host,*entity)||self.snakes.active(host,*entity)||self.bedrock_combat.active(host,*entity){continue;}
                 if hero_life::hero(kind){self.hero_life.observe(host,*entity);if self.hero_life.transforming(host,*entity){continue;}}
                 self.null_arms.observe(host,*entity,kind);
                 if self.heart.observe(host,*entity,kind,tick)||self.phases.observe(host,*entity,kind)||self.greg.observe(host,*entity,kind){continue;}
@@ -558,7 +560,7 @@ impl Hooks for VillageCombat {
                     if kind==null_weapons::NULL{self.null_arms.engage(host,*entity,other);self.null_skeletons.engage(host,*entity,other);if self.null_hole.engage(host,*entity,other){continue;}}
                     if kind==reaper_dragons::REAPER&&self.reaper_dragons.engage(host,*entity,other){continue;}
                     if kind=="annoying_villagers_nclr:swordsman_herobrine"&&self.snakes.npc(host,*entity,other,&self.transport){continue;}
-                    if self.legendary.npc(host,*entity,other){continue;}
+                    if self.legendary.npc(host,*entity,other,&self.npc_combo,&self.legendary_fx,tick,strike_damage(kind)){continue;}
                     if self.animation_cast.engage(host,*entity,kind,other,tick){continue;}
                     if self.bedrock_combat.engage(host,*entity,kind,other,tick,&self.shields){continue;}
                     if self.npc_rods.engage(host,*entity,kind,other,tick,&self.ranged){continue;}

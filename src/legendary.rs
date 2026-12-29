@@ -11,8 +11,8 @@ const ACTIVE:i64=600;
 const REST:i64=2400;
 const NPC:&str="annoying_villagers_nclr:angry_steve";
 #[derive(Clone,Copy)]struct Ring{owner:u128,id:u32,level:LevelRef,start:i64,center:[i32;3],mask:u8,npc:bool}
-#[derive(Default)]struct State{rings:Vec<Ring>,npc_ready:HashMap<u128,i64>}
-#[derive(Default)]pub struct Legendary{state:Mutex<State>}
+#[derive(Default)]struct State{rings:Vec<Ring>,npc_ready:HashMap<u128,(LevelRef,i64)>}
+#[derive(Default)]pub struct Legendary{state:Mutex<State>,awake:super::legendary_awaken::AwakeState}
 fn data(s:&ItemStack)->Compound{match s.components().and_then(|c|c.as_nbt().get(&"minecraft:custom_data".into())){Some(Tag::Compound(a))=>a.clone(),_=>Compound::new()}}
 fn time(d:&Compound,k:&str)->i64{match d.get(&k.into()){Some(Tag::Long(n))=>*n,_=>0}}
 fn awakened(d:&Compound,now:i64)->bool{matches!(d.get(&ON.into()),Some(Tag::Byte(1)))&&time(d,UNTIL)>now}
@@ -23,7 +23,7 @@ fn update(s:&mut ItemStack,until:Option<i64>,recovery:i64)->bool{
 }
 fn announce(h:&mut dyn ServerHost,p:PlayerRef,s:&str){let _=p.action_bar(h,Text::literal(s));}
 impl Legendary{
- pub fn reset(&self){if let Ok(mut s)=self.state.lock(){*s=State::default()}}
+ pub fn reset(&self){self.awake.reset();if let Ok(mut s)=self.state.lock(){*s=State::default()}}
  pub fn register(&self,r:&mut dyn Registrar){let k=r.item_key(ITEM);r.item_part(k,ArmorDamage);}
  fn ring(&self,h:&mut dyn ServerHost,o:EntityRef,npc:bool)->bool{
   let (Some(level),Some(owner),Some(center))=(o.level(h),o.uuid(h),o.block_position(h))else{return false};let Some(start)=level.game_time(h)else{return false};
@@ -47,22 +47,51 @@ impl Legendary{
   }
   Some(Flow::Cancel)
  }
- pub fn active(&self,h:&dyn Host,o:EntityRef)->bool{o.known_uuid(h).is_some_and(|u|self.state.lock().is_ok_and(|s|s.rings.iter().any(|r|r.npc&&r.owner==u)))}
- pub fn defend(&self,e:&LivingIncomingDamageEvent<'_>)->bool{e.kind==NPC&&!matches!(e.source.damage_type,"minecraft:generic_kill"|"minecraft:out_of_world")&&self.state.lock().is_ok_and(|s|s.rings.iter().any(|r|r.npc&&r.id==e.entity as u32))}
- pub fn npc(&self,h:&mut dyn ServerHost,o:EntityRef,t:EntityRef)->bool{
-  if self.active(h,o){return true}if super::kind_of(h,o).as_deref()!=Some(NPC)||!super::skills::stack_is(h,o,EquipmentSlot::MainHand,ITEM)||!o.position(h).zip(t.position(h)).is_some_and(|(a,b)|super::dist2(a,b)<=64.){return false}
+ pub fn join(&self,h:&mut dyn ServerHost,o:EntityRef){self.awake.join(h,o);}
+ pub fn leave(&self,id:u32){self.awake.leave(id);if let Ok(mut s)=self.state.lock(){s.rings.retain(|r|r.id!=id);}}
+ pub fn npc_strength_bonus(&self,h:&mut dyn ServerHost,o:EntityRef)->f32{if super::kind_of(h,o).as_deref()!=Some(NPC){return 0.}self.awake.strength_bonus(h,o)}
+ pub fn awaken_at_hook(&self,h:&mut dyn ServerHost,o:EntityRef){let _=self.awake.start(h,o);}
+ pub fn npc(&self,h:&mut dyn ServerHost,o:EntityRef,t:EntityRef,combos:&super::npc_combo::Combos,fx:&super::rig_legendary::Fx,tick:u64,damage:f32)->bool{
+  if super::kind_of(h,o).as_deref()!=Some(NPC)||!super::skills::stack_is(h,o,EquipmentSlot::MainHand,ITEM)||!o.position(h).zip(t.position(h)).is_some_and(|(a,b)|super::dist2(a,b)<=64.){return false}
+  if combos.busy(h,o){return true}
   let (Some(u),Some(l))=(o.known_uuid(h),o.level(h))else{return false};let Some(now)=l.game_time(h)else{return false};
-  let ready=self.state.lock().is_ok_and(|mut s|{let t=s.npc_ready.entry(u).or_insert(now+80);if *t>now{false}else{*t=now+20;true}});
-  if !ready||!l.with_random(h,|r|r.next_float()<0.1).unwrap_or(false){return false}
-  if self.ring(h,o,true){if let Ok(mut s)=self.state.lock(){s.npc_ready.insert(u,now+200);}super::poses::send(h,o,233);super::weapon_fx::emit(h,o,super::weapon_fx::Kind::Ring);let _=o.play_sound(h,"annoying_villagers_nclr:heavy_attack_legendary_sword",1.,1.);true}else{false}
+  let ready=self.state.lock().is_ok_and(|mut s|{
+   let v=s.npc_ready.entry(u).or_insert((l,now+80));
+   if v.0!=l{*v=(l,now+80);return false}if v.1>now{false}else{v.1=now+20;true}
+  });
+  // Source Angry Steve profile uses 1.5 * 10% and two ultimate alternatives.
+  // Retain the existing bounded twenty-tick opportunity / 200-tick cooldown.
+  if !ready||!l.with_random(h,|r|r.next_float()<0.15).unwrap_or(false){return false}
+  let awake=self.awake.active(h,o);
+  let extra=!awake&&l.with_random(h,|r|r.next_int_bound(2)==Ok(0)).unwrap_or(false);
+  let code=if extra{249}else{233};
+  if combos.begin_legendary_ultimate(h,o,t,tick,damage,code,fx){
+   if let Ok(mut s)=self.state.lock(){s.npc_ready.insert(u,(l,now+200));}
+   true
+  }else{false}
+ }
+ // Actual frame-10 right-weapon position. The first ring occurs now and
+ // subsequent rings are delayed two ticks, independent of the remaining pose.
+ pub fn npc_ring_at_hook(&self,h:&mut dyn ServerHost,o:EntityRef,center:[i32;3],earth:&super::earth::Earth){
+  let (Some(level),Some(owner))=(o.level(h),o.known_uuid(h))else{return};let Some(start)=level.game_time(h)else{return};
+  if !level.is_loaded(h,center){return}
+  let admitted=self.state.lock().is_ok_and(|mut s|{
+   if s.rings.len()>=8||s.rings.iter().any(|r|r.owner==owner){false}else{
+    s.rings.push(Ring{owner,id:o.id(),level,start,center,mask:1,npc:true});true
+   }
+  });
+  if admitted{earth.shock_ring(h,o,center,1);}
  }
  pub fn tick(&self,h:&mut dyn ServerHost,tick:u64,earth:&super::earth::Earth){
   let old=self.state.lock().map(|mut s|std::mem::take(&mut s.rings)).unwrap_or_default();let mut keep=Vec::new();
   for mut r in old{let Some(o)=h.entity_by_uuid(EntityUuid(r.owner)).filter(|o|o.level(h)==Some(r.level)&&o.is_alive(h)==Some(true))else{continue};let Some(now)=r.level.game_time(h)else{continue};let age=now-r.start;
-   if r.npc{if let Some(m)=h.mob(o){let _=m.stop(h);let _=m.set_target(h,None);}if age==10{if let (Some(at),Some(dir))=(o.position(h),o.view_vector(h)){r.center=[(at[0]+dir[0]*1.5).floor()as i32,at[1].floor()as i32,(at[2]+dir[2]*1.5).floor()as i32];}}}
-   let delay=if r.npc{10}else{0};if r.mask==0&&age>=delay{super::fracture_fx::emit(h,o,r.center.map(|v|f64::from(v)+0.5),2.5);}for i in 0..6{if age<delay+i64::from(i*2)||r.mask&(1<<i)!=0{continue}r.mask|=1<<i;earth.shock_ring(h,o,r.center,i+1);}
-   if age<if r.npc{40}else{10}{keep.push(r);}
+   if age<0{continue}
+   if !r.npc&&r.mask==0{super::fracture_fx::emit(h,o,r.center.map(|v|f64::from(v)+0.5),2.5);}
+   for i in 0..6{if age<i64::from(i*2)||r.mask&(1<<i)!=0{continue}r.mask|=1<<i;earth.shock_ring(h,o,r.center,i+1);}
+   if age<10{keep.push(r);}
+
   }if let Ok(mut s)=self.state.lock(){s.rings.extend(keep);if s.npc_ready.len()>128{s.npc_ready.retain(|u,_|h.entity_by_uuid(EntityUuid(*u)).is_some());}}
+  self.awake.tick(h);
   if tick%10!=0{return}
   for p in h.players().server_players().into_iter().take(32){
    let o=p.entity();let Some(now)=p.level(h).and_then(|l|l.game_time(h))else{continue};let mut active=false;let mut recovery=0;

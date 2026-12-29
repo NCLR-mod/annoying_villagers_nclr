@@ -4,7 +4,6 @@ use std::{collections::{HashMap, VecDeque}, sync::Mutex};
 use mod_api::{ActiveEffect,EntityRef,EquipmentSlot,FishingHookRef,Flow,GameMode,Hand,Host,HostSide,ClipBlock,ClipFluid,PlayerRef,Identifier,InteractionResult,ItemStack,ItemEntityRef,ItemKey,LevelRef,LivingDeathEvent,ParticleKey,ParticleOptions,ProjectileImpactEvent,RightClickItemEvent,RandomSource,ServerHost,SoundSource,SpawnReason};
 const ALEX:&str="annoying_villagers_nclr:alex";
 const JEV:&str="annoying_villagers_nclr:jev";
-const STEVE:&str="annoying_villagers_nclr:angry_steve";
 const HOOK:&str="annoying_villagers_nclr:hook_gun";
 const ADVANCED_ROD:&str="annoying_villagers_nclr:advanced_fishing_rod";
 const TONY_ROD:&str="annoying_villagers_nclr:tony_the_fishing_rod";
@@ -12,7 +11,6 @@ const GRAPPLE:&str="annoying_villagers_nclr:hook_skill_projectile";
 const PARTNER:&str="av_partner_";
 const HOOK_RESTORE:&str="av_hook_restore_";
 const MARKER:&str="av_temporary_trident_display";
-const AWAKE_TICK:&str="av_steve_awake_";
 #[derive(Clone,Copy)]
 struct HookAction{owner:u32,uuid:u128,target:u32,target_uuid:u128,fire_at:u64,restore_at:u64,fired:bool}
 #[derive(Clone,Copy)]
@@ -196,21 +194,6 @@ impl Story{
     // Called by the existing bounded NPC scan, once every ten ticks while loaded.
     // Returning true skips normal combat for a transition.
     pub fn observe(&self,host:&mut dyn ServerHost,e:EntityRef,k:&str,nearby:&[(EntityRef,[f64;3],String)])->bool{
-        if k==STEVE{
-            let Some(l)=host.living(e)else{return false};
-            if let Some(tag)=e.tags(host).unwrap_or_default().into_iter().find(|t|t.starts_with(AWAKE_TICK)){
-                let ticks=tag.strip_prefix(AWAKE_TICK).and_then(|t|t.parse::<u32>().ok()).unwrap_or(600);
-                if ticks>=600{super::skills::awakening_model(host,e,false);let _=e.remove_tag(host,&tag);}
-                else if e.add_tag(host,&format!("{AWAKE_TICK}{}",ticks+10)){let _=e.remove_tag(host,&tag);}
-            }
-            if !has(host,e,"av_steve_awakened")&&l.health(host).zip(l.max_health(host)).is_some_and(|(h,m)|h<m*0.5){
-                if e.add_tag(host,"av_steve_awakened"){
-                    let _=e.add_tag(host,&format!("{AWAKE_TICK}0"));
-                    for (name,a) in [("minecraft:speed",2),("minecraft:jump_boost",2),("minecraft:resistance",0),("minecraft:strength",1),("minecraft:regeneration",0)]{effect(host,e,name,600,a);}
-                    super::skills::awakening_model(host,e,true);sound(host,e,"angry_steve_say");
-                }
-            }
-        }
         if k==ALEX&&!has(host,e,"av_jev_created"){
             if let (Some(l),Some(p),Some(uuid))=(e.level(host),e.position(host),e.uuid(host)){
                 for offset in [[2.,0.],[-2.,0.],[0.,2.],[0.,-2.]]{

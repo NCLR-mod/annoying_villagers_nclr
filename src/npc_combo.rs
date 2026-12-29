@@ -185,7 +185,25 @@ impl Combos{
   if let Ok(mut ids)=self.active_ids.lock(){ids.insert(o.id());}
   self.protection.begin(h,o,kind,spec.code,now);start_pose(h,o,t,spec);true
  }
- pub fn tick(&self,h:&mut dyn ServerHost,now:u64,legendary_fx:&super::rig_legendary::Fx,blocked:impl Fn(&dyn ServerHost,EntityRef)->bool){
+ pub fn begin_legendary_ultimate(&self,h:&mut dyn ServerHost,o:EntityRef,t:EntityRef,now:u64,damage:f32,code:u8,fx:&super::rig_legendary::Fx)->bool{
+  let kind=super::legendary_awaken::NPC;
+  if !matches!(code,233|249)||super::kind_of(h,o).as_deref()!=Some(kind)||!target_valid(h,o,t)||!visible_within(h,o,t,8.)||!damage.is_finite()||damage<=0.{return false}
+  let (Some(owner),Some(target),Some(sig),Some(spec))=(o.known_uuid(h),t.known_uuid(h),signature(h,o,kind),rig_combo::by_code(code))else{return false};
+  if sig.style!=Style::Legendary||o.is_passenger(h)==Some(true)||o.vehicle(h).is_some()||h.mob(o).is_none_or(|m|m.no_ai(h)==Some(true)){return false}
+  {
+   let Ok(mut map)=self.states.lock()else{return false};
+   if map.get(&o.id()).is_some_and(|s|s.active&&s.owner==owner)||map.values().filter(|v|v.active).count()>=MAX_ACTIVE{return false}
+   if map.len()>=MAX_STATES{map.retain(|_,v|v.active||now.saturating_sub(v.last)<1200);}
+   if map.len()>=MAX_STATES&&!map.contains_key(&o.id()){return false}
+   let index=map.get(&o.id()).filter(|s|s.owner==owner&&s.sig==sig).map_or(0,|s|s.next_index);
+   map.insert(o.id(),State{owner,target_id:t.id(),target,kind:kind.into(),sig,spec,start:now,chain:NORMALS_PER_CHAIN,next_index:index,attempted:0,visual:0,active:true,last:now,damage,forward:motion_direction(h,o,t),trail:[None;2],hit_targets:std::array::from_fn(|_|Vec::new()),last_ult:now});
+  }
+  self.protection.begin(h,o,kind,code,now);
+  if !self.protection.has(o.id()){self.forget_entity(o.id());return false;}
+  if let Ok(mut ids)=self.active_ids.lock(){ids.insert(o.id());}
+  start_pose(h,o,t,spec);if code==233{fx.start_ultimate(h,o);}true
+ }
+ pub fn tick(&self,h:&mut dyn ServerHost,now:u64,legendary_fx:&super::rig_legendary::Fx,legendary:&super::legendary::Legendary,earth:&super::earth::Earth,blocked:impl Fn(&dyn ServerHost,EntityRef)->bool){
   let mut map=self.states.lock().map(|mut q|std::mem::take(&mut *q)).unwrap_or_default();
   let mut trail_budget=12usize;let mut sweep_budget=24usize;
   map.retain(|id,s|{
@@ -207,6 +225,8 @@ impl Combos{
    let age=s.age(now);
    if super::rig_legendary::ghost_frame(s.spec.code,age){legendary_fx.ghost(h,o,&s.kind,s.spec.code,age,scale);}
    if super::rig_legendary::slam_frame(s.spec.code,age){legendary_fx.slam(h,o,at,facing,scale);}
+   if super::rig_legendary::ult_ring_frame(s.spec.code,age){if let Some(center)=legendary_fx.ult_slam(h,o,at,facing,scale){legendary.npc_ring_at_hook(h,o,center,earth);}}
+   if super::rig_legendary::ult_awaken_frame(s.spec.code,age){legendary.awaken_at_hook(h,o);}
    if let Some(at)=o.position(h){
     for i in 0..2{
      let hand=if i==0{rig_combo::RIGHT}else{rig_combo::LEFT};
@@ -242,7 +262,10 @@ impl Combos{
      let finisher=s.chain==NORMALS_PER_CHAIN&&s.kind=="annoying_villagers_nclr:steve";
      // Keep the established per-combo damage budget while allowing distinct
      // source windows to contact each victim separately. Critical is source 1.5x.
-     let base=(if finisher{12.0}else{s.damage})*rig_combo::damage_multiplier(s.spec.code)/s.spec.windows.len()as f32;
+     // Manual attributed damage does not read the attacker's native Strength modifier.
+      // Apply only the verified source Angry Steve awakening's actual effect once.
+      let awakening=legendary.npc_strength_bonus(h,o);
+      let base=((if finisher{12.0}else{s.damage})+awakening)*rig_combo::damage_multiplier(s.spec.code)/s.spec.windows.len()as f32;
      let primary=s.window_open(i,now)&&visible_within(h,o,t,rig_combo::reach(s.sig.style)+0.35)&&(!rig_combo::kick(s.spec.code)||kick_target(h,o,t))
        &&target_box.is_some_and(|bb|rig_hitbox::contact(s.spec.code,i,age as f32,at,old,facing,scale,bb));
      let mut victims=Vec::new();

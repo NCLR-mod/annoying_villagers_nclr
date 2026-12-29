@@ -17,7 +17,7 @@ impl Role{
   Self::Mage=>"annoying_villagers_nclr:entity/recolored/bedrock_illager_mage",
   Self::Igniter=>"annoying_villagers_nclr:entity/recolored/bedrock_illager_igniter",
   Self::IllagerGuard=>"annoying_villagers_nclr:entity/recolored/bedrock_illager_guard",_=>return None})}
- pub fn head_shell(self)->bool{matches!(self,Self::Plain|Self::RedZombie|Self::TrainedZombie|Self::Fudge|Self::Dinnerbone)}
+ pub fn head_shell(self)->bool{matches!(self,Self::Plain|Self::RedZombie|Self::TrainedZombie|Self::Fudge)}
 }
 const GOLD:&str="block/gold_block";
 const EMERALD:&str="block/emerald_block";
@@ -60,12 +60,20 @@ pub fn head(role:Role,d:&mut dyn BlockEntityDrawContext,t:u32){
    box_(d,WHITE,[-4.5,23.7,-3.7],[-3.2,31.3,4.6],t);
    box_(d,WHITE,[3.2,23.7,-3.7],[4.5,31.3,4.6],t);
    box_(d,WHITE,[-3.2,30.1,3.7],[3.2,31.4,4.6],t);
-   for x in [-2.75,0.75]{
-    d.unlit(true);
-    box_(d,"block/redstone_block",[x,27.2,4.02],[x+2.,28.8,4.32],0xff2d29);
-    box_(d,WHITE,[x+0.55,27.6,4.33],[x+1.45,28.5,4.42],0xffc7bb);
-    d.unlit(false);
+   // Episode 42: the eyes are narrow orange-red lights inside the black
+   // face, not white Herobrine-sized eyes. Keep them within the open hood.
+   d.unlit(true);
+   for x in [-2.8,0.8]{
+    box_(d,"block/redstone_block",[x,27.65,4.02],[x+2.,28.28,4.16],0xff4b29);
    }
+   d.unlit(false);
+  },
+  Role::Dinnerbone=>{
+   // Ep42: black flat-brim top hat above the head, independent of the
+   // upside-down body pose. The visual pivot includes the brim and crown.
+   box_(d,BLACK,[-5.15,31.8,-5.15],[5.15,32.65,5.15],t);
+   box_(d,BLACK,[-3.65,32.65,-3.65],[3.65,35.25,3.65],t);
+   box_(d,DARK,[-3.71,32.7,-3.71],[3.71,33.2,3.71],tint_with(0x454545,t));
   },
   Role::Notch=>{
    // Black beard modeled into the jaw rather than a Steve hair recolour.
@@ -138,9 +146,32 @@ pub fn arm(role:Role,d:&mut dyn BlockEntityDrawContext,x0:f32,x1:f32,t:u32){
   _=>{}
  }
 }
-// Joe retains the cubic pufferfish silhouette, but uses independently posed
-// solid fins, dorsal spikes, enlarged bright eyes and a custom mouth rather
-// than a stock mesh or a mere palette swap. Scale follows its existing skill.
+// Ep46's Joe is the recognizable large vanilla pufferfish silhouette with
+// rectangular white eyes, small pupils, cream belly and a square mouth.
+// Use the existing 32x32 pufferfish atlas (SDK UV units are 16 per sprite),
+// not the previous 16-pixel partial map or blocks of gold and sand.
+const JOE_TEX:&str="annoying_villagers_nclr:entity/recolored/animation_joe";
+fn joe_body_uv()->[[f32;4];6]{
+ [[16.,0.,24.,8.],[8.,0.,16.,8.],[24.,8.,32.,16.],[8.,8.,16.,16.],
+  [0.,8.,8.,16.],[16.,8.,24.,16.]].map(|r|r.map(|v|v/2.))
+}
+fn fish_piece(d:&mut dyn BlockEntityDrawContext,lo:[f32;3],hi:[f32;3],uv:[f32;4],t:u32){
+ let _=d.cube(lo,hi,[Some(CubeFace::new(JOE_TEX).with_uv(uv));6],t);
+}
+fn joe_face(d:&mut dyn BlockEntityDrawContext,awake:bool,t:u32){
+ // The eye white spans the body face horizontally. The small pupils vanish
+ // when inflated, preserving the original glowing eyes rather than gold.
+ for (x,pupil) in [(-4.10,-3.35),(1.10,3.07)]{
+  if awake{d.unlit(true);}
+  box_(d,WHITE,[x,7.7,5.013],[x+3.,9.5,5.13],if awake{0xfff6cb}else{t});
+  if awake{d.unlit(false);}else{
+   box_(d,BLACK,[pupil,8.25,5.135],[pupil+0.72,9.03,5.19],t);
+  }
+ }
+ // Square open mouth at the middle of the cream lower face, with the
+ // darker native fish UV pixel. No thin smiling/sand-block overlay.
+ fish_piece(d,[-1.02,5.4,5.014],[1.02,7.12,5.12],[5.5,5.5,6.5,6.],t);
+}
 pub struct Joe;
 impl EntityRenderer for Joe{
  fn submit(&self,e:&EntityRenderState,d:&mut dyn BlockEntityDrawContext)->Result<(),String>{
@@ -150,35 +181,24 @@ impl EntityRenderer for Joe{
   d.push();d.rotate_about([0.,1.,0.],-l.body_rot,[0.;3]);d.scale([size;3]);
   d.translate([0.,0.025+(e.age*0.12).sin()*0.025,0.]);
   if l.death_time>0.{d.rotate_about([0.,0.,1.],(l.death_time/20.).clamp(0.,1.).sqrt()*90.,[0.,0.3,0.]);}
-  // Body dimensions 10x10 texels fit the original 0.8x0.8 collision box.
-  let tex="annoying_villagers_nclr:entity/recolored/animation_joe";
-  let faces=[[0.,4.,4.,8.],[4.,0.,8.,4.],[8.,4.,12.,8.],[4.,4.,8.,8.],[0.,4.,4.,8.],[12.,4.,16.,8.]].map(|uv|Some(CubeFace::new(tex).with_uv(uv)));
-  let _=d.cube([-5.,1.,-5.],[5.,11.,5.],faces,t);
-  // Solid pale underside and tawny dorsal ridges, direct native block texels.
-  box_(d,"block/sand",[-5.02,1.,-5.02],[5.02,4.7,5.02],tint_with(0xffd997,t));
-  for x in [-3.,0.,3.]{
-   box_(d,GOLD,[x-0.65,11.,-3.2],[x+0.65,12.4,-1.5],t);
-   box_(d,GOLD,[x-0.65,11.,1.5],[x+0.65,12.4,3.2],t);
-   box_(d,GOLD,[x-0.62,5.5,-6.0],[x+0.62,7.,-5.],t);
+  let _=d.cube([-5.,1.,-5.],[5.,11.,5.],joe_body_uv().map(|uv|Some(CubeFace::new(JOE_TEX).with_uv(uv))),t);
+  // Individual spikes on dorsal, rear, side and lower edges. All use the
+  // real fish atlas's golden/cream stripe, not shiny gold block material.
+  let gold=[4.,0.5,5.,1.5];let cream=[8.5,1.,9.5,2.];
+  for x in [-3.5,0.,3.5]{
+   for z in [-3.25,3.25]{fish_piece(d,[x-0.64,11.,z-0.64],[x+0.64,12.55,z+0.64],gold,t);}
+   fish_piece(d,[x-0.58,5.7,-6.25],[x+0.58,7.15,-5.],gold,t);
+   fish_piece(d,[x-0.48,0.2,-3.3],[x+0.48,1.,-2.3],cream,t);
+   fish_piece(d,[x-0.48,0.2,2.3],[x+0.48,1.,3.3],cream,t);
   }
-  let flap=(e.age*0.65).sin()*30.;
-  for sign in [-1.,1.]{
-   d.push();d.rotate_about([0.,0.,1.],flap*sign,[sign*0.3125,0.35,0.]);
-   let (x0,x1)=if sign<0.{(-6.2,-5.)}else{(5.,6.2)};
-   box_(d,GOLD,[x0,4.5,-0.9],[x1,7.2,1.1],t);
-   d.pop();
+  for side in [-1.,1.]{
+   let (x0,x1)=if side<0.{(-6.15,-5.)}else{(5.,6.15)};
+   for z in [-3.,3.]{fish_piece(d,[x0,7.0,z-0.62],[x1,8.2,z+0.62],gold,t);}
+   fish_piece(d,[x0,2.0,-3.],[x1,3.05,-1.8],cream,t);
+   d.push();d.rotate_about([0.,0.,1.],(e.age*0.65).sin()*30.*side,[side*0.3125,0.35,0.]);
+   fish_piece(d,[x0,4.5,-0.9],[x1,7.2,1.1],gold,t);d.pop();
   }
-  for x in [-3.4,0.8]{
-   box_(d,BLACK,[x,7.0,5.02],[x+2.6,9.4,5.32],t);
-   if l.scale>1.5{
-    d.unlit(true);box_(d,WHITE,[x+0.34,7.36,5.33],[x+2.26,9.05,5.43],0xfff8d4);d.unlit(false);
-   }else{
-    box_(d,WHITE,[x+0.29,7.36,5.33],[x+2.31,9.05,5.43],t);
-    let pupil=if x<0.{x+0.38}else{x+1.30};
-    box_(d,BLACK,[pupil,7.55,5.44],[pupil+0.85,8.85,5.49],t);
-   }
-  }
-  box_(d,DARK,[-1.1,4.85,5.03],[1.1,5.85,5.35],t);
+  joe_face(d,l.scale>1.5,t);
   d.pop();Ok(())
  }
 }
@@ -198,6 +218,15 @@ mod geometry_tests{
   }
   fn unlit(&mut self,on:bool){self.lit=on;}
  }
+ #[test]fn joe_uses_real_atlas_and_reference_eyes(){
+  let uv=joe_body_uv();assert_eq!(uv[0],[8.,0.,12.,4.]);assert_eq!(uv[3],[4.,4.,8.,8.]);
+  assert!(uv.iter().all(|r|r[0]>=0.&&r[1]>=0.&&r[2]<=16.&&r[3]<=16.&&r[0]<r[2]&&r[1]<r[3]));
+  let mut idle=Rec::default();joe_face(&mut idle,false,0xffffff);
+  assert_eq!(idle.boxes.iter().filter(|(_,_,t)|t==BLACK).count(),2);
+  assert_eq!(idle.boxes.iter().filter(|(_,_,t)|t==WHITE).count(),2);
+  let mut enraged=Rec::default();joe_face(&mut enraged,true,0xffffff);
+  assert_eq!(enraged.boxes.iter().filter(|(_,_,t)|t==BLACK).count(),0);assert!(!enraged.lit);
+ }
  #[test]fn independent_model_parts_are_submitted(){
   let mut a=Rec::default();head(Role::Mustard,&mut a,0xffffff);body(Role::Mustard,&mut a,0xffffff);arm(Role::Mustard,&mut a,-8.,-4.,0xffffff);
   assert!(a.boxes.len()>=4);assert!(a.boxes.iter().any(|(p,q,_)|p[2]>3. && q[2]>5.));
@@ -205,6 +234,8 @@ mod geometry_tests{
   assert!(!a.boxes.iter().any(|(_,_,t)|t==GOLD));
   let mut k=Rec::default();head(Role::King,&mut k,0xffffff);assert!(k.boxes.iter().any(|(_,q,t)|q[1]>34.&&t==EMERALD));
   let mut e=Rec::default();head(Role::Entity303,&mut e,0xffffff);assert!(!e.lit);assert_eq!(e.boxes.iter().filter(|(_,_,t)|t=="block/redstone_block").count(),2);
+  let mut d=Rec::default();head(Role::Dinnerbone,&mut d,0xffffff);assert!(d.boxes.iter().any(|(p,q,tex)|p[1]>32.&&q[1]>35.&&tex==BLACK));
+  assert!(d.boxes.iter().any(|(p,q,tex)|p[0]< -5.&&q[0]>5.&&tex==BLACK));
   let mut b=Rec::default();head(Role::Boop,&mut b,0xffffff);body(Role::Boop,&mut b,0xffffff);assert_ne!(a.boxes,b.boxes);
  }
 }

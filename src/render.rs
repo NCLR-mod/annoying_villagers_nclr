@@ -544,7 +544,9 @@ impl EntityRenderer for SkinRenderer {
         draw.rotate_about([0., 1., 0.], twist * 0.48+combo.map_or(0.,|m|m.body_yaw), [0., 0.8, 0.]);
         draw.rotate_about([1., 0., 0.], -weight * 6.+combo.map_or(0.,|m|m.body_pitch), [0., 0.8, 0.]);
         draw.scale([size; 3]);
-        if self.role==super::character_visuals::Role::Dinnerbone{draw.rotate_about([0.,0.,1.],180.,[0.,1.,0.]);}
+        // Inverted model includes the 35.25-pixel hat. A half-height pivot
+        // keeps the brim/crown clear of the floor, including at scaled size.
+        if self.role==super::character_visuals::Role::Dinnerbone{draw.rotate_about([0.,0.,1.],180.,[0.,1.125,0.]);}
         if l.death_time > 0.0 {
             draw.rotate_about(
                 [0., 0., 1.],

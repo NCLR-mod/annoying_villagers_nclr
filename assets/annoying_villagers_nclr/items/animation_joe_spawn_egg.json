@@ -1,6 +1,6 @@
 {
   "model": {
     "type": "minecraft:model",
-    "model": "minecraft:item/pufferfish_spawn_egg"
+    "model": "annoying_villagers_nclr:item/animation_joe_spawn_egg"
   }
 }

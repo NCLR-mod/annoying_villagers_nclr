@@ -6,6 +6,20 @@ ref,source,out=map(pathlib.Path,sys.argv[1:4])
 mapping={int(code):name for code,name in re.findall(r'\bspec\((\d+),[^\n]*?//\s*([A-Z0-9_]+)',source.read_text())}
 assert mapping
 mapping[54] = "POINT_LEFT_HAND_TOWARD"  # NPC combat rod source animation
+# Stable reaction wire IDs; these are not combat attack-window specs.
+mapping.update({48:"HIT_BACKWARD",49:"HIT_LEFT",50:"HIT_RIGHT",
+                51:"KNOCKDOWN_FORWARD",55:"KNOCKDOWN_BACKWARD",
+                56:"KNOCKDOWN_LEFT",57:"KNOCKDOWN_RIGHT",
+                58:"SUPER_KNOCK_BACK",59:"LANDING"})
+source_url="https://github.com/PlaIsMe/AnnoyingLib/tree/d9aadbfe012bc4f3387ffe63e817ea42ec28b598/src/main/java/com/pla/annoyingvillagers/rig/pose/generated"
+# A partial source fetch can extend the already verified, same-commit tracks.
+# The full mode remains reproducible from all original generated Java classes.
+seed=None
+if "--extend" in sys.argv[4:]:
+ seed=json.loads(out.read_text())
+ assert seed["source"]==source_url and seed["license"]=="GPL-3.0-only"
+ assert all(mapping[int(k)]==name for k,name in seed["animation_codes"].items())
+ assert set(seed["animations"])==set(seed["animation_codes"].values())
 poses={}
 for f in ref.glob('*.java'):
  s=f.read_text(encoding='utf-8')
@@ -24,8 +38,12 @@ for f in ref.glob('*.java'):
     return vals
    tracks[anchor]={'position':parse(pos),'rotation':parse(rot)}
   if tracks:poses[name]=tracks
+if seed:
+ for name,tracks in seed["animations"].items():
+  assert name not in poses or poses[name]==tracks,("existing source track differs",name)
+  poses[name]=tracks
 missing={k:v for k,v in mapping.items() if v not in poses}
 print('parsed',len(poses),'animation names; normal code count',len(mapping),'missing',missing)
 if missing: sys.exit(1)
-out.write_text(json.dumps({'source':'https://github.com/PlaIsMe/AnnoyingLib/tree/d9aadbfe012bc4f3387ffe63e817ea42ec28b598/src/main/java/com/pla/annoyingvillagers/rig/pose/generated','license':'GPL-3.0-only','animation_codes':mapping,'animations':{name:poses[name] for name in sorted(set(mapping.values()))}},ensure_ascii=False,separators=(',',':'))+'\n')
+out.write_text(json.dumps({'source':source_url,'license':'GPL-3.0-only','animation_codes':mapping,'animations':{name:poses[name] for name in sorted(set(mapping.values()))}},ensure_ascii=False,separators=(',',':'))+'\n')
 print('source JSON bytes',out.stat().st_size,'tracks',sum(len(poses[n]) for n in set(mapping.values())))

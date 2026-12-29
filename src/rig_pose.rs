@@ -113,7 +113,7 @@ fn root(code:u8,tick:f32)->Option<[f32;3]>{
  let forward=start[2]-min>=max-start[2];
  let mut z=start[2];
  for i in 0..n{let(t,v)=key(at,i)?;if t>time{break}z=if forward{z.min(v[2])}else{z.max(v[2])};}
- let mut v=track(at,n,time)?;if !super::rig_combo::dodge(code){v[2]=if forward{z.min(v[2])}else{z.max(v[2])};}Some(v)
+ let mut v=track(at,n,time)?;if !super::rig_combo::dodge(code)&&!super::poses::authored_reaction(code){v[2]=if forward{z.min(v[2])}else{z.max(v[2])};}Some(v)
 }
 pub fn root_delta(code:u8,previous:f32,current:f32,forward:[f64;2])->Option<[f64;3]>{
  if !previous.is_finite()||!current.is_finite()||current<previous{return None}
@@ -160,4 +160,31 @@ pub fn closing_distance(code:u8,end:u8)->f64{
  assert!((a.get(Anchor::LeftArm).rot[0]+144.325).abs()<0.001);
  assert!((b.get(Anchor::LeftArm).rot[0]+89.605).abs()<0.001);
  assert!((a.get(Anchor::LeftHand).rot[0]+92.055).abs()<0.001);
+}
+
+#[test]fn original_reaction_clips_have_distinct_source_tracks(){
+ use super::poses::*;
+ for code in [STUN_BACK,STUN_LEFT,STUN_RIGHT,STUN_DOWN,STUN_DOWN_BACK,STUN_DOWN_LEFT,STUN_DOWN_RIGHT,STUN_SUPER,STUN_LANDING]{
+  let frame=sample(code,0.).unwrap();
+  assert!(frame.get(Anchor::Body).pos.iter().all(|v|v.is_finite()));
+  assert!(sample(code,10.).is_some());
+ }
+ let first=sample(STUN_BACK,0.).unwrap().get(Anchor::Body);
+ assert!((first.rot[0]+20.31).abs()<0.001);
+ let left=sample(STUN_DOWN_LEFT,78.).unwrap().get(Anchor::Body);
+ let right=sample(STUN_DOWN_RIGHT,78.).unwrap().get(Anchor::Body);
+ assert!((left.pos[0]-87.81).abs()<0.001 && (right.pos[0]+87.81).abs()<0.001);
+ let back=sample(STUN_DOWN_BACK,47.).unwrap().get(Anchor::Body);
+ let forward=sample(STUN_DOWN,78.).unwrap().get(Anchor::Body);
+ assert!((back.pos[2]-14.371).abs()<0.001 && (forward.pos[2]+84.438).abs()<0.001);
+ assert!((sample(STUN_LANDING,0.).unwrap().get(Anchor::Body).rot[0]-67.921).abs()<0.001);
+ assert!((sample(STUN_SUPER,0.).unwrap().get(Anchor::Body).rot[0]-302.349).abs()<0.001);
+ // Sideways source displacements are mirrored. Unlike an attack, a hit
+ // reaction's authored recovery may reverse its root motion.
+ let l=root_delta(STUN_DOWN_LEFT,0.,1.,[0.,1.]).unwrap();
+ let r=root_delta(STUN_DOWN_RIGHT,0.,1.,[0.,1.]).unwrap();
+ assert!(l[0]>0.&&r[0]<0.&& (l[0]+r[0]).abs()<0.001);
+ let mut last=0.;let mut reversed=false;
+ for t in 1..=21{let d=root_delta(STUN_BACK,(t-1)as f32,t as f32,[0.,1.]);if let Some(d)=d{if last*d[2]<0.{reversed=true}last=d[2];}}
+ assert!(reversed);
 }

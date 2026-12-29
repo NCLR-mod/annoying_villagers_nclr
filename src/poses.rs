@@ -42,6 +42,13 @@ pub const STUN_DOWN:u8=51;
 pub const NULL_CHARGE:u8=52;
 pub const STUN_FLINCH:u8=53;
 pub const ROD_CAST:u8=54;
+// Authored hit/knockdown/landing clips; free wire codes below combo range.
+pub const STUN_DOWN_BACK:u8=55;
+pub const STUN_DOWN_LEFT:u8=56;
+pub const STUN_DOWN_RIGHT:u8=57;
+pub const STUN_SUPER:u8=58;
+pub const STUN_LANDING:u8=59;
+pub fn authored_reaction(code:u8)->bool{matches!(code,STUN_BACK|STUN_LEFT|STUN_RIGHT|STUN_DOWN|STUN_DOWN_BACK|STUN_DOWN_LEFT|STUN_DOWN_RIGHT|STUN_SUPER|STUN_LANDING)}
 pub const EAT: u8 = 3;
 pub const PARRY: u8 = 4;
 pub const PEARL: u8 = 5;
@@ -76,7 +83,7 @@ fn duration(action:u8)->Option<i64>{
         BLUE_TRANSFORM|BLUE_DEATH=>35,KNOCKED=>70,WARDEN_BITE=>24,WARDEN_BURROW=>110,
         ARMS_ONE|ARMS_RUN=>40,ARMS_TWO=>43,ARMS_THREE=>37,ARMS_AIR=>33,
         ARMS_GUARD_START|ARMS_FINISH=>10,ARMS_GUARD=>30,
-        STUN_BACK=>21,STUN_LEFT=>19,STUN_RIGHT=>17,STUN_DOWN=>78,NULL_CHARGE=>60,STUN_FLINCH=>8,
+        STUN_BACK=>21,STUN_LEFT=>19,STUN_RIGHT=>17,STUN_DOWN|STUN_DOWN_LEFT|STUN_DOWN_RIGHT=>78,STUN_DOWN_BACK=>47,STUN_SUPER=>50,STUN_LANDING=>17,NULL_CHARGE=>60,STUN_FLINCH=>8,
         ROD_CAST=>10,CLEAR=>0,BLOCK|PARRY=>10,STRIKE|PEARL=>7,_=>return None,
     })
 }
@@ -346,4 +353,15 @@ pub fn sync_server(host:&mut dyn ServerHost,tick:u64){
         let late=accept_frame(Some(f),packet(70,1,1),200,9).unwrap();
         assert!(active(late.start,200,late.action).is_none());
     }
+}
+
+#[test]fn source_reaction_wire_duration_matches_actual_clip(){
+ for (code,ticks) in [(STUN_BACK,21),(STUN_LEFT,19),(STUN_RIGHT,17),(STUN_DOWN,78),(STUN_DOWN_BACK,47),(STUN_DOWN_LEFT,78),(STUN_DOWN_RIGHT,78),(STUN_SUPER,50),(STUN_LANDING,17)]{
+  assert!(authored_reaction(code));assert_eq!(duration(code),Some(ticks));
+  let stamp=Stamp{uuid:10,dimension:20,seq:30,elapsed:(ticks-1)as u16};
+  let packet=Packet{id:1,action:code,stamp:Some(stamp)};
+  assert_eq!(decode(&encode(packet)),Some(packet));
+  let too_late=Packet{stamp:Some(Stamp{elapsed:ticks as u16,..stamp}),..packet};
+  assert!(decode(&encode(too_late)).is_none());
+ }
 }

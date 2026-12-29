@@ -7,11 +7,12 @@ const MARK:&str="av_rig_stun_v1_";
 const MAX:usize=24;
 const COMBO_HITS:u8=3;const COMBO_WINDOW:u64=40;const FLINCH_TICKS:u64=8;const FLINCH_IMMUNITY:u64=30;
 const MAX_STREAKS:usize=192;
-#[derive(Clone,Copy,Debug,PartialEq,Eq)]enum Reaction{Backward,Left,Right,Down,Super,Landing,Flinch}
+#[derive(Clone,Copy,Debug,PartialEq,Eq)]enum Reaction{Backward,Left,Right,Down,DownBack,DownLeft,DownRight,Super,Landing,Flinch}
 impl Reaction{
- fn spec(self)->(u64,u8,bool){match self{Self::Backward=>(21,super::poses::STUN_BACK,false),Self::Left=>(19,super::poses::STUN_LEFT,false),Self::Right=>(17,super::poses::STUN_RIGHT,false),Self::Down=>(78,super::poses::STUN_DOWN,true),Self::Super=>(50,super::poses::STUN_DOWN,true),Self::Landing=>(17,super::poses::STUN_BACK,false),Self::Flinch=>(FLINCH_TICKS,super::poses::STUN_FLINCH,false)}}
+ fn spec(self)->(u64,u8,bool){match self{Self::Backward=>(21,super::poses::STUN_BACK,false),Self::Left=>(19,super::poses::STUN_LEFT,false),Self::Right=>(17,super::poses::STUN_RIGHT,false),Self::Down=>(78,super::poses::STUN_DOWN,true),Self::DownBack=>(47,super::poses::STUN_DOWN_BACK,true),Self::DownLeft=>(78,super::poses::STUN_DOWN_LEFT,true),Self::DownRight=>(78,super::poses::STUN_DOWN_RIGHT,true),Self::Super=>(50,super::poses::STUN_SUPER,true),Self::Landing=>(17,super::poses::STUN_LANDING,false),Self::Flinch=>(FLINCH_TICKS,super::poses::STUN_FLINCH,false)}}
 }
-#[derive(Clone,Copy)]struct Stun{uuid:u128,until:i64,chain:u8,pose:Reaction}
+#[derive(Clone,Copy)]struct Motion{level:LevelRef,forward:[f64;2],last:i64}
+#[derive(Clone,Copy)]struct Stun{uuid:u128,until:i64,chain:u8,pose:Reaction,motion:Option<Motion>}
 #[derive(Clone)]struct Critical{owner:u128,kind:String,tick:u64}
 #[derive(Clone)]struct Hit{id:u32,kind:String,critical:Option<(u32,u128)>,rig_critical:Option<u128>,fall:bool,attacker:Option<u32>,tick:u64}
 #[derive(Clone,Copy,Default)]struct Streak{attacker:u128,first:u64,last:u64,count:u8,immune_until:u64}
@@ -35,7 +36,45 @@ fn marked(h:&dyn Host,e:EntityRef)->bool{e.tags(h).is_some_and(|t|t.iter().any(|
 fn restore(h:&mut dyn ServerHost,e:EntityRef){
  if !marked(h,e){return}if let Some(m)=h.mob(e){let _=m.set_no_ai(h,false);}for s in e.tags(h).unwrap_or_default().iter().filter(|s|s.starts_with(MARK)){let _=e.remove_tag(h,s);}super::poses::send(h,e,super::poses::CLEAR);
 }
-fn next_reaction(chain:u8,previous:Option<Reaction>,roll:bool)->Reaction{match chain{1=>Reaction::Backward,2=>if roll{Reaction::Left}else{Reaction::Right},3=>if previous==Some(Reaction::Left){Reaction::Right}else{Reaction::Left},_=>Reaction::Down}}
+fn stable_reaction(old:Option<Reaction>,forced:Option<Reaction>)->bool{
+ old.is_some_and(|s|s.spec().2||matches!(s,Reaction::Landing|Reaction::Flinch)) ||
+ (forced==Some(Reaction::Landing)&&old.is_some())
+}
+fn knockdown_roll(roll:u8)->Reaction{match roll%4{0=>Reaction::DownLeft,1=>Reaction::DownRight,2=>Reaction::DownBack,_=>Reaction::Down}}
+fn next_reaction(chain:u8,previous:Option<Reaction>,roll:u8)->Reaction{match chain{1=>Reaction::Backward,2=>if roll%2==0{Reaction::Left}else{Reaction::Right},3=>if previous==Some(Reaction::Left){Reaction::Right}else{Reaction::Left},_=>knockdown_roll(roll)}}
+fn motion_forward(h:&dyn Host,e:EntityRef)->[f64;2]{
+ let v=e.view_vector(h).map(|v|[v[0],v[2]]).filter(|f|f.iter().all(|v|v.is_finite())&&f[0].hypot(f[1])>0.001);
+ v.unwrap_or_else(||e.body_yaw(h).filter(|v|v.is_finite()).map(|v|{let a=f64::from(v).to_radians();[-a.sin(),a.cos()]}).unwrap_or([0.,1.]))
+}
+// A source reaction has authored local X/Z root movement; the sprite
+// subtracts it from each limb. Apply it once per actual server game tick,
+// never catch up missed ticks, and stop at loaded collision/ground bounds.
+fn reaction_step(h:&mut dyn ServerHost,e:EntityRef,level:LevelRef,delta:[f64;3]){
+ if e.is_passenger(h)==Some(true)||e.vehicle(h).is_some(){return}
+ let (Some(at),Some(bb))=(e.position(h),e.bounding_box(h))else{return};
+ let d=delta[0].hypot(delta[2]);if !d.is_finite()||d<0.001||d>0.551{return}
+ let n=(d/0.12).ceil() as usize;let grounded=e.on_ground(h)==Some(true);
+ let mut dst=at;
+ for i in 1..=n{
+  let v=delta.map(|x|x*i as f64/n as f64);
+  let q=[at[0]+v[0],at[1],at[2]+v[2]];
+  let b=[bb[0][0]+v[0]+0.001,bb[0][1]+0.001,bb[0][2]+v[2]+0.001,bb[1][0]+v[0]-0.001,bb[1][1]-0.001,bb[1][2]+v[2]-0.001];
+  let floor=[b[0]+0.02,at[1]-0.35,b[2]+0.02,b[3]-0.02,at[1],b[5]-0.02];
+  let loaded=[(b[0],b[2]),(b[0],b[5]),(b[3],b[2]),(b[3],b[5])].into_iter().all(|(x,z)|level.is_loaded(h,[x.floor()as i32,at[1].floor()as i32,z.floor()as i32]));
+  if !loaded||level.has_collisions(h,b)!=Some(false)||(grounded&&level.has_collisions(h,floor)!=Some(true)){break}
+  dst=q;
+ }
+ if super::dist2(at,dst)>0.000001{let velocity=e.velocity(h);if e.teleport_to(h,dst,None)&&!grounded{if let Some(v)=velocity{let _=e.set_velocity(h,[0.,v[1],0.]);}}}
+}
+fn reaction_interval(start:i64,until:i64,last:i64,now:i64)->Option<(f32,f32)>{
+ if now<=last||now<=start||now>until{return None}
+ let elapsed=now.saturating_sub(start);
+ Some(((elapsed-1)as f32,elapsed as f32))
+}
+fn elapsed_step(stun:Stun,now:i64)->Option<(f32,f32)>{
+ let m=stun.motion?;let duration=stun.pose.spec().0 as i64;
+ reaction_interval(stun.until.saturating_sub(duration),stun.until,m.last,now)
+}
 impl Stuns{
  pub fn reset(&self){if let Ok(mut s)=self.0.lock(){*s=State::default()}}
  pub fn join(&self,e:&EntityJoinLevelEvent<'_>){if e.loaded_from_disk&&(supported(e.kind)||combo_supported(e.kind)){if let Ok(mut s)=self.0.lock(){if s.cleanup.len()<128{s.cleanup.push_back(e.entity)}}}}
@@ -69,20 +108,24 @@ impl Stuns{
   })
  }
  pub fn react(&self,h:&mut dyn ServerHost,e:EntityRef){self.apply(h,e,None);}
- pub fn knockdown(&self,h:&mut dyn ServerHost,e:EntityRef,strong:bool){self.apply(h,e,Some(if strong{Reaction::Super}else{Reaction::Down}));}
+ pub fn knockdown(&self,h:&mut dyn ServerHost,e:EntityRef,strong:bool){
+  let roll=e.level(h).and_then(|l|l.with_random(h,|r|r.next_int_bound(4).unwrap_or(3))).unwrap_or(3)as u8;
+  self.apply(h,e,Some(if strong{Reaction::Super}else{knockdown_roll(roll)}));
+ }
  fn apply(&self,h:&mut dyn ServerHost,e:EntityRef,forced:Option<Reaction>){
   if !super::kind_of(h,e).is_some_and(|k|supported(&k)||forced==Some(Reaction::Flinch)&&combo_supported(&k))||e.is_alive(h)!=Some(true)||e.is_passenger(h)==Some(true){return}
   let (Some(m),Some(l),Some(level),Some(uuid))=(h.mob(e),h.living(e),e.level(h),e.uuid(h))else{return};let Some(now)=level.game_time(h)else{return};
   let old=self.0.lock().ok().and_then(|s|s.active.get(&e.id()).copied()).filter(|s|s.uuid==uuid);
-  if old.is_some_and(|s|s.pose.spec().2||matches!(s.pose,Reaction::Landing|Reaction::Flinch))||old.is_none()&&(m.no_ai(h)!=Some(false)||!self.0.lock().is_ok_and(|s|s.active.len()<MAX)){return}
+  if stable_reaction(old.map(|s|s.pose),forced)||old.is_none()&&(m.no_ai(h)!=Some(false)||!self.0.lock().is_ok_and(|s|s.active.len()<MAX)){return}
   let chain=if matches!(forced,Some(Reaction::Landing|Reaction::Flinch)){1}else if forced.is_some(){4}else{old.map(|o|o.chain.saturating_add(1)).unwrap_or(1)};
-  let kind=forced.unwrap_or_else(||next_reaction(chain,old.map(|s|s.pose),level.with_random(h,|r|r.next_boolean()).unwrap_or(false)));
+  let kind=forced.unwrap_or_else(||next_reaction(chain,old.map(|s|s.pose),level.with_random(h,|r|r.next_int_bound(4).unwrap_or(3)).unwrap_or(3)as u8));
   let (duration,pose,_)=kind.spec();let until=now.saturating_add(duration as i64);let marker=tag(until);let tags=e.tags(h).unwrap_or_default();
   if !tags.contains(&marker)&&!e.add_tag(h,&marker){return}
   if m.no_ai(h)!=Some(true)&&!m.set_no_ai(h,true){let _=e.remove_tag(h,&marker);return}
   for t in tags.iter().filter(|s|s.starts_with(MARK)&&**s!=marker){let _=e.remove_tag(h,t);}
   if l.used_item_hand(h).is_some(){let _=l.release_using_item(h);}let _=m.stop(h);let _=m.set_target(h,None);let _=e.set_velocity(h,[0.;3]);
-  if let Ok(mut s)=self.0.lock(){s.active.insert(e.id(),Stun{uuid,until,chain,pose:kind});}super::poses::send(h,e,pose);
+  let motion=super::poses::authored_reaction(pose).then(||Motion{level,forward:motion_forward(h,e),last:now});
+  if let Ok(mut s)=self.0.lock(){s.active.insert(e.id(),Stun{uuid,until,chain,pose:kind,motion});}super::poses::send(h,e,pose);
  }
  fn flinch(&self,h:&mut dyn ServerHost,e:EntityRef,attacker:EntityRef,tick:u64){
   let (Some(u),Some(a),Some(kind))=(e.known_uuid(h),attacker.known_uuid(h),super::kind_of(h,e))else{return};
@@ -98,7 +141,7 @@ impl Stuns{
   if !trigger{return}
   if kind=="minecraft:player"{
    let (Some(l),Some(level))=(h.living(e),e.level(h))else{return};let Some(now)=level.game_time(h)else{return};
-   let admit=self.0.lock().is_ok_and(|mut s|{if s.active.len()>=MAX{return false}s.active.insert(e.id(),Stun{uuid:u,until:now+FLINCH_TICKS as i64,chain:1,pose:Reaction::Flinch});true});
+   let admit=self.0.lock().is_ok_and(|mut s|{if s.active.len()>=MAX{return false}s.active.insert(e.id(),Stun{uuid:u,until:now+FLINCH_TICKS as i64,chain:1,pose:Reaction::Flinch,motion:None});true});
    if !admit{return}
    if l.used_item_hand(h).is_some(){let _=l.release_using_item(h);}
    if l.effects(h).is_some_and(|v|!v.iter().any(|f|f.id.id(h)=="minecraft:slowness")){super::story::effect(h,e,"minecraft:slowness",FLINCH_TICKS as i32,2);}
@@ -111,7 +154,17 @@ impl Stuns{
   for id in cleanup{if !active.contains_key(&id){if let Some(e)=h.entity(id).filter(|e|super::kind_of(h,*e).is_some_and(|k|supported(&k)||combo_supported(&k))){restore(h,e);}}}
   for (id,s) in active{
    let e=h.entity(id).filter(|e|e.known_uuid(h)==Some(s.uuid)&&e.is_alive(h)==Some(true));
-   if e.is_none_or(|e|e.level(h).and_then(|l|l.game_time(h)).is_none_or(|n|n>=s.until)){
+   let current=e.and_then(|e|e.level(h)).and_then(|l|l.game_time(h));
+   let motion_valid=e.is_some_and(|e|s.motion.is_none_or(|m|e.level(h)==Some(m.level)));
+   if let (Some(e),Some(now),Some(m))=(e,current,s.motion){
+    if motion_valid&&marked(h,e)&&h.mob(e).is_some_and(|m|m.no_ai(h)==Some(true)){
+     if let Some((from,to))=elapsed_step(s,now){
+      if let Some(delta)=super::rig_pose::root_delta(s.pose.spec().1,from,to,m.forward){reaction_step(h,e,m.level,delta);}
+      if let Ok(mut q)=self.0.lock(){if let Some(a)=q.active.get_mut(&id).filter(|a|a.uuid==s.uuid&&a.until==s.until){if let Some(m)=&mut a.motion{m.last=now;}}}
+     }
+    }
+   }
+   if !motion_valid||current.is_none_or(|n|n>=s.until){
     if let Some(e)=e{restore(h,e);}if let Ok(mut q)=self.0.lock(){q.active.remove(&id);}
    }
   }
@@ -129,7 +182,7 @@ impl Stuns{
   }
  }
 }
-#[test]fn source_reactions(){assert_eq!(Reaction::Super.spec().0,50);assert_eq!(Reaction::Down.spec().0,78);assert_eq!(next_reaction(3,Some(Reaction::Left),false),Reaction::Right);assert_eq!(next_reaction(4,None,true),Reaction::Down);assert!(!supported("annoying_villagers_nclr:shadow_herobrine"));}
+#[test]fn source_reactions(){assert_eq!(Reaction::Super.spec().0,50);assert_eq!(Reaction::Down.spec().0,78);assert_eq!(next_reaction(3,Some(Reaction::Left),1),Reaction::Right);assert_eq!(next_reaction(4,None,3),Reaction::Down);assert!(!supported("annoying_villagers_nclr:shadow_herobrine"));}
 
 #[test]fn three_real_contacts_flinch_and_immunity_is_victim_wide(){
  let mut s=Streak::default();assert!(!record_hit(&mut s,10,1));assert!(!record_hit(&mut s,10,1));
@@ -138,4 +191,32 @@ impl Stuns{
  assert!(!record_hit(&mut s,19,55));assert!(!record_hit(&mut s,19,56));assert!(record_hit(&mut s,19,57));
  let mut a=Streak::default();assert!(!record_hit(&mut a,1,0));assert!(!record_hit(&mut a,1,8));assert!(!record_hit(&mut a,2,9));assert!(!record_hit(&mut a,2,80));
  assert_eq!(Reaction::Flinch.spec().0,8);assert!(!Reaction::Flinch.spec().2);
+}
+
+#[test]fn source_knockdown_rolls_and_animation_duration_agree(){
+ use super::poses::*;
+ let expected=[(STUN_DOWN_LEFT,78),(STUN_DOWN_RIGHT,78),(STUN_DOWN_BACK,47),(STUN_DOWN,78)];
+ for (roll,(code,ticks)) in expected.into_iter().enumerate(){
+  let r=next_reaction(4,None,roll as u8);assert_eq!((r.spec().1,r.spec().0),(code,ticks));assert!(r.spec().2);
+ }
+ assert_eq!(Reaction::Super.spec(),(50,STUN_SUPER,true));
+ assert_eq!(Reaction::Landing.spec(),(17,STUN_LANDING,false));
+ assert_eq!(Reaction::Flinch.spec().0,8);
+}
+
+#[test]fn reaction_motion_is_one_actual_tick_and_never_catches_up(){
+ assert_eq!(reaction_interval(100,147,100,101),Some((0.,1.)));
+ assert_eq!(reaction_interval(100,147,101,101),None);
+ assert_eq!(reaction_interval(100,147,101,118),Some((17.,18.)));
+ assert_eq!(reaction_interval(100,147,146,147),Some((46.,47.)));
+ assert_eq!(reaction_interval(100,147,146,148),None);
+ assert_eq!(reaction_interval(100,147,100,99),None);
+}
+
+#[test]fn falling_does_not_replace_active_stun_as_in_source(){
+ assert!(!stable_reaction(None,Some(Reaction::Landing)));
+ assert!(stable_reaction(Some(Reaction::Left),Some(Reaction::Landing)));
+ assert!(stable_reaction(Some(Reaction::DownBack),None));
+ assert!(stable_reaction(Some(Reaction::Super),None));
+ assert!(!stable_reaction(Some(Reaction::Right),None));
 }

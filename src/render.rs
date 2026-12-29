@@ -281,7 +281,7 @@ impl EntityRenderStateModifier for EquipmentCapture {
         };
         // Hide the other held item for this visual draw pose only.
         if let Some(i)=bow_pose{hands[1-i]=None;}
-        if let Some((id,t))=action.filter(|(id,_)|*id==super::poses::ROD_CAST||super::rig_combo::by_code(*id).is_some()){
+        if let Some((id,t))=action.filter(|(id,_)|*id==super::poses::ROD_CAST||super::poses::authored_reaction(*id)||super::rig_combo::by_code(*id).is_some()){
             values.set("av_rig_combo".to_string(),Tag::Int(id as i32));
             values.set("av_rig_combo_tick".to_string(),Tag::Int(t));
         }
@@ -535,9 +535,9 @@ impl EntityRenderer for SkinRenderer {
         let bt=match e.values.get("av_blue_pose_tick"){Some(Tag::Int(v))=>*v as f32,_=>0.};
         draw.rotate_about([0., 1., 0.], -l.body_rot, [0.; 3]);
         if blue==super::poses::STUN_FLINCH{draw.rotate_about([1.,0.,0.],-18.*(1.-bt/8.).max(0.),[0.,0.8,0.]);}
-        if blue==super::poses::STUN_BACK{draw.rotate_about([1.,0.,0.],-16.*(1.-bt/21.).max(0.),[0.,0.8,0.]);}
-        if blue==super::poses::STUN_LEFT||blue==super::poses::STUN_RIGHT{draw.rotate_about([0.,0.,1.],if blue==super::poses::STUN_LEFT{-18.}else{18.},[0.,0.9,0.]);}
-        if blue==super::poses::STUN_DOWN{draw.rotate_about([1.,0.,0.],(bt/5.).clamp(0.,1.)*77.,[0.,0.2,0.]);}
+        if rig.is_none()&&(blue==super::poses::STUN_BACK){draw.rotate_about([1.,0.,0.],-16.*(1.-bt/21.).max(0.),[0.,0.8,0.]);}
+        if rig.is_none()&&(blue==super::poses::STUN_LEFT||blue==super::poses::STUN_RIGHT){draw.rotate_about([0.,0.,1.],if blue==super::poses::STUN_LEFT{-18.}else{18.},[0.,0.9,0.]);}
+        if rig.is_none()&&(blue==super::poses::STUN_DOWN){draw.rotate_about([1.,0.,0.],(bt/5.).clamp(0.,1.)*77.,[0.,0.2,0.]);}
         if blue==super::poses::KNOCKED{draw.rotate_about([1.,0.,0.],57.,[0.,0.35,0.]);}
         if blue==super::poses::BLUE_DEATH{draw.rotate_about([1.,0.,0.],35.,[0.,0.6,0.]);}
         if blue==super::poses::BLUE_TRANSFORM{draw.rotate_about([1.,0.,0.],8.+(bt*0.17).sin()*4.,[0.,0.7,0.]);}

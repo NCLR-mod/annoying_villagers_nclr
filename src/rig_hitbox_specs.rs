@@ -8,6 +8,7 @@ const LEFT_SPEAR:Collider=Collider{anchor:Anchor::LeftTool,half:[0.12,0.12,1.025
 const LEFT_SWORD:Collider=Collider{anchor:Anchor::LeftTool,half:[0.15,0.15,0.58],center:[0.,0.,-0.53]};
 const RIGHT_AXE:Collider=Collider{anchor:Anchor::RightTool,half:[0.26,0.27,0.55],center:[0.,0.,-0.48]};
 const RIGHT_DAGGER:Collider=Collider{anchor:Anchor::RightTool,half:[0.13,0.13,0.36],center:[0.,0.,-0.31]};
+const RIGHT_ELBOW:Collider=Collider{anchor:Anchor::RightArm,half:[0.45,0.625,0.31],center:[0.,0.38,0.]};
 const RIGHT_FIST:Collider=Collider{anchor:Anchor::RightHand,half:[0.21,0.21,0.24],center:[0.,0.,-0.12]};
 const RIGHT_FOOT:Collider=Collider{anchor:Anchor::RightLowerLeg,half:[0.22,0.18,0.28],center:[0.,0.,-0.16]};
 const RIGHT_GREATSWORD:Collider=Collider{anchor:Anchor::RightTool,half:[0.19,0.21,0.775],center:[0.,0.,-0.72]};
@@ -239,6 +240,15 @@ pub fn colliders(code:u8,index:usize)->&'static[Collider]{match(code,index){
  (247,1)=>&[LEFT_SPEAR], // BLUE_DEMON_EXTRA_ATTACK_LEGENDARY 14..16
  (248,0)=>&[RIGHT_GREATSWORD], // LEGENDARY_SWORD_EXTRA_ATTACK 10..20
  (249,0)=>&[RIGHT_GREATSWORD], // LEGENDARY_SWORD_EXTRA_ULT 11..15
+ (250,0)=>&[RIGHT_GREATSWORD], // GREATSWORD_EXTRA_ATTACK 15..25
+ (251,0)=>&[RIGHT_SWORD], // SWORD_EXTRA_ATTACK 8..13
+ (251,1)=>&[RIGHT_ELBOW], // SWORD_EXTRA_ATTACK 14..20
+ (252,0)=>&[RIGHT_LONGSWORD], // LONGSWORD_EXTRA_ATTACK 5..9
+ (253,0)=>&[RIGHT_SPEAR], // SPEAR_EXTRA_ATTACK 6..8
+ (253,1)=>&[RIGHT_SPEAR], // SPEAR_EXTRA_ATTACK 10..13
+ (253,2)=>&[RIGHT_SPEAR], // SPEAR_EXTRA_ATTACK 15..22
+ (254,0)=>&[RIGHT_ELBOW], // DAGGER_EXTRA_ATTACK 2..12
+ (255,0)=>&[RIGHT_TACHI], // TACHI_EXTRA_ATTACK 13..22
  _=>&[]
 }}
 

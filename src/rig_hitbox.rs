@@ -110,7 +110,7 @@ pub fn predicts(spec:super::rig_combo::Spec,at:V,target:V,forward:[f64;2],scale:
  assert!(!intersects(b,[[0.6,0.9,-0.8],[0.8,1.1,-0.6]]));
 }
 #[test]fn every_authorized_damage_window_has_source_geometry(){
- for code in 64..=249{if let Some(s)=super::rig_combo::by_code(code){for i in 0..s.windows.len(){assert!(!data::colliders(code,i).is_empty(),"{code}/{i}");}}}
+ for code in 64..=255{if let Some(s)=super::rig_combo::by_code(code){for i in 0..s.windows.len(){assert!(!data::colliders(code,i).is_empty(),"{code}/{i}");}}}
  // No colliders for evasive animation.
  assert!(data::colliders(178,0).is_empty());
 }
@@ -136,4 +136,16 @@ pub fn predicts(spec:super::rig_combo::Spec,at:V,target:V,forward:[f64;2],scale:
  assert!(!predicts(s,[0.;3],[0.,0.,8.],[0.,1.],1.,[[-0.31,0.,7.69],[0.31,1.8,8.31]],0.75));
  assert!(!contact(70,0,2.,[0.;3],[0.;3],[0.,1.],1.,[[-4.,-4.,-4.],[4.,4.,4.]]));
 
+}
+
+#[test]fn extra_attack_colliders_follow_source_and_can_reach(){
+ let elbow=data::colliders(251,1)[0];assert_eq!(elbow.anchor,Anchor::RightArm);assert_eq!(elbow.half,[0.45,0.625,0.31]);assert_eq!(elbow.center,[0.,0.38,0.]);
+ assert_eq!(data::colliders(254,0)[0].anchor,Anchor::RightArm);
+ for code in 250..=255{
+  let spec=super::rig_combo::by_code(code).unwrap();
+  let plausible=[0.8,1.0,1.25,1.5,1.8,2.1,2.4,2.7,3.].into_iter().any(|d|predicts(spec,[0.;3],[0.,0.,d],[0.,1.],1.,[[-0.31,0.,d-0.31],[0.31,1.8,d+0.31]],0.65));
+  assert!(plausible,"authored animation {code} cannot contact an ordinary humanoid");
+  assert!(!contact(code,0,0.,[0.;3],[0.;3],[0.,1.],1.,[[-4.,-4.,-4.],[4.,4.,4.]]));
+  assert!(!contact(code,0,100.,[0.;3],[0.;3],[0.,1.],1.,[[-4.,-4.,-4.],[4.,4.,4.]]));
+ }
 }

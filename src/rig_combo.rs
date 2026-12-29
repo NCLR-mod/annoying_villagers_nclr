@@ -222,9 +222,21 @@ const SPECIAL:&[Spec]=&[
  spec(247,Style::Blue,0,47,&[w(10,13,RIGHT),w(14,16,LEFT)]), // BLUE_DEMON_EXTRA_ATTACK_LEGENDARY
  spec(248,Style::Legendary,0,46,&[w(10,20,RIGHT)]), // LEGENDARY_SWORD_EXTRA_ATTACK
  spec(249,Style::Legendary,0,45,&[w(11,15,RIGHT)]), // LEGENDARY_SWORD_EXTRA_ULT
+ spec(250,Style::Greatsword,0,50,&[w(15,25,RIGHT)]), // GREATSWORD_EXTRA_ATTACK
+ spec(251,Style::Sword,0,33,&[w(8,13,RIGHT),w(14,20,0)]), // SWORD_EXTRA_ATTACK
+ spec(252,Style::Longsword,0,28,&[w(5,9,RIGHT)]), // LONGSWORD_EXTRA_ATTACK
+ spec(253,Style::Spear,0,26,&[w(6,8,RIGHT),w(10,13,RIGHT),w(15,22,RIGHT)]), // SPEAR_EXTRA_ATTACK
+ spec(254,Style::Dagger,0,26,&[w(2,12,0)]), // DAGGER_EXTRA_ATTACK
+ spec(255,Style::Tachi,0,41,&[w(13,22,RIGHT)]), // TACHI_EXTRA_ATTACK
 ];
 pub fn supports_kicks(style:Style)->bool{!matches!(style,Style::Legendary|Style::Obsidian|Style::DualObsidian|Style::Aegis|Style::Blue)}
-pub fn special(code:u8)->bool{(220..=249).contains(&code)}
+pub fn special(code:u8)->bool{code>=220}
+/// The source profiles include these six extra moves. Greatsword and greataxe
+/// both reference GREATSWORD_EXTRA_ATTACK. Only use them in the normal 15%
+/// special slot, never in place of a successful ultimate or another style.
+pub fn extra_spec(style:Style)->Option<Spec>{
+ by_code(match style{Style::Greatsword|Style::Greataxe=>250,Style::Sword=>251,Style::Longsword=>252,Style::Spear=>253,Style::Dagger=>254,Style::Tachi=>255,_=>return None})
+}
 pub fn heavy_spec(style:Style)->Option<Spec>{(style as usize<=12).then(||SPECIAL[style as usize])}
 pub fn approach(code:u8)->bool{(184..=219).contains(&code)}
 pub fn approach_spec(style:Style,jump:bool)->Spec{APPROACH[style as usize*2+usize::from(jump)]}
@@ -334,4 +346,17 @@ pub fn motion(spec:Spec,t:f32)->Motion{
  let both=motion(d[2],6.);assert!(both.arms.iter().all(|a|a.pitch.abs()>15.));
  for s in sequence(Style::Basic){for t in [0.,s.duration as f32]{let m=motion(*s,t);assert!(m.arms.iter().all(|a|a.pitch.abs()<0.01&&a.yaw.abs()<0.01));}}
  assert_ne!(motion(sequence(Style::Axe)[0],5.).arms[0].pitch,motion(sequence(Style::Basic)[0],5.).arms[0].pitch);
+}
+
+#[test]fn original_extra_attacks_have_exact_windows(){
+ for (style,code,duration,bounds) in [
+ (Style::Greatsword,250,50,&[(15,25)][..]),(Style::Greataxe,250,50,&[(15,25)][..]),
+ (Style::Sword,251,33,&[(8,13),(14,20)][..]),(Style::Longsword,252,28,&[(5,9)][..]),
+ (Style::Spear,253,26,&[(6,8),(10,13),(15,22)][..]),(Style::Dagger,254,26,&[(2,12)][..]),
+ (Style::Tachi,255,41,&[(13,22)][..])]{
+  let s=extra_spec(style).unwrap();assert_eq!((s.code,s.duration),(code,duration));assert_eq!(s.windows.iter().map(|w|(w.start,w.end)).collect::<Vec<_>>(),bounds);
+ }
+ assert_eq!(by_code(251).unwrap().windows[1].hands,0);
+ assert_eq!(by_code(254).unwrap().windows[0].hands,0);
+ for style in [Style::Fist,Style::Basic,Style::Axe,Style::DualSword,Style::Legendary,Style::Aegis,Style::Blue]{assert!(extra_spec(style).is_none());}
 }

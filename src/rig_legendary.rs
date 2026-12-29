@@ -12,14 +12,13 @@ pub fn ghost_frame(code:u8,age:u64)->bool{
  match code{210=>matches!(age,3|5|7|9|11),211=>matches!(age,3|5|7|9|11|13|15|17),_=>false}
 }
 pub fn slam_frame(code:u8,age:u64)->bool{code==211&&age==18}
-// Authored normal heavy weapon ground-slam hooks. Only clips already in the
-// NCLR pose bank are mapped; the original extra greatsword attack has no
-// imported wire code yet. Particle geometry remains the existing SDK adaptation.
+// Authored heavy weapon ground-slam hooks, including the original extra
+// greatsword attack. Particle geometry remains the existing SDK adaptation.
 #[derive(Clone,Copy,Debug,PartialEq)]
 pub struct HeavySlam{pub offset:f64,pub particle_radius:f64,pub count:i32,pub spread:f64,pub fracture_radius:f64}
 pub fn heavy_slam_frame(code:u8,age:u64)->Option<HeavySlam>{
  match (code,age){
-  (104,18)|(197,12)|(198,18)|(199,18)=>Some(HeavySlam{offset:1.4,particle_radius:0.7,count:35,spread:0.7,fracture_radius:2.0}),
+  (104,18)|(197,12)|(198,18)|(199,18)|(250,23)=>Some(HeavySlam{offset:1.4,particle_radius:0.7,count:35,spread:0.7,fracture_radius:2.0}),
   (227,28)=>Some(HeavySlam{offset:1.4,particle_radius:1.0,count:50,spread:1.0,fracture_radius:3.5}),
   _=>None
  }
@@ -266,4 +265,11 @@ mod tests{
   assert!(point.iter().all(|p|p.is_finite()));
  }
  assert!(heavy_slam_frame(226,28).is_none());assert!(heavy_slam_frame(211,18).is_none());
+}
+
+#[test]fn greatsword_extra_slam_is_one_source_frame(){
+ let frames:Vec<_>=(0..50).filter(|age|heavy_slam_frame(250,*age).is_some()).collect();
+ assert_eq!(frames,[23]);let hook=heavy_slam_frame(250,23).unwrap();
+ assert_eq!((hook.count,hook.fracture_radius),(35,2.0));
+ assert!(super::rig_pose::weapon_point(250,23.,false,[0.;3],[0.,1.],-hook.offset).unwrap().iter().all(|p|p.is_finite()));
 }

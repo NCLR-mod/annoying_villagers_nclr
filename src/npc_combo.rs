@@ -141,6 +141,13 @@ fn finisher_code(roll:u64,near:bool)->Option<u8>{
  if !near{return None}let roll=roll%100;
  if roll<10{Some(176)}else if roll<25{Some(172+(roll%4)as u8)}else{None}
 }
+fn extra_finisher(style:Style,roll:u64)->Option<Spec>{
+ let r=roll%100;
+ // Preserve the existing 10% ultimate / 15% special distribution; within
+ // the in-range special choices use the source weapon's extra animation
+ // alongside four kick moves. Dash/jump already live in the approach path.
+ if (10..25).contains(&r)&&(r-10)%5==0{rig_combo::extra_spec(style)}else{None}
+}
 fn evade_code(roll:u64)->Option<u8>{let r=roll%100;(r<15).then_some([178,180,182,183][(r%4)as usize])}
 fn start_pose(h:&mut dyn ServerHost,o:EntityRef,t:EntityRef,spec:Spec){face(h,o,t);if rig_combo::jump_on_start(spec.code)&&o.on_ground(h)==Some(true){if let Some(m)=h.mob(o){let _=m.jump(h);}}super::poses::send(h,o,spec.code);}
 impl Combos{
@@ -334,7 +341,13 @@ impl Combos{
       }
      }
      if !heavy{
-     if let Some(code)=finisher_code(roll,rig_combo::supports_kicks(s.sig.style)&&kick_target(h,o,t)){let kick=rig_combo::by_code(code).unwrap();if predict(h,o,t,kick){s.spec=kick;}}
+      // Source extra weapon moves are alternatives, not free additional
+      // attacks; reject predictions without actual collider contact.
+      if let Some(extra)=extra_finisher(s.sig.style,roll).filter(|v|predict(h,o,t,*v)){
+       s.spec=extra;
+      }else if let Some(code)=finisher_code(roll,rig_combo::supports_kicks(s.sig.style)&&kick_target(h,o,t)){
+       let kick=rig_combo::by_code(code).unwrap();if predict(h,o,t,kick){s.spec=kick;}
+      }
      }
     }
     start_pose(h,o,t,s.spec);
@@ -423,4 +436,13 @@ mod tests{
  q.confirm(7,9,8,"minecraft:mob_attack",4.);assert!(!q.confirmed);
  q.confirm(7,7,8,"minecraft:mob_attack",f32::NAN);assert!(!q.confirmed);
  q.confirm(7,7,8,"minecraft:mob_attack",4.);assert!(q.confirmed);
+}
+
+#[test]fn extra_finishers_are_style_specific_and_keep_ultimate_slot(){
+ for style in [Style::Greatsword,Style::Greataxe,Style::Sword,Style::Longsword,Style::Spear,Style::Dagger,Style::Tachi]{
+  let codes:Vec<_>=(0..100).filter_map(|r|extra_finisher(style,r).map(|s|s.code)).collect();
+  assert_eq!(codes,vec![rig_combo::extra_spec(style).unwrap().code;3]);
+  assert!((0..10).all(|r|extra_finisher(style,r).is_none()));
+ }
+ assert!((0..100).all(|r|extra_finisher(Style::Legendary,r).is_none()));
 }

@@ -38,7 +38,7 @@ pub fn active_skill(k:&str)->bool{
   "hooked_iron_sword"|"hooked_golden_sword"|"flanker_hooked_sword"|"dnax_hooked_sword"|
   "hacker_sword"|"black_fire_sword"|"thunder_diamond_blade"|"red_steel_axe_spear_long"|"red_steel_axe_spear_middle"|
   "red_steel_axe_spear_short"|"red_steel_axe_forked"|"great_sword_skill"|"great_sword"|
-  "heavy_attack_legendary_sword"|"blackscratcher_top"|"blackscratcher_bottom"))
+  "heavy_attack_legendary_sword"|"woopie_the_sword"|"blackscratcher_top"|"blackscratcher_bottom"))
 }
 fn guard_route(k:&str,hand:Hand,manual:bool)->bool{
  weapon(k)&&(!active_skill(k)||hand!=Hand::Main||manual)
@@ -161,7 +161,7 @@ impl ItemPart for WeaponUse{
 #[cfg(test)]mod tests{
  use super::*;
  #[test]fn active_skill_weapons_route_to_skill_by_default(){
-  for k in ["annoying_villagers_nclr:legendary_sword","annoying_villagers_nclr:earth_axe","annoying_villagers_nclr:ender_glaive","annoying_villagers_nclr:black_fire_sword"]{
+  for k in ["annoying_villagers_nclr:legendary_sword","annoying_villagers_nclr:earth_axe","annoying_villagers_nclr:ender_glaive","annoying_villagers_nclr:black_fire_sword",crate::woopie::ITEM]{
    assert!(active_skill(k));assert!(!guard_route(k,Hand::Main,false));assert!(guard_route(k,Hand::Main,true));
   }
   assert!(guard_route("minecraft:diamond_axe",Hand::Main,false));

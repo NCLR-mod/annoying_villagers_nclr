@@ -49,6 +49,46 @@ const COMBAT:PoseTable=PoseTable(DATA);
 const LOCOMOTION:PoseTable=PoseTable(LOCOMOTION_DATA);
 const UTILITY_DATA:&[u8]=include_bytes!("rig_utility_data.bin");
 const UTILITY:PoseTable=PoseTable(UTILITY_DATA);
+const DEATH_DATA:&[u8]=include_bytes!("rig_death_data.bin");
+const DEATH:PoseTable=PoseTable(DEATH_DATA);
+/// Source ModelRig: ordinary DEATH, three infected actors LAYING_DEATH_DEAD.
+/// Special port-only story/Bedrock bodies and Blue Demon's staged death use
+/// their existing renderer, not a fabricated original death clip.
+pub fn death_style(kind:&str)->u8{
+ match kind{
+  "infected_player_npc"|"infected_chris"|"infected_the_most_moist_burrit0"=>2,
+  "blue_demon"|"elite_herobrine_knocked"=>0,
+  k if k.starts_with("animation_")||k.starts_with("bedrock_")=>0,
+  _=>1,
+ }
+}
+pub fn sample_death(style:u8,death_ticks:f32)->Option<Frame>{
+ if !death_ticks.is_finite()||death_ticks<=0.||!(1..=2).contains(&style){return None}
+ // Native death_time already contains the partial tick. The source uses
+ // deathTime-1+partialTick and the authored 1.35-second (27t) non-loop clip.
+ // Do not prolong the native entity lifetime or accelerate the source clock.
+ DEATH.sample(style,(death_ticks-1.).clamp(0.,27.)/20.,false)
+}
+pub fn death_root(frame:Frame)->[f32;3]{
+ let b=frame.get(Anchor::Body);
+ // Combat root translation is supplied by actual server movement; death
+ // has no such controller. The authored X/Z displacement is visual only.
+ [b.pos[0]/16.,0.,-b.pos[2]/16.]
+}
+#[test]fn source_death_clips_follow_real_native_death_clock(){
+ for k in ["infected_player_npc","infected_chris","infected_the_most_moist_burrit0"]{assert_eq!(death_style(k),2);}
+ for k in ["animation_mustard","bedrock_copper_scout","elite_herobrine_knocked","blue_demon"]{assert_eq!(death_style(k),0);}
+ assert_eq!(death_style("player_high"),1);
+ assert!(sample_death(1,0.).is_none());assert!(sample_death(0,10.).is_none());
+ assert!(sample_death(1,f32::NAN).is_none());
+ let first=sample_death(1,1.).unwrap();let mid=sample_death(1,10.).unwrap();let end=sample_death(1,28.).unwrap();
+ assert_ne!(first.get(Anchor::Body).rot,mid.get(Anchor::Body).rot);
+ assert_ne!(death_root(first),death_root(mid));
+ assert_eq!(end.get(Anchor::Body).rot,sample_death(1,100.).unwrap().get(Anchor::Body).rot);
+ let infected=sample_death(2,10.).unwrap();assert!((infected.get(Anchor::Body).rot[0]+88.606).abs()<0.01);
+ assert_ne!(mid.get(Anchor::Body).rot,infected.get(Anchor::Body).rot);
+}
+
 fn read32(at:usize)->Option<u32>{COMBAT.read32(at)}
 fn read16(at:usize)->Option<u16>{COMBAT.read16(at)}
 fn key(at:usize,i:usize)->Option<(f32,[f32;3])>{COMBAT.key(at,i)}

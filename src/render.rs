@@ -178,6 +178,7 @@ impl SkinRenderers {
                         format!("{NS}item/npc_skin/{skin}")
                     },
                     dead: dead.map(|s| format!("{NS}item/npc_skin/{s}")),
+                    death_style: super::rig_pose::death_style(id),
                     slim,
                     role: super::character_visuals::Role::from(id),
                     held: Arc::clone(&self.held),
@@ -387,6 +388,7 @@ impl EntityRenderStateModifier for EquipmentCapture {
 struct SkinRenderer {
     texture: String,
     dead: Option<String>,
+    death_style: u8,
     slim: bool,
     role: super::character_visuals::Role,
     held: Held,
@@ -590,12 +592,13 @@ impl EntityRenderer for SkinRenderer {
             utility_code.zip(val("av_utility_tick")).and_then(|(id,t)|rig_pose::layer_utility(
                 locomotion,id,t as f32+e.age.fract(),l.x_rot,val("av_utility_mirror")==Some(1)))
         }else{None};
-        let rig=attack_rig.or(utility).or(locomotion);
+        let death_rig=rig_pose::sample_death(self.death_style,l.death_time);
+        let rig=death_rig.or(attack_rig).or(utility).or(locomotion);
         let combo=match(e.values.get("av_rig_combo"),e.values.get("av_rig_combo_tick")){
             (Some(Tag::Int(id)),Some(Tag::Int(t))) if l.death_time<=0. && rig.is_none() =>super::rig_combo::by_code(*id as u8).map(|spec|super::rig_combo::motion(spec,*t as f32+e.age.fract())),
             _=>None
         };
-        let blue=match e.values.get("av_blue_pose"){Some(Tag::Int(v))=>*v as u8,_=>0};
+        let blue=if death_rig.is_some(){0}else{match e.values.get("av_blue_pose"){Some(Tag::Int(v))=>*v as u8,_=>0}};
         let bt=match e.values.get("av_blue_pose_tick"){Some(Tag::Int(v))=>*v as f32,_=>0.};
         draw.rotate_about([0., 1., 0.], -l.body_rot, [0.; 3]);
         if blue==super::poses::STUN_FLINCH{draw.rotate_about([1.,0.,0.],-18.*(1.-bt/8.).max(0.),[0.,0.8,0.]);}
@@ -611,7 +614,9 @@ impl EntityRenderer for SkinRenderer {
         // Inverted model includes the 35.25-pixel hat. A half-height pivot
         // keeps the brim/crown clear of the floor, including at scaled size.
         if self.role==super::character_visuals::Role::Dinnerbone{draw.rotate_about([0.,0.,1.],180.,[0.,1.125,0.]);}
-        if l.death_time > 0.0 {
+        if let Some(frame)=death_rig{
+            draw.translate(rig_pose::death_root(frame));
+        }else if l.death_time > 0.0 {
             draw.rotate_about(
                 [0., 0., 1.],
                 (l.death_time / 20.).clamp(0., 1.).sqrt() * 90.,

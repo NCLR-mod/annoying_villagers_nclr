@@ -424,8 +424,8 @@ impl Hooks for VillageCombat {
         invasion::tick(host,tick,self.progression.current(),&self.greg);
         self.fx.tick(host,tick);self.eggs.tick(host,tick);self.elite.tick(host,tick);
         let commanded=self.blades.orders.tick(host,tick);
-        self.npc_rods.tick(host,tick,|h,o|commanded.contains(&o.id())||self.inventory_viewer.busy(o.id())||self.hero_life.transforming(h,o)||self.animation_cast.active(h,o)||self.snakes.active(h,o)||self.bedrock_combat.active(h,o)||self.skills.barrage_active(h,o));
-        self.npc_combo.tick(host,tick,&self.legendary_fx,&self.legendary,&self.earth,&self.stun,|h,o|self.npc_rods.busy(h,o)||commanded.contains(&o.id())||self.inventory_viewer.busy(o.id())||self.hero_life.transforming(h,o)||self.animation_cast.active(h,o)||self.snakes.active(h,o)||self.bedrock_combat.active(h,o)||self.skills.barrage_active(h,o));
+        self.npc_rods.tick(host,tick,|h,o|commanded.contains(&o.id())||self.inventory_viewer.busy(o.id())||self.hero_life.transforming(h,o)||self.animation_cast.active(h,o)||self.snakes.active(h,o)||self.bedrock_combat.active(h,o)||self.null_skeletons.summoning(h,o)||self.skills.barrage_active(h,o));
+        self.npc_combo.tick(host,tick,&self.legendary_fx,&self.legendary,&self.earth,&self.stun,|h,o|self.npc_rods.busy(h,o)||commanded.contains(&o.id())||self.inventory_viewer.busy(o.id())||self.hero_life.transforming(h,o)||self.animation_cast.active(h,o)||self.snakes.active(h,o)||self.bedrock_combat.active(h,o)||self.null_skeletons.summoning(h,o)||self.skills.barrage_active(h,o));
 
         poses::sync_server(host,tick);
         self.blades.tick(host,tick);self.shields.tick(host,tick);
@@ -505,7 +505,7 @@ impl Hooks for VillageCombat {
                 // an entity has been immobilised or is riding another entity.
                 if self.npc_rods.busy(host,*entity){continue;}
                 if tick%10==0 && ((kind=="annoying_villagers_nclr:blue_demon"&&self.blue_phase.active(host,*entity))||self.story.observe(host,*entity,kind,&nearby)){continue;}
-                if self.npc_combo.busy(host,*entity)||self.reaper_dragons.summoning(host,*entity){continue;}
+                if self.npc_combo.busy(host,*entity)||self.reaper_dragons.summoning(host,*entity)||self.null_skeletons.summoning(host,*entity){continue;}
                 if self.animation_cast.observe(host,*entity,kind,tick)||self.animation_cast.active(host,*entity){continue;}
                 if self.elite_knocked.protect_guard(host,*entity)||self.null_hole.active(host,*entity)||self.snakes.active(host,*entity)||self.bedrock_combat.active(host,*entity){continue;}
                 if hero_life::hero(kind){self.hero_life.observe(host,*entity);if self.hero_life.transforming(host,*entity){continue;}}

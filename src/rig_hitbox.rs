@@ -97,6 +97,31 @@ pub fn null_elbow(age:f32,at:V,forward:[f64;2],scale:f64,bounds:Bounds)->bool{
  [0.,1./3.,2./3.,1.].into_iter().any(|lag|rig_pose::sample(super::poses::NULL_CHARGE,(age-lag).max(22.)).is_some_and(|frame|
     intersects(world_box(super::poses::NULL_CHARGE,frame,&hitbox,at,dir,scale.clamp(0.3,4.)),bb)))
 }
+/// Source NULL_EXTRA_ULT (actual NullSummonSkeletonGoal clip), both
+/// upper arms at the two precise attack windows. No broad-radius hit.
+pub fn null_summon_window(age:f32)->Option<(usize,f32)>{
+ if (10. ..22.).contains(&age){Some((0,10.))}else if (35. ..46.).contains(&age){Some((1,35.))}else{None}
+}
+pub fn null_summon_contact(age:f32,at:V,forward:[f64;2],scale:f64,bounds:Bounds)->bool{
+ let Some((_,start))=null_summon_window(age)else{return false};
+ let n=forward[0].hypot(forward[1]);if !n.is_finite()||n<0.001||!scale.is_finite(){return false}
+ let dir=[forward[0]/n,forward[1]/n];let scale=scale.clamp(0.3,4.);
+ let bb=[bounds[0].map(|x|x-0.12),bounds[1].map(|x|x+0.12)];
+ let right=data::RIGHT_ELBOW;let left=Collider{anchor:Anchor::LeftArm,..right};
+ [0.,1./3.,2./3.,1.].into_iter().any(|lag|{
+  let code=super::poses::NULL_SUMMON;
+  rig_pose::sample(code,(age-lag).max(start)).is_some_and(|frame|
+   [right,left].iter().any(|c|intersects(world_box(code,frame,c,at,dir,scale),bb)))
+ })
+}
+#[test]fn source_null_summon_windows_have_exact_boundaries(){
+ for (t,w) in [(9.,None),(10.,Some((0,10.))),(21.,Some((0,10.))),(22.,None),(30.,None),(35.,Some((1,35.))),(45.,Some((1,35.))),(46.,None)]{assert_eq!(null_summon_window(t),w);}
+ let bb=[[-4.,-4.,-4.],[4.,4.,4.]];
+ assert!(null_summon_contact(15.,[0.;3],[0.,1.],1.,bb));
+ assert!(null_summon_contact(40.,[0.;3],[0.,1.],1.,bb));
+ assert!(!null_summon_contact(30.,[0.;3],[0.,1.],1.,bb));
+ assert!(!null_summon_contact(15.,[0.;3],[0.,1.],1.,[[20.,20.,20.],[21.,21.,21.]]));
+}
 #[test]fn null_source_hand_elbow_geometry_is_bounded(){
  let f=[0.,1.];let a=null_hand(1.,[0.;3],f,1.).unwrap();let b=null_hand(36.,[0.;3],f,1.).unwrap();
  assert_ne!(a,b);let c=null_hand(36.,[8.,2.,-5.],f,1.).unwrap();

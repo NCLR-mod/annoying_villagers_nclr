@@ -96,9 +96,18 @@ fn track(at:usize,n:usize,t:f32)->Option<[f32;3]>{COMBAT.track(at,n,t)}
 fn offset(code:u8)->Option<usize>{COMBAT.offset(code)}
 // Existing NULL_CHARGE wire 52, source NULL_ATTACK5; independent table.
 const NULL_HOLE:PoseTable=PoseTable(include_bytes!("rig_null_hole_data.bin"));
+const NULL_SUMMON:PoseTable=PoseTable(include_bytes!("rig_null_summon_data.bin"));
 pub fn sample(code:u8,tick:f32)->Option<Frame>{
  if code==super::poses::NULL_CHARGE{return NULL_HOLE.sample(code,tick/20.,false)}
+ if code==super::poses::NULL_SUMMON{return NULL_SUMMON.sample(code,tick/20.,false)}
  COMBAT.sample(code,tick/20.,super::rig_combo::vertical(code))
+}
+#[test]fn authored_null_summon_uses_free_wire_and_source_keyframes(){
+ assert!(super::rig_combo::by_code(super::poses::NULL_SUMMON).is_none());
+ let a=sample(super::poses::NULL_SUMMON,1.).unwrap();let b=sample(super::poses::NULL_SUMMON,30.).unwrap();
+ assert_ne!(a.get(Anchor::Body).rot,b.get(Anchor::Body).rot);
+ assert!(sample(super::poses::NULL_SUMMON,57.).unwrap().get(Anchor::LeftArm).pos.iter().all(|f|f.is_finite()));
+ assert!(sample(super::poses::NULL_SUMMON,f32::NAN).is_none());
 }
 #[test]fn authored_null_attack5_uses_existing_wire(){
  let a=sample(52,1.).unwrap();let b=sample(52,28.).unwrap();
@@ -354,7 +363,7 @@ pub fn closing_distance(code:u8,end:u8)->f64{
  }}assert_eq!(n,107);
  for code in (12..=19).chain(24..=29){let s=super::rig_combo::by_code(code).unwrap();assert!(sample(code,0.).is_some());assert!(sample(code,s.release()as f32).is_some());}
  for code in 172..=255{assert!(sample(code,0.).is_some());assert!(sample(code,8.).is_some());}
- assert!(sample(0,0.).is_none());assert!(sample(62,8.).is_some());assert!(sample(63,1.).is_none());assert!(sample(70,f32::NAN).is_none());
+ assert!(sample(0,0.).is_none());assert!(sample(62,8.).is_some());assert!(sample(63,1.).is_some());assert!(sample(70,f32::NAN).is_none());
 }
 #[test]fn basic_attack_one_matches_source_keyframes(){
  let f=sample(70,0.).unwrap().get(Anchor::Body);

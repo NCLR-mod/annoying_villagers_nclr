@@ -110,7 +110,7 @@ pub fn predicts(spec:super::rig_combo::Spec,at:V,target:V,forward:[f64;2],scale:
  assert!(!intersects(b,[[0.6,0.9,-0.8],[0.8,1.1,-0.6]]));
 }
 #[test]fn every_authorized_damage_window_has_source_geometry(){
- for code in 64..=255{if let Some(s)=super::rig_combo::by_code(code){for i in 0..s.windows.len(){assert!(!data::colliders(code,i).is_empty(),"{code}/{i}");}}}
+ for code in 62..=255{if let Some(s)=super::rig_combo::by_code(code){for i in 0..s.windows.len(){assert!(!data::colliders(code,i).is_empty(),"{code}/{i}");}}}
  // No colliders for evasive animation.
  assert!(data::colliders(178,0).is_empty());
 }
@@ -148,4 +148,8 @@ pub fn predicts(spec:super::rig_combo::Spec,at:V,target:V,forward:[f64;2],scale:
   assert!(!contact(code,0,0.,[0.;3],[0.;3],[0.,1.],1.,[[-4.,-4.,-4.],[4.,4.,4.]]));
   assert!(!contact(code,0,100.,[0.;3],[0.;3],[0.,1.],1.,[[-4.,-4.,-4.],[4.,4.,4.]]));
  }
+}
+
+#[test]fn aegis_extra_has_original_sword_contact_shapes(){
+ let s=super::rig_combo::by_code(62).unwrap();for (i,w)in s.windows.iter().enumerate(){assert_eq!(data::colliders(62,i).len(),1);assert_eq!(data::colliders(62,i)[0].anchor,Anchor::RightTool);assert!(!contact(62,i,f32::from(w.end),[0.;3],[0.;3],[0.,1.],1.,[[-10.;3],[10.;3]]));}
 }

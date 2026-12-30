@@ -146,7 +146,7 @@ fn extra_finisher(style:Style,roll:u64)->Option<Spec>{
  // Preserve the existing 10% ultimate / 15% special distribution; within
  // the in-range special choices use the source weapon's extra animation
  // alongside four kick moves. Dash/jump already live in the approach path.
- if (10..25).contains(&r)&&(r-10)%5==0{rig_combo::extra_spec(style)}else{None}
+ if (10..25).contains(&r)&&(style==Style::Aegis||(r-10)%5==0){rig_combo::extra_spec(style)}else{None}
 }
 fn evade_code(roll:u64)->Option<u8>{let r=roll%100;(r<15).then_some([178,180,182,183][(r%4)as usize])}
 fn start_pose(h:&mut dyn ServerHost,o:EntityRef,t:EntityRef,spec:Spec){face(h,o,t);if rig_combo::jump_on_start(spec.code)&&o.on_ground(h)==Some(true){if let Some(m)=h.mob(o){let _=m.jump(h);}}super::poses::send(h,o,spec.code);}
@@ -344,7 +344,13 @@ impl Combos{
       // Source extra weapon moves are alternatives, not free additional
       // attacks; reject predictions without actual collider contact.
       if let Some(extra)=extra_finisher(s.sig.style,roll).filter(|v|predict(h,o,t,*v)){
-       s.spec=extra;
+       // Aegis's source extra attack owns immunity for all its 33 ticks.
+       // Start its real scoped permit before selecting the clip; if the
+       // attachment cannot be verified, retain the prior normal attack.
+       if super::rig_legendary::invulnerable(extra.code){
+        self.protection.begin(h,o,&s.kind,extra.code,now);
+        if self.protection.has(o.id()){s.spec=extra;}else{self.protection.stop(h,o);}
+       }else{s.spec=extra;}
       }else if let Some(code)=finisher_code(roll,rig_combo::supports_kicks(s.sig.style)&&kick_target(h,o,t)){
        let kick=rig_combo::by_code(code).unwrap();if predict(h,o,t,kick){s.spec=kick;}
       }
@@ -445,4 +451,9 @@ mod tests{
   assert!((0..10).all(|r|extra_finisher(style,r).is_none()));
  }
  assert!((0..100).all(|r|extra_finisher(Style::Legendary,r).is_none()));
+}
+
+#[test]fn aegis_special_uses_full_source_special_slot_without_stealing_ultimate(){
+ assert_eq!((0..100).filter_map(|r|extra_finisher(Style::Aegis,r).map(|s|s.code)).collect::<Vec<_>>(),vec![62;15]);
+ assert!((0..10).all(|r|extra_finisher(Style::Aegis,r).is_none()));
 }

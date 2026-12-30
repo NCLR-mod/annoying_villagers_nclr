@@ -7,7 +7,7 @@ const NS:&str="annoying_villagers_nclr";
 const PAYLOAD:&str="annoying_villagers_nclr:legendary_afterimage_v1";
 const LIMIT:usize=64;
 const LIFE:i64=20;
-pub fn invulnerable(code:u8)->bool{matches!(code,210|211|233|249)}
+pub fn invulnerable(code:u8)->bool{matches!(code,62|210|211|233|249)}
 pub fn ghost_frame(code:u8,age:u64)->bool{
  match code{210=>matches!(age,3|5|7|9|11),211=>matches!(age,3|5|7|9|11|13|15|17),_=>false}
 }
@@ -19,7 +19,7 @@ pub struct HeavySlam{pub offset:f64,pub particle_radius:f64,pub count:i32,pub sp
 pub fn heavy_slam_frame(code:u8,age:u64)->Option<HeavySlam>{
  match (code,age){
   (104,18)|(197,12)|(198,18)|(199,18)|(250,23)=>Some(HeavySlam{offset:1.4,particle_radius:0.7,count:35,spread:0.7,fracture_radius:2.0}),
-  (227,28)=>Some(HeavySlam{offset:1.4,particle_radius:1.0,count:50,spread:1.0,fracture_radius:3.5}),
+  (217,18)|(227,28)=>Some(HeavySlam{offset:1.4,particle_radius:1.0,count:50,spread:1.0,fracture_radius:3.5}),
   _=>None
  }
 }
@@ -272,4 +272,10 @@ mod tests{
  assert_eq!(frames,[23]);let hook=heavy_slam_frame(250,23).unwrap();
  assert_eq!((hook.count,hook.fracture_radius),(35,2.0));
  assert!(super::rig_pose::weapon_point(250,23.,false,[0.;3],[0.,1.],-hook.offset).unwrap().iter().all(|p|p.is_finite()));
+}
+
+#[test]fn aegis_extra_permit_and_jump_slam_are_source_timed(){
+ assert!(invulnerable(62));let identity=Identity{owner:42,start:100,code:62};assert_eq!(decode(&encode(&identity).unwrap()),Ok(identity));
+ let p=Permit{identity,kind:"aegis".into(),end:133};assert!(p.active(132,"aegis","minecraft:mob_attack",Some(identity)));assert!(!p.active(133,"aegis","minecraft:mob_attack",Some(identity)));assert!(!p.active(110,"aegis","minecraft:generic_kill",Some(identity)));
+ assert_eq!((0..70).filter(|t|heavy_slam_frame(217,*t).is_some()).collect::<Vec<_>>(),[18]);let h=heavy_slam_frame(217,18).unwrap();assert_eq!((h.count,h.fracture_radius),(50,3.5));
 }

@@ -165,6 +165,18 @@ fn equipped_finisher(kind:&str,main:&str,off:&str,style:Style,roll:u64)->Option<
  if style==Style::Legendary&&rig_combo::woopie_dual(main,off){return if (10..25).contains(&(roll%100)){rig_combo::by_code(248)}else{None}}
  role_finisher(kind,main,style,roll)
 }
+fn legendary_ult_allowed(kind:&str,dual:bool,code:u16)->bool{
+ if dual{rig_combo::woopie_ult(code)||(kind==super::legendary_awaken::NPC&&code==249)}
+ else{kind==super::legendary_awaken::NPC&&matches!(code,233|249)}
+}
+fn start_woopie_wind(h:&mut dyn ServerHost,o:EntityRef,code:u16,forward:[f64;2]){
+ let Some(at)=o.position(h)else{return};
+ let Some(p)=super::rig_pose::weapon_point(code,0.,true,at,forward,0.)else{return};
+ let scale=actor_scale(h,o);
+ let mut p=std::array::from_fn(|i|at[i]+(p[i]-at[i])*scale);
+ if code==rig_combo::WOOPIE_FLY{let _=o.set_velocity(h,[0.;3]);p[1]=at[1]+0.05;}
+ super::woopie::wind(h,o,p);
+}
 fn evade_code(roll:u64)->Option<u16>{let r=roll%100;(r<15).then_some([178,180,182,183][(r%4)as usize])}
 fn null_evade_code(roll:u64)->Option<u16>{let r=roll%100;(r<15).then_some([180,181,182,183][(r%4)as usize])}
 fn start_pose(h:&mut dyn ServerHost,o:EntityRef,t:EntityRef,spec:Spec){face(h,o,t);if rig_combo::jump_on_start(spec.code)&&o.on_ground(h)==Some(true){if let Some(m)=h.mob(o){let _=m.jump(h);}}super::poses::send(h,o,spec.code);}
@@ -220,10 +232,11 @@ impl Combos{
   self.protection.begin(h,o,kind,spec.code,now);if rig_combo::vertical(spec.code)&&!self.protection.has(o.id()){self.protection.stop(h,o);self.forget_entity(o.id());return false}start_pose(h,o,t,spec);true
  }
  pub fn begin_legendary_ultimate(&self,h:&mut dyn ServerHost,o:EntityRef,t:EntityRef,now:u64,damage:f32,code:u16,fx:&super::rig_legendary::Fx)->bool{
-  let kind=super::legendary_awaken::NPC;
-  if !matches!(code,233|249)||super::kind_of(h,o).as_deref()!=Some(kind)||!target_valid(h,o,t)||!visible_within(h,o,t,8.)||!damage.is_finite()||damage<=0.{return false}
+  let Some(kind)=super::kind_of(h,o)else{return false};let kind=kind.as_str();
+  if !supports_actor(kind)||(!matches!(code,233|249)&&!rig_combo::woopie_ult(code))||!target_valid(h,o,t)||!visible_within(h,o,t,8.)||!damage.is_finite()||damage<=0.{return false}
   let (Some(owner),Some(target),Some(sig),Some(spec))=(o.known_uuid(h),t.known_uuid(h),signature(h,o,kind),rig_combo::by_code(code))else{return false};
-  if sig.style!=Style::Legendary||(code==233&&rig_combo::woopie_dual(&sig.main,&sig.off))||o.is_passenger(h)==Some(true)||o.vehicle(h).is_some()||h.mob(o).is_none_or(|m|m.no_ai(h)==Some(true)){return false}
+  let dual=rig_combo::woopie_dual(&sig.main,&sig.off);
+  if sig.style!=Style::Legendary||!legendary_ult_allowed(kind,dual,code)||o.is_passenger(h)==Some(true)||o.vehicle(h).is_some()||h.mob(o).is_none_or(|m|m.no_ai(h)==Some(true)){return false}
   {
    let Ok(mut map)=self.states.lock()else{return false};
    if map.get(&o.id()).is_some_and(|s|s.active&&s.owner==owner)||map.values().filter(|v|v.active).count()>=MAX_ACTIVE{return false}
@@ -232,10 +245,14 @@ impl Combos{
    let index=map.get(&o.id()).filter(|s|s.owner==owner&&s.sig==sig).map_or(0,|s|s.next_index);
    map.insert(o.id(),State{owner,target_id:t.id(),target,kind:kind.into(),sig,spec,start:now,chain:NORMALS_PER_CHAIN,next_index:index,attempted:0,visual:0,slam_frames:0,active:true,last:now,damage,forward:motion_direction(h,o,t),vertical_origin:o.position(h).map(|a|a[1]),trail:[None;2],hit_targets:std::array::from_fn(|_|Vec::new()),last_ult:now});
   }
-  self.protection.begin(h,o,kind,code,now);
-  if !self.protection.has(o.id()){self.forget_entity(o.id());return false;}
+  if super::rig_legendary::invulnerable(code){
+   self.protection.begin(h,o,kind,code,now);
+   if !self.protection.has(o.id()){self.protection.stop(h,o);self.forget_entity(o.id());return false;}
+  }
   if let Ok(mut ids)=self.active_ids.lock(){ids.insert(o.id());}
-  start_pose(h,o,t,spec);if code==233{fx.start_ultimate(h,o);}true
+  start_pose(h,o,t,spec);if code==233{fx.start_ultimate(h,o);}
+  if rig_combo::woopie_ult(code){let direction=motion_direction(h,o,t);start_woopie_wind(h,o,code,direction);}
+  true
  }
  pub fn tick(&self,h:&mut dyn ServerHost,now:u64,legendary_fx:&super::rig_legendary::Fx,legendary:&super::legendary::Legendary,earth:&super::earth::Earth,stun:&super::rig_stun::Stuns,blocked:impl Fn(&dyn ServerHost,EntityRef)->bool){
   let mut map=self.states.lock().map(|mut q|std::mem::take(&mut *q)).unwrap_or_default();
@@ -249,6 +266,12 @@ impl Combos{
    }
    let t=t.unwrap();face(h,o,t);
    let old=o.position(h).unwrap_or([0.;3]);root_step(h,o,t,s.spec,s.age(now),s.forward,s.vertical_origin);
+   if rig_combo::woopie_rush_motion(s.spec.code,s.age(now)){
+    let n=s.forward[0].hypot(s.forward[1]);
+    if n.is_finite()&&n>0.001&&let Some(v)=o.velocity(h){
+     let _=o.set_velocity(h,[2.2*s.forward[0]/n,v[1],2.2*s.forward[1]/n]);
+    }
+   }
    let at=o.position(h).unwrap_or(old);
    let facing=body_direction(h,o,s.forward);
    let scale=actor_scale(h,o);
@@ -342,6 +365,18 @@ impl Combos{
       if hit&&finisher{let _=victim.push(h,[0.,0.32,0.]);}
      }
     }
+   }
+   // Source flight at frame 12 explicitly plays LEGENDARY_SWORD_ULT.
+   // Switch the permit, pose clock, and contact windows together before
+   // the next tick. No intermediate normal/evade or duplicate wind burst.
+   if rig_combo::woopie_followup(s.spec.code,age){
+    self.protection.stop(h,o);
+    let next=rig_combo::by_code(233).unwrap();
+    self.protection.begin(h,o,&s.kind,next.code,now);
+    if !self.protection.has(o.id()){self.protection.stop(h,o);s.active=false;s.last=now;super::poses::send(h,o,super::poses::CLEAR);return true}
+    s.spec=next;s.start=now;s.last=now;s.attempted=0;s.visual=0;s.slam_frames=0;
+    s.forward=motion_direction(h,o,t);s.vertical_origin=None;s.trail=[None;2];s.hit_targets=std::array::from_fn(|_|Vec::new());
+    start_pose(h,o,t,next);legendary_fx.start_ultimate(h,o);return true
    }
    if s.chain_ready(now)&&in_reach(h,o,t,s.sig.style){
     if super::rig_legendary::invulnerable(s.spec.code){self.protection.stop(h,o);}
@@ -606,4 +641,16 @@ mod tests{
  let main="annoying_villagers_nclr:legendary_sword";let off="annoying_villagers_nclr:woopie_the_sword";
  assert_eq!((0..100).filter_map(|r|equipped_finisher("x",main,off,Style::Legendary,r).map(|s|s.code)).collect::<Vec<_>>(),vec![248;15]);
  assert!((0..100).all(|r|equipped_finisher("x",main,"",Style::Legendary,r).is_none()));
+}
+
+#[test]fn woopie_ultimate_admission_matches_actual_dual_profile(){
+ let npc=super::legendary_awaken::NPC;
+ assert!(legendary_ult_allowed(npc,true,rig_combo::WOOPIE_FLY));
+ assert!(legendary_ult_allowed(npc,true,rig_combo::WOOPIE_RUSH));
+ assert!(legendary_ult_allowed(npc,true,249));
+ assert!(!legendary_ult_allowed(npc,true,233));
+ assert!(!legendary_ult_allowed(npc,false,rig_combo::WOOPIE_FLY));
+ assert!(legendary_ult_allowed(npc,false,233));
+ assert!(legendary_ult_allowed("annoying_villagers_nclr:steve",true,rig_combo::WOOPIE_RUSH));
+ assert!(!legendary_ult_allowed("annoying_villagers_nclr:steve",true,249));
 }

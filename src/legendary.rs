@@ -21,6 +21,12 @@ fn update(s:&mut ItemStack,until:Option<i64>,recovery:i64)->bool{
  let d=encode(data(s),until,recovery);let m=Tag::compound([("floats",Tag::List(vec![Tag::Float((if until.is_some(){1.0_f32}else{0.0_f32}).to_bits())]))]);
  s.apply_components(&Compound::from([("minecraft:custom_data".into(),Tag::Compound(d)),("minecraft:custom_model_data".into(),m)])).is_ok()
 }
+fn ultimate_choice(dual:bool,angry:bool,awake:bool,roll:u32)->u16{
+ if dual{
+  let choices=if angry&&!awake{&[super::rig_combo::WOOPIE_FLY,super::rig_combo::WOOPIE_RUSH,249][..]}else{&[super::rig_combo::WOOPIE_FLY,super::rig_combo::WOOPIE_RUSH][..]};
+  choices[roll as usize%choices.len()]
+ }else if !awake&&roll%2==0{249}else{233}
+}
 fn announce(h:&mut dyn ServerHost,p:PlayerRef,s:&str){let _=p.action_bar(h,Text::literal(s));}
 impl Legendary{
  pub fn reset(&self){self.awake.reset();if let Ok(mut s)=self.state.lock(){*s=State::default()}}
@@ -52,7 +58,10 @@ impl Legendary{
  pub fn npc_strength_bonus(&self,h:&mut dyn ServerHost,o:EntityRef)->f32{if super::kind_of(h,o).as_deref()!=Some(NPC){return 0.}self.awake.strength_bonus(h,o)}
  pub fn awaken_at_hook(&self,h:&mut dyn ServerHost,o:EntityRef){let _=self.awake.start(h,o);}
  pub fn npc(&self,h:&mut dyn ServerHost,o:EntityRef,t:EntityRef,combos:&super::npc_combo::Combos,fx:&super::rig_legendary::Fx,tick:u64,damage:f32)->bool{
-  if super::kind_of(h,o).as_deref()!=Some(NPC)||!super::skills::stack_is(h,o,EquipmentSlot::MainHand,ITEM)||!o.position(h).zip(t.position(h)).is_some_and(|(a,b)|super::dist2(a,b)<=64.){return false}
+  let Some(kind)=super::kind_of(h,o)else{return false};
+  if !super::npc_combo::supports_actor(&kind)||!super::skills::stack_is(h,o,EquipmentSlot::MainHand,ITEM)||!o.position(h).zip(t.position(h)).is_some_and(|(a,b)|super::dist2(a,b)<=64.){return false}
+  let dual=super::skills::stack_is(h,o,EquipmentSlot::OffHand,"annoying_villagers_nclr:woopie_the_sword");
+  if kind!=NPC&&!dual{return false}
   if combos.busy(h,o){return true}
   let (Some(u),Some(l))=(o.known_uuid(h),o.level(h))else{return false};let Some(now)=l.game_time(h)else{return false};
   let ready=self.state.lock().is_ok_and(|mut s|{
@@ -63,8 +72,10 @@ impl Legendary{
   // Retain the existing bounded twenty-tick opportunity / 200-tick cooldown.
   if !ready||!l.with_random(h,|r|r.next_float()<0.15).unwrap_or(false){return false}
   let awake=self.awake.active(h,o);
-  let extra=!awake&&l.with_random(h,|r|r.next_int_bound(2)==Ok(0)).unwrap_or(false);
-  let code=if extra{249}else{233};
+  let code=l.with_random(h,|r|{
+   let bound=if dual&&kind==NPC&&!awake{3}else{2};
+   ultimate_choice(dual,kind==NPC,awake,r.next_int_bound(bound).unwrap_or(0)as u32)
+  }).unwrap_or_else(||ultimate_choice(dual,kind==NPC,awake,0));
   if combos.begin_legendary_ultimate(h,o,t,tick,damage,code,fx){
    if let Ok(mut s)=self.state.lock(){s.npc_ready.insert(u,(l,now+200));}
    true
@@ -113,3 +124,11 @@ impl ItemPart for ArmorDamage{
  fn hurt_enemy(&self,h:&mut dyn ServerHost,e:&mut HurtEnemyEvent<'_>){let Some(t)=h.entity(e.entity)else{return};let Some(l)=h.living(t)else{return};let n=t.level(h).and_then(|l|l.with_random(h,|r|1+r.next_int_bound(4).unwrap_or(0))).unwrap_or(1);for s in [EquipmentSlot::Head,EquipmentSlot::Chest,EquipmentSlot::Legs,EquipmentSlot::Feet]{let _=l.hurt_and_break(h,s,n);}}
 }
 #[test]fn original_awakening_timers(){let d=encode(Compound::new(),Some(600),3000);assert!(awakened(&d,599));assert!(!awakened(&d,600));assert_eq!((ACTIVE,REST),(600,2400));assert_eq!(time(&d,RECOVERY),3000);}
+
+#[test]fn woopie_dual_ultimate_choices_cover_the_source_profile(){
+ use super::rig_combo::{WOOPIE_FLY,WOOPIE_RUSH};
+ assert_eq!((0..3).map(|r|ultimate_choice(true,true,false,r)).collect::<Vec<_>>(),[WOOPIE_FLY,WOOPIE_RUSH,249]);
+ for awake in [false,true]{assert_eq!((0..2).map(|r|ultimate_choice(true,false,awake,r)).collect::<Vec<_>>(),[WOOPIE_FLY,WOOPIE_RUSH]);}
+ assert_eq!((0..2).map(|r|ultimate_choice(false,true,false,r)).collect::<Vec<_>>(),[249,233]);
+ assert_eq!(ultimate_choice(false,true,true,0),233);
+}

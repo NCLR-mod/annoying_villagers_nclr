@@ -106,7 +106,7 @@ fn blast_settings(particle: &str) -> ExplosionSettings {
         ..Default::default()
     }
 }
-fn wind(h: &mut dyn ServerHost, o: EntityRef, at: V) {
+pub(super) fn wind(h: &mut dyn ServerHost, o: EntityRef, at: V) {
     let Some(l) = o.level(h) else { return };
     if !at.iter().all(|x| x.is_finite()) || !l.is_loaded(h, at.map(|v| v.floor() as i32)) {
         return;

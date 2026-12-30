@@ -444,7 +444,7 @@ pub fn sync_server(host:&mut dyn ServerHost,tick:u64){
  assert!(accept_frame(Some(frame),fallback,104,9).is_none());
  let stale=Packet{stamp:Some(Stamp{seq:4,..stamp}),..p};
  assert!(accept_frame(Some(frame),stale,104,9).is_none());
- let invalid=Packet{action:271,..p};
+ let invalid=Packet{action:273,..p};
  assert!(decode(&encode(invalid).unwrap()).is_none());
 }
 
@@ -458,7 +458,7 @@ pub fn sync_server(host:&mut dyn ServerHost,tick:u64){
 }
 
 #[test]fn woopie_dual_v3_codes_roundtrip_with_safe_legacy_clear(){
- for action in 268..=270{
+ for action in 268..=272{
   let p=Packet{id:7,action,wire:Wire::V3,stamp:Some(Stamp{uuid:1,dimension:2,seq:3,elapsed:12})};
   assert_eq!(decode(&encode(p).unwrap()),Some(p));assert_eq!(old_wire(p,Wire::V2).action,CLEAR);assert_eq!(old_wire(p,Wire::Legacy).action,CLEAR);
  }

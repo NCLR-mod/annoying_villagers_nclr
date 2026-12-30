@@ -285,3 +285,20 @@ pub fn predicts(spec:super::rig_combo::Spec,at:V,target:V,forward:[f64;2],scale:
   assert!([0.65,0.8,1.,1.25,1.5,1.8,2.1,2.4,2.7,3.].into_iter().any(|d|predicts(s,[0.;3],[0.,0.,d],[0.,1.],1.,[[-0.31,0.,d-0.31],[0.31,1.8,d+0.31]],0.65)), "{code}");
  }
 }
+
+#[test]fn woopie_ultimate_contact_is_pose_driven_and_window_scoped(){
+ use super::rig_combo::{WOOPIE_FLY,WOOPIE_RUSH};
+ for code in [WOOPIE_FLY,WOOPIE_RUSH]{
+  let spec=super::rig_combo::by_code(code).unwrap();
+  let w=spec.windows[0];
+  let age=f32::from(w.start)+1.;
+  let c=data::colliders(code,0)[0];
+  let at=[0.,rig_pose::vertical_offset(code,age).unwrap_or(0.),0.];
+  let b=world_box(code,rig_pose::sample(code,age).unwrap(),&c,at,[0.,1.],1.);
+  let bounds=[b.center.map(|p|p-0.08),b.center.map(|p|p+0.08)];
+  assert!(contact(code,0,age,at,at,[0.,1.],1.,bounds));
+  assert!(!contact(code,0,f32::from(w.end),at,at,[0.,1.],1.,bounds));
+  let far=bounds.map(|v|v.map(|p|p+50.));
+  assert!(!contact(code,0,age,at,at,[0.,1.],1.,far));
+ }
+}

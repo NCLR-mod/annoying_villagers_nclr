@@ -1,7 +1,7 @@
 id = "annoying_villagers_nclr"
 name = "烦人的村民"
-version = "0.7.0-preview.87"
-description = "0.7.0-preview.87：原版镰影HIM长柄刀特技与影锤HIM三段重锤震地。"
+version = "0.7.0-preview.88"
+description = "烦人的村民 NCLR 0.7.0-preview.88：蛇刃HIM原版五段连招、重剑碰撞与专属震地。"
 authors = ["NCLR port project", "Based on gameplay concepts of Annoying Villagers by pla_is_me"]
 license = "GPL-3.0-only"
 api = "0.2"
@@ -10,5 +10,5 @@ capabilities = ["registries"]
 wasm_memory_mib = 64
 
 [wasm]
-sha512 = "3a485ca1abf249179dddd0fa406c40b0dabc28c3916fbee927f24380615bfab08d73d2f94dc9f824fd476682be09e616c3ca279a389de23a9509555540001b5d"
+sha512 = "3b383af390e6d52736458f550cdc5dd7ea57145950106d17ff793d9d6980b68ab5b137fa07938e464d3f427c7fe80a289fb7b15a0a47eca417ec88a216bb0b57"
 toolchain = "1.99.1 58cf8f9c35b355199727627d07ae34a4e2846d67"

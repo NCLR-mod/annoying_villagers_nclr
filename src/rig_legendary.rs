@@ -18,8 +18,8 @@ pub fn slam_frame(code:u8,age:u64)->bool{code==211&&age==18}
 pub struct HeavySlam{pub offset:f64,pub particle_radius:f64,pub count:i32,pub spread:f64,pub fracture_radius:f64}
 pub fn heavy_slam_frame(code:u8,age:u64)->Option<HeavySlam>{
  match (code,age){
-  (104,18)|(197,12)|(198,18)|(199,18)|(250,23)|(111,10)|(111,17)|(111,28)=>Some(HeavySlam{offset:1.4,particle_radius:0.7,count:35,spread:0.7,fracture_radius:2.0}),
-  (217,18)|(227,28)=>Some(HeavySlam{offset:1.4,particle_radius:1.0,count:50,spread:1.0,fracture_radius:3.5}),
+  (80,16)|(93,7)|(104,18)|(197,12)|(198,18)|(199,18)|(250,23)|(111,10)|(111,17)|(111,28)=>Some(HeavySlam{offset:1.4,particle_radius:0.7,count:35,spread:0.7,fracture_radius:2.0}),
+  (75,9)|(217,18)|(227,28)=>Some(HeavySlam{offset:1.4,particle_radius:1.0,count:50,spread:1.0,fracture_radius:3.5}),
   _=>None
  }
 }

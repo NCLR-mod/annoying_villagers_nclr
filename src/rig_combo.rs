@@ -238,11 +238,27 @@ const DUAL_SWORD_EXTRA:Spec=spec(99,Style::DualSword,0,38,&[w(10,20,RIGHT|LEFT)]
 const DUAL_LONGSWORD_EXTRA:Spec=spec(123,Style::DualLongsword,0,36,&[w(10,20,RIGHT),w(10,20,LEFT)]); // DUAL_LONGSWORD_EXTRA_ATTACK
 // Role-specific extra moves occupy unused gaps; generic normal style cycles
 // and existing numeric pose IDs remain unchanged.
+// Original swordsman normal tree, using free existing wire slots, not the generic sword tree.
+const SWORDSMAN_HIM:&[Spec]=&[
+ spec(69,Style::Sword,0,21,&[w(4,16,RIGHT)]), // SWORDSMAN_HEROBRINE_ATTACK1
+ spec(74,Style::Sword,1,33,&[w(4,16,RIGHT)]), // SWORDSMAN_HEROBRINE_ATTACK2
+ spec(75,Style::Sword,2,36,&[w(4,15,RIGHT)]), // SWORDSMAN_HEROBRINE_ATTACK3
+ spec(79,Style::Sword,3,30,&[w(5,20,RIGHT)]), // SWORDSMAN_HEROBRINE_ATTACK4
+ spec(80,Style::Sword,4,54,&[w(13,25,RIGHT)]), // SWORDSMAN_HEROBRINE_ATTACK5
+];
+const SWORDSMAN_HIM_EXTRA:Spec=spec(93,Style::Sword,0,52,&[w(7,18,RIGHT)]); // SWORDSMAN_HEROBRINE_EXTRA_ATTACK
+pub fn swordsman_role(kind:&str,main:&str,style:Style)->bool{
+ kind=="annoying_villagers_nclr:swordsman_herobrine"&&main=="annoying_villagers_nclr:demoniac_voltage_reaver"&&style==Style::Sword
+}
+pub fn role_sequence(kind:&str,main:&str,style:Style)->&'static[Spec]{
+ if swordsman_role(kind,main,style){SWORDSMAN_HIM}else{sequence(style)}
+}
 const SLEDGEHAMMER_HIM_EXTRA:Spec=spec(111,Style::Greataxe,0,51,&[w(9,14,RIGHT),w(16,25,RIGHT),w(27,36,RIGHT)]); // SLEDGEHAMMER_HEROBRINE_EXTRA_ATTACK
 const GLAIVE_HIM_EXTRA:Spec=spec(129,Style::Spear,0,31,&[w(1,8,RIGHT)]); // GLAIVE_HEROBRINE_EXTRA_ATTACK
-pub fn special(code:u8)->bool{matches!(code,62|99|111|123|129)||code>=220}
+pub fn special(code:u8)->bool{matches!(code,62|93|99|111|123|129)||code>=220}
 pub fn role_extra(kind:&str,main:&str,style:Style)->Option<Spec>{
  match (kind,main,style){
+  ("annoying_villagers_nclr:swordsman_herobrine","annoying_villagers_nclr:demoniac_voltage_reaver",Style::Sword)=>Some(SWORDSMAN_HIM_EXTRA),
   ("annoying_villagers_nclr:glaive_herobrine","annoying_villagers_nclr:ender_glaive",Style::Spear)=>Some(GLAIVE_HIM_EXTRA),
   ("annoying_villagers_nclr:sledgehammer_herobrine","annoying_villagers_nclr:obsidian_sledgehammer",Style::Greataxe)=>Some(SLEDGEHAMMER_HIM_EXTRA),
   _=>None
@@ -264,10 +280,10 @@ pub fn dodge(code:u8)->bool{(178..=183).contains(&code)}
 // RigAnimationSpecs LEGENDARY_SWORD_ATTACK4 and AEGIS_HEROBRINE_ATTACK5:
 // only these normal animation contacts raise the target's current Y velocity.
 pub fn source_launch(code:u8)->Option<f64>{match code{145=>Some(2.85),164=>Some(1.85),_=>None}}
-pub fn damage_multiplier(code:u8)->f32{match code{62=>1.2,111=>1.5,220=>1.5,221=>2.,222=>2.,223=>1.5,224=>2.5,225=>2.5,226=>2.5,227=>2.5,228=>1.5,229=>2.5,230=>2.5,231=>2.5,232=>2.5,234=>1.5,92=>1.2,98=>1.2,104=>1.5,116=>1.2,122=>1.2,128=>1.2,140=>1.2,163=>2.,164=>2.,176=>1.5,177=>2.5,184=>1.2,185=>1.5,186=>1.2,187=>1.5,188=>1.2,189=>1.5,190=>1.2,191=>2.5,193=>1.2,195=>1.2,196=>1.2,197=>1.8,198=>1.5,199=>2.5,200=>1.5,202=>1.5,205=>1.5,206=>1.2,207=>1.5,209=>1.5,214=>1.2,_=>1.}}
+pub fn damage_multiplier(code:u8)->f32{match code{62|69|74|75|79|80=>1.2,111=>1.5,220=>1.5,221=>2.,222=>2.,223=>1.5,224=>2.5,225=>2.5,226=>2.5,227=>2.5,228=>1.5,229=>2.5,230=>2.5,231=>2.5,232=>2.5,234=>1.5,92=>1.2,98=>1.2,104=>1.5,116=>1.2,122=>1.2,128=>1.2,140=>1.2,163=>2.,164=>2.,176=>1.5,177=>2.5,184=>1.2,185=>1.5,186=>1.2,187=>1.5,188=>1.2,189=>1.5,190=>1.2,191=>2.5,193=>1.2,195=>1.2,196=>1.2,197=>1.8,198=>1.5,199=>2.5,200=>1.5,202=>1.5,205=>1.5,206=>1.2,207=>1.5,209=>1.5,214=>1.2,_=>1.}}
 pub fn critical_chance(code:u8)->f32{match code{62|111=>0.3,220=>0.3,221=>0.5,222=>0.5,223=>0.4,224=>0.5,225=>0.5,226=>0.2,227=>1.,228=>0.5,229=>0.5,230=>0.5,231=>0.5,232=>0.5,234=>0.3,104=>0.3,134=>0.5,140=>0.3,163=>0.5,164=>0.5,176=>0.3,177=>0.8,185=>0.2,187=>0.2,189=>0.2,190=>0.2,191=>0.8,192=>0.3,193=>0.3,194=>0.3,195=>0.3,197=>0.3,198=>0.3,199=>0.4,201=>0.3,203=>0.8,204=>0.3,205=>0.3,207=>0.3,208=>0.3,209=>0.3,214=>0.1,_=>if dodge(code){0.}else{0.1}}}
 pub fn sequence(style:Style)->&'static[Spec]{match style{Style::Fist=>FIST,Style::Basic=>BASIC,Style::DualBasic=>DUAL_BASIC,Style::Axe=>AXE,Style::Sword=>SWORD,Style::DualSword=>DUAL_SWORD,Style::Greatsword=>GREATSWORD,Style::Greataxe=>GREATAXE,Style::Longsword=>LONGSWORD,Style::DualLongsword=>DUAL_LONGSWORD,Style::Spear=>SPEAR,Style::Dagger=>DAGGER,Style::Tachi=>TACHI,Style::Legendary=>LEGENDARY_SWORD,Style::Obsidian=>OBSIDIAN_SWORD,Style::DualObsidian=>DUAL_OBSIDIAN_SWORD,Style::Aegis=>AEGIS_HEROBRINE,Style::Blue=>BLUE_DEMON}}
-pub fn by_code(code:u8)->Option<Spec>{match code{62=>return Some(AEGIS_EXTRA),99=>return Some(DUAL_SWORD_EXTRA),111=>return Some(SLEDGEHAMMER_HIM_EXTRA),123=>return Some(DUAL_LONGSWORD_EXTRA),129=>return Some(GLAIVE_HIM_EXTRA),_=>{}}if special(code){return SPECIAL.get((code-220)as usize).copied()}if approach(code){return APPROACH.get((code-184)as usize).copied()}if kick(code){return KICKS.get((code-172)as usize).copied()}if dodge(code){return DODGES.get((code-178)as usize).copied()}let n=code.checked_sub(64)?;let style=match n/6{0=>Style::Fist,1=>Style::Basic,2=>Style::DualBasic,3=>Style::Axe,4=>Style::Sword,5=>Style::DualSword,6=>Style::Greatsword,7=>Style::Greataxe,8=>Style::Longsword,9=>Style::DualLongsword,10=>Style::Spear,11=>Style::Dagger,12=>Style::Tachi,13=>Style::Legendary,14=>Style::Obsidian,15=>Style::DualObsidian,16=>Style::Aegis,17=>Style::Blue,_=>return None};sequence(style).get((n%6)as usize).copied()}
+pub fn by_code(code:u8)->Option<Spec>{match code{62=>return Some(AEGIS_EXTRA),69=>return Some(SWORDSMAN_HIM[0]),74=>return Some(SWORDSMAN_HIM[1]),75=>return Some(SWORDSMAN_HIM[2]),79=>return Some(SWORDSMAN_HIM[3]),80=>return Some(SWORDSMAN_HIM[4]),93=>return Some(SWORDSMAN_HIM_EXTRA),99=>return Some(DUAL_SWORD_EXTRA),111=>return Some(SLEDGEHAMMER_HIM_EXTRA),123=>return Some(DUAL_LONGSWORD_EXTRA),129=>return Some(GLAIVE_HIM_EXTRA),_=>{}}if special(code){return SPECIAL.get((code-220)as usize).copied()}if approach(code){return APPROACH.get((code-184)as usize).copied()}if kick(code){return KICKS.get((code-172)as usize).copied()}if dodge(code){return DODGES.get((code-178)as usize).copied()}let n=code.checked_sub(64)?;let style=match n/6{0=>Style::Fist,1=>Style::Basic,2=>Style::DualBasic,3=>Style::Axe,4=>Style::Sword,5=>Style::DualSword,6=>Style::Greatsword,7=>Style::Greataxe,8=>Style::Longsword,9=>Style::DualLongsword,10=>Style::Spear,11=>Style::Dagger,12=>Style::Tachi,13=>Style::Legendary,14=>Style::Obsidian,15=>Style::DualObsidian,16=>Style::Aegis,17=>Style::Blue,_=>return None};sequence(style).get((n%6)as usize).copied()}
 pub fn next(style:Style,index:u8)->Spec{let seq=sequence(style);seq[index as usize%seq.len()]}
 
 fn base(id:&str)->Style{

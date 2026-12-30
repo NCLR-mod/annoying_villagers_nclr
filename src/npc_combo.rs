@@ -28,7 +28,7 @@ impl State{
  fn window_open(&self,i:usize,now:u64)->bool{let w=self.spec.windows[i];let age=self.age(now);(u64::from(w.start)..u64::from(w.end)).contains(&age)&&self.attempted&(1<<i)==0}
  fn chain_ready(&self,now:u64)->bool{self.chain<NORMALS_PER_CHAIN&&self.age(now)>=u64::from(if super::rig_legendary::invulnerable(self.spec.code){self.spec.duration}else{self.spec.release()})}
  fn finished(&self,now:u64)->bool{self.age(now)>=u64::from(self.spec.duration)}
- fn start_next(&mut self,now:u64){self.spec=rig_combo::next(self.sig.style,self.next_index);self.next_index=(self.spec.index+1)%rig_combo::sequence(self.sig.style).len()as u8;self.chain+=1;self.start=now;self.attempted=0;self.visual=0;self.slam_frames=0;self.last=now;self.trail=[None;2];self.hit_targets=std::array::from_fn(|_|Vec::new());}
+ fn start_next(&mut self,now:u64){let seq=rig_combo::role_sequence(&self.kind,&self.sig.main,self.sig.style);self.spec=seq[self.next_index as usize%seq.len()];self.next_index=(self.spec.index+1)%seq.len()as u8;self.chain+=1;self.start=now;self.attempted=0;self.visual=0;self.slam_frames=0;self.last=now;self.trail=[None;2];self.hit_targets=std::array::from_fn(|_|Vec::new());}
 }
 // A scoped contact belongs to this one native hurt call, not another entity
 // of the same kind or another attack in the same tick. Its UUID is captured
@@ -128,9 +128,9 @@ fn predict(h:&dyn ServerHost,o:EntityRef,t:EntityRef,spec:Spec)->bool{
  let gap=(o.dimensions(h).map(|d|d[0]).unwrap_or(0.6)+t.dimensions(h).map(|d|d[0]).unwrap_or(0.6))*0.5+0.15;
  rig_hitbox::predicts(spec,at,target,motion_direction(h,o,t),actor_scale(h,o),bounds,gap)
 }
-fn choose_normal(h:&dyn ServerHost,o:EntityRef,t:EntityRef,style:Style,index:u8)->Option<Spec>{
- let seq=rig_combo::sequence(style);
- (0..seq.len()).map(|n|rig_combo::next(style,index.wrapping_add(n as u8))).find(|s|predict(h,o,t,*s))
+fn choose_normal(h:&dyn ServerHost,o:EntityRef,t:EntityRef,kind:&str,sig:&Signature,index:u8)->Option<Spec>{
+ let seq=rig_combo::role_sequence(kind,&sig.main,sig.style);
+ (0..seq.len()).map(|n|seq[(index as usize+n)%seq.len()]).find(|s|predict(h,o,t,*s))
 }
 fn motion_direction(h:&dyn ServerHost,o:EntityRef,t:EntityRef)->[f64;2]{
  if let (Some(a),Some(b))=(o.position(h),t.position(h)){
@@ -204,8 +204,8 @@ impl Combos{
    let index=map.get(&o.id()).filter(|s|s.owner==owner&&s.sig==sig&&now.saturating_sub(s.last)<1200).map_or(0,|s|s.next_index);
    if approach.is_some()&&map.get(&o.id()).is_some_and(|s|s.owner==owner&&now.saturating_sub(s.last)<30){return false}
    let last_ult=map.get(&o.id()).filter(|s|s.owner==owner).map_or(0,|s|s.last_ult);
-   let spec=if let Some(spec)=approach{spec}else{let Some(normal)=choose_normal(h,o,t,sig.style,index)else{return false};normal};
-   let next_index=if approach.is_some(){index}else{(spec.index+1)%rig_combo::sequence(sig.style).len()as u8};
+   let spec=if let Some(spec)=approach{spec}else{let Some(normal)=choose_normal(h,o,t,kind,&sig,index)else{return false};normal};
+   let next_index=if approach.is_some(){index}else{(spec.index+1)%rig_combo::role_sequence(kind,&sig.main,sig.style).len()as u8};
    map.insert(o.id(),State{owner,target_id:t.id(),target,kind:kind.into(),sig,spec,start:now,chain:1,next_index,attempted:0,visual:0,slam_frames:0,active:true,last:now,damage,forward:motion_direction(h,o,t),trail:[None;2],hit_targets:std::array::from_fn(|_|Vec::new()),last_ult});
    spec
   };
@@ -336,8 +336,8 @@ impl Combos{
    }
    if s.chain_ready(now)&&in_reach(h,o,t,s.sig.style){
     if super::rig_legendary::invulnerable(s.spec.code){self.protection.stop(h,o);}
-    let Some(next)=choose_normal(h,o,t,s.sig.style,s.next_index)else{s.active=false;s.last=now;return true};
-    s.start_next(now);s.spec=next;s.next_index=(next.index+1)%rig_combo::sequence(s.sig.style).len()as u8;s.forward=motion_direction(h,o,t);
+    let Some(next)=choose_normal(h,o,t,&s.kind,&s.sig,s.next_index)else{s.active=false;s.last=now;return true};
+    s.start_next(now);s.spec=next;s.next_index=(next.index+1)%rig_combo::role_sequence(&s.kind,&s.sig.main,s.sig.style).len()as u8;s.forward=motion_direction(h,o,t);
     // Kick is an alternative third strike at close range, not an extra
     // unavoidable hit. Source special/ultimate chances are 15%/10%.
     if s.chain==NORMALS_PER_CHAIN{
@@ -487,4 +487,20 @@ mod tests{
  s.start_next(51);assert_eq!(s.slam_frames,0);
  let g=rig_combo::by_code(129).unwrap();assert_eq!((g.duration,g.windows[0].start,g.windows[0].end),(31,1,8));
  assert_eq!(rig_combo::damage_multiplier(111),1.5);assert_eq!(rig_combo::critical_chance(111),0.3);
+}
+
+#[test]fn swordsman_role_uses_actual_five_clips_and_extra_without_changing_generic_sword(){
+ let kind="annoying_villagers_nclr:swordsman_herobrine";
+ let main="annoying_villagers_nclr:demoniac_voltage_reaver";
+ let seq=rig_combo::role_sequence(kind,main,Style::Sword);
+ assert_eq!(seq.iter().map(|s|(s.code,s.duration,s.windows[0].start,s.windows[0].end)).collect::<Vec<_>>(),[(69,21,4,16),(74,33,4,16),(75,36,4,15),(79,30,5,20),(80,54,13,25)]);
+ assert_eq!(rig_combo::role_sequence("annoying_villagers_nclr:steve",main,Style::Sword)[0].code,88);
+ assert_eq!(rig_combo::role_sequence(kind,"minecraft:iron_sword",Style::Sword)[0].code,88);
+ for s in seq{assert_eq!(rig_combo::by_code(s.code).unwrap().index,s.index);assert_eq!(rig_combo::damage_multiplier(s.code),1.2);assert_eq!(rig_combo::critical_chance(s.code),0.1);}
+ let e=rig_combo::role_extra(kind,main,Style::Sword).unwrap();assert_eq!((e.code,e.duration,e.windows[0].start,e.windows[0].end),(93,52,7,18));
+ assert_eq!((0..100).filter_map(|r|role_finisher(kind,main,Style::Sword,r).map(|s|s.code)).collect::<Vec<_>>(),vec![93;15]);
+ for (code,age,count,radius) in [(75,9,50,3.5),(80,16,35,2.),(93,7,35,2.)]{
+  let hook=super::rig_legendary::heavy_slam_frame(code,age).unwrap();assert_eq!((hook.count,hook.fracture_radius),(count,radius));
+  assert!(super::rig_legendary::heavy_slam_frame(code,age-1).is_none());
+ }
 }

@@ -17,13 +17,18 @@ fn signature(h:&dyn Host,e:EntityRef,kind:&str)->Option<Signature>{
  let style=rig_combo::classify(&main,&off,kind);Some(Signature{main,off,style})
 }
 #[derive(Clone)]
-struct State{owner:u128,target_id:u32,target:u128,kind:String,sig:Signature,spec:Spec,start:u64,chain:u8,next_index:u8,attempted:u16,visual:u16,slam_done:bool,active:bool,last:u64,damage:f32,forward:[f64;2],trail:[Option<super::rig_pose::Edge>;2],hit_targets:[Vec<u128>;16],last_ult:u64}
+struct State{owner:u128,target_id:u32,target:u128,kind:String,sig:Signature,spec:Spec,start:u64,chain:u8,next_index:u8,attempted:u16,visual:u16,slam_frames:u128,active:bool,last:u64,damage:f32,forward:[f64;2],trail:[Option<super::rig_pose::Edge>;2],hit_targets:[Vec<u128>;16],last_ult:u64}
 impl State{
+ fn claim_slam(&mut self,age:u64)->Option<super::rig_legendary::HeavySlam>{
+  let hook=super::rig_legendary::heavy_slam_frame(self.spec.code,age)?;
+  let bit=1u128.checked_shl(age.try_into().ok()?)?;
+  if self.slam_frames&bit!=0{return None}self.slam_frames|=bit;Some(hook)
+ }
  fn age(&self,now:u64)->u64{now.saturating_sub(self.start)}
  fn window_open(&self,i:usize,now:u64)->bool{let w=self.spec.windows[i];let age=self.age(now);(u64::from(w.start)..u64::from(w.end)).contains(&age)&&self.attempted&(1<<i)==0}
  fn chain_ready(&self,now:u64)->bool{self.chain<NORMALS_PER_CHAIN&&self.age(now)>=u64::from(if super::rig_legendary::invulnerable(self.spec.code){self.spec.duration}else{self.spec.release()})}
  fn finished(&self,now:u64)->bool{self.age(now)>=u64::from(self.spec.duration)}
- fn start_next(&mut self,now:u64){self.spec=rig_combo::next(self.sig.style,self.next_index);self.next_index=(self.spec.index+1)%rig_combo::sequence(self.sig.style).len()as u8;self.chain+=1;self.start=now;self.attempted=0;self.visual=0;self.slam_done=false;self.last=now;self.trail=[None;2];self.hit_targets=std::array::from_fn(|_|Vec::new());}
+ fn start_next(&mut self,now:u64){self.spec=rig_combo::next(self.sig.style,self.next_index);self.next_index=(self.spec.index+1)%rig_combo::sequence(self.sig.style).len()as u8;self.chain+=1;self.start=now;self.attempted=0;self.visual=0;self.slam_frames=0;self.last=now;self.trail=[None;2];self.hit_targets=std::array::from_fn(|_|Vec::new());}
 }
 // A scoped contact belongs to this one native hurt call, not another entity
 // of the same kind or another attack in the same tick. Its UUID is captured
@@ -148,6 +153,12 @@ fn extra_finisher(style:Style,roll:u64)->Option<Spec>{
  // alongside four kick moves. Dash/jump already live in the approach path.
  if (10..25).contains(&r)&&(style==Style::Aegis||(r-10)%5==0){rig_combo::extra_spec(style)}else{None}
 }
+fn role_finisher(kind:&str,main:&str,style:Style,roll:u64)->Option<Spec>{
+ if let Some(extra)=rig_combo::role_extra(kind,main,style){
+  return (10..25).contains(&(roll%100)).then_some(extra)
+ }
+ extra_finisher(style,roll)
+}
 fn evade_code(roll:u64)->Option<u8>{let r=roll%100;(r<15).then_some([178,180,182,183][(r%4)as usize])}
 fn start_pose(h:&mut dyn ServerHost,o:EntityRef,t:EntityRef,spec:Spec){face(h,o,t);if rig_combo::jump_on_start(spec.code)&&o.on_ground(h)==Some(true){if let Some(m)=h.mob(o){let _=m.jump(h);}}super::poses::send(h,o,spec.code);}
 impl Combos{
@@ -195,7 +206,7 @@ impl Combos{
    let last_ult=map.get(&o.id()).filter(|s|s.owner==owner).map_or(0,|s|s.last_ult);
    let spec=if let Some(spec)=approach{spec}else{let Some(normal)=choose_normal(h,o,t,sig.style,index)else{return false};normal};
    let next_index=if approach.is_some(){index}else{(spec.index+1)%rig_combo::sequence(sig.style).len()as u8};
-   map.insert(o.id(),State{owner,target_id:t.id(),target,kind:kind.into(),sig,spec,start:now,chain:1,next_index,attempted:0,visual:0,slam_done:false,active:true,last:now,damage,forward:motion_direction(h,o,t),trail:[None;2],hit_targets:std::array::from_fn(|_|Vec::new()),last_ult});
+   map.insert(o.id(),State{owner,target_id:t.id(),target,kind:kind.into(),sig,spec,start:now,chain:1,next_index,attempted:0,visual:0,slam_frames:0,active:true,last:now,damage,forward:motion_direction(h,o,t),trail:[None;2],hit_targets:std::array::from_fn(|_|Vec::new()),last_ult});
    spec
   };
   if let Ok(mut ids)=self.active_ids.lock(){ids.insert(o.id());}
@@ -212,7 +223,7 @@ impl Combos{
    if map.len()>=MAX_STATES{map.retain(|_,v|v.active||now.saturating_sub(v.last)<1200);}
    if map.len()>=MAX_STATES&&!map.contains_key(&o.id()){return false}
    let index=map.get(&o.id()).filter(|s|s.owner==owner&&s.sig==sig).map_or(0,|s|s.next_index);
-   map.insert(o.id(),State{owner,target_id:t.id(),target,kind:kind.into(),sig,spec,start:now,chain:NORMALS_PER_CHAIN,next_index:index,attempted:0,visual:0,slam_done:false,active:true,last:now,damage,forward:motion_direction(h,o,t),trail:[None;2],hit_targets:std::array::from_fn(|_|Vec::new()),last_ult:now});
+   map.insert(o.id(),State{owner,target_id:t.id(),target,kind:kind.into(),sig,spec,start:now,chain:NORMALS_PER_CHAIN,next_index:index,attempted:0,visual:0,slam_frames:0,active:true,last:now,damage,forward:motion_direction(h,o,t),trail:[None;2],hit_targets:std::array::from_fn(|_|Vec::new()),last_ult:now});
   }
   self.protection.begin(h,o,kind,code,now);
   if !self.protection.has(o.id()){self.forget_entity(o.id());return false;}
@@ -241,8 +252,8 @@ impl Combos{
    let age=s.age(now);
    if super::rig_legendary::ghost_frame(s.spec.code,age){legendary_fx.ghost(h,o,&s.kind,s.spec.code,age,scale);}
    if super::rig_legendary::slam_frame(s.spec.code,age){legendary_fx.slam(h,o,at,facing,scale);}
-    if !s.slam_done&&let Some(hook)=super::rig_legendary::heavy_slam_frame(s.spec.code,age){
-     s.slam_done=true;legendary_fx.heavy_slam(h,o,s.spec.code,age,at,facing,scale,hook);
+    if let Some(hook)=s.claim_slam(age){
+     legendary_fx.heavy_slam(h,o,s.spec.code,age,at,facing,scale,hook);
     }
    if super::rig_legendary::ult_ring_frame(s.spec.code,age){if let Some(center)=legendary_fx.ult_slam(h,o,at,facing,scale){legendary.npc_ring_at_hook(h,o,center,earth);}}
    if super::rig_legendary::ult_awaken_frame(s.spec.code,age){legendary.awaken_at_hook(h,o);}
@@ -343,7 +354,7 @@ impl Combos{
      if !heavy{
       // Source extra weapon moves are alternatives, not free additional
       // attacks; reject predictions without actual collider contact.
-      if let Some(extra)=extra_finisher(s.sig.style,roll).filter(|v|predict(h,o,t,*v)){
+      if let Some(extra)=role_finisher(&s.kind,&s.sig.main,s.sig.style,roll).filter(|v|predict(h,o,t,*v)){
        // Aegis's source extra attack owns immunity for all its 33 ticks.
        // Start its real scoped permit before selecting the clip; if the
        // attachment cannot be verified, retain the prior normal attack.
@@ -351,7 +362,7 @@ impl Combos{
         self.protection.begin(h,o,&s.kind,extra.code,now);
         if self.protection.has(o.id()){s.spec=extra;}else{self.protection.stop(h,o);}
        }else{s.spec=extra;}
-      }else if let Some(code)=finisher_code(roll,rig_combo::supports_kicks(s.sig.style)&&kick_target(h,o,t)){
+      }else if let Some(code)=finisher_code(roll,rig_combo::role_extra(&s.kind,&s.sig.main,s.sig.style).is_none()&&rig_combo::supports_kicks(s.sig.style)&&kick_target(h,o,t)){
        let kick=rig_combo::by_code(code).unwrap();if predict(h,o,t,kick){s.spec=kick;}
       }
      }
@@ -362,7 +373,7 @@ impl Combos{
     let roll=((s.owner as u64).wrapping_mul(1103515245)^now.wrapping_mul(2654435761))%100;
     if !rig_combo::dodge(s.spec.code)&&s.chain==NORMALS_PER_CHAIN&&in_reach(h,o,t,s.sig.style)
       &&let Some(code)=evade_code(roll){
-       s.spec=rig_combo::by_code(code).unwrap();s.start=now;s.attempted=0;s.visual=0;s.slam_done=false;s.forward=motion_direction(h,o,t);s.trail=[None;2];s.hit_targets=std::array::from_fn(|_|Vec::new());
+       s.spec=rig_combo::by_code(code).unwrap();s.start=now;s.attempted=0;s.visual=0;s.slam_frames=0;s.forward=motion_direction(h,o,t);s.trail=[None;2];s.hit_targets=std::array::from_fn(|_|Vec::new());
        start_pose(h,o,t,s.spec);
     }else{s.active=false;s.last=now;}
    }
@@ -385,10 +396,10 @@ mod tests{
  }
 
  #[test]fn source_chain_is_three_attacks_with_real_contact_windows(){
-  let style=Style::Basic;let spec=rig_combo::next(style,0);let mut s=State{owner:1,target_id:2,target:3,kind:"test".into(),sig:Signature{main:"minecraft:iron_sword".into(),off:String::new(),style},spec,start:100,chain:1,next_index:1,attempted:0,visual:0,slam_done:false,active:true,last:100,damage:5.,forward:[0.,1.],trail:[None;2],hit_targets:std::array::from_fn(|_|Vec::new()),last_ult:0};
+  let style=Style::Basic;let spec=rig_combo::next(style,0);let mut s=State{owner:1,target_id:2,target:3,kind:"test".into(),sig:Signature{main:"minecraft:iron_sword".into(),off:String::new(),style},spec,start:100,chain:1,next_index:1,attempted:0,visual:0,slam_frames:0,active:true,last:100,damage:5.,forward:[0.,1.],trail:[None;2],hit_targets:std::array::from_fn(|_|Vec::new()),last_ult:0};
   assert!(!s.window_open(0,102));assert!(s.window_open(0,103));assert!(s.window_open(0,107));assert!(!s.window_open(0,108));
   s.attempted=1;assert!(!s.window_open(0,104));
-  assert!(!s.chain_ready(107));assert!(s.chain_ready(108));s.slam_done=true;s.start_next(108);assert!(!s.slam_done);
+  assert!(!s.chain_ready(107));assert!(s.chain_ready(108));s.slam_frames=1;s.start_next(108);assert_eq!(s.slam_frames,0);
   assert_eq!((s.chain,s.spec.index,s.attempted),(2,1,0));assert!(s.chain_ready(116));s.start_next(116);
   assert_eq!((s.chain,s.spec.index),(3,2));assert!(!s.chain_ready(121));assert!(!s.finished(127));assert!(s.finished(128));
  }
@@ -396,7 +407,7 @@ mod tests{
   let style=Style::Legendary;
   for (code,duration) in [(210,25),(211,53)]{
    let spec=rig_combo::by_code(code).unwrap();
-   let mut s=State{owner:1,target_id:2,target:3,kind:"test".into(),sig:Signature{main:"annoying_villagers_nclr:legendary_sword".into(),off:String::new(),style},spec,start:100,chain:1,next_index:0,attempted:0,visual:0,slam_done:false,active:true,last:100,damage:5.,forward:[0.,1.],trail:[None;2],hit_targets:std::array::from_fn(|_|Vec::new()),last_ult:0};
+   let mut s=State{owner:1,target_id:2,target:3,kind:"test".into(),sig:Signature{main:"annoying_villagers_nclr:legendary_sword".into(),off:String::new(),style},spec,start:100,chain:1,next_index:0,attempted:0,visual:0,slam_frames:0,active:true,last:100,damage:5.,forward:[0.,1.],trail:[None;2],hit_targets:std::array::from_fn(|_|Vec::new()),last_ult:0};
    assert!(!s.chain_ready(100+u64::from(spec.release())));assert!(!s.chain_ready(100+duration-1));assert!(s.chain_ready(100+duration));
    s.start_next(100+duration);assert!(!crate::rig_legendary::invulnerable(s.spec.code));
   }
@@ -456,4 +467,24 @@ mod tests{
 #[test]fn aegis_special_uses_full_source_special_slot_without_stealing_ultimate(){
  assert_eq!((0..100).filter_map(|r|extra_finisher(Style::Aegis,r).map(|s|s.code)).collect::<Vec<_>>(),vec![62;15]);
  assert!((0..10).all(|r|extra_finisher(Style::Aegis,r).is_none()));
+}
+
+#[test]fn him_role_specials_require_the_authored_weapon_and_keep_ultimate_slot(){
+ let glaive=("annoying_villagers_nclr:glaive_herobrine","annoying_villagers_nclr:ender_glaive",Style::Spear,129);
+ let hammer=("annoying_villagers_nclr:sledgehammer_herobrine","annoying_villagers_nclr:obsidian_sledgehammer",Style::Greataxe,111);
+ for (kind,item,style,code) in [glaive,hammer]{
+  assert_eq!((0..100).filter_map(|r|role_finisher(kind,item,style,r).map(|s|s.code)).collect::<Vec<_>>(),vec![code;15]);
+  assert!(rig_combo::role_extra("annoying_villagers_nclr:steve",item,style).is_none());
+  assert!(rig_combo::role_extra(kind,"minecraft:iron_sword",style).is_none());
+  assert_eq!(rig_combo::sequence(style).len(),5);
+ }
+}
+#[test]fn hammer_claims_all_three_real_ground_slam_frames_once(){
+ let spec=rig_combo::by_code(111).unwrap();let mut s=State{owner:1,target_id:2,target:3,kind:"test".into(),sig:Signature{main:"annoying_villagers_nclr:obsidian_sledgehammer".into(),off:String::new(),style:Style::Greataxe},spec,start:0,chain:1,next_index:0,attempted:0,visual:0,slam_frames:0,active:true,last:0,damage:5.,forward:[0.,1.],trail:[None;2],hit_targets:std::array::from_fn(|_|Vec::new()),last_ult:0};
+ let mut hits=Vec::new();
+ for age in 0..51{if let Some(h)=s.claim_slam(age){hits.push(age);assert_eq!((h.count,h.fracture_radius),(35,2.));}assert!(s.claim_slam(age).is_none());}
+ assert_eq!(hits,[10,17,28]);
+ s.start_next(51);assert_eq!(s.slam_frames,0);
+ let g=rig_combo::by_code(129).unwrap();assert_eq!((g.duration,g.windows[0].start,g.windows[0].end),(31,1,8));
+ assert_eq!(rig_combo::damage_multiplier(111),1.5);assert_eq!(rig_combo::critical_chance(111),0.3);
 }

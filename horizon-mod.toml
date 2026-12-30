@@ -1,7 +1,7 @@
 id = "annoying_villagers_nclr"
 name = "烦人的村民"
-version = "0.7.0-preview.86"
-description = "0.7.0-preview.86：原版双剑及双长剑额外特殊连招、真实双手命中。"
+version = "0.7.0-preview.87"
+description = "0.7.0-preview.87：原版镰影HIM长柄刀特技与影锤HIM三段重锤震地。"
 authors = ["NCLR port project", "Based on gameplay concepts of Annoying Villagers by pla_is_me"]
 license = "GPL-3.0-only"
 api = "0.2"
@@ -10,5 +10,5 @@ capabilities = ["registries"]
 wasm_memory_mib = 64
 
 [wasm]
-sha512 = "0c55b57f3ebc70cdb611fb1ff0a137118fbacecba2ca1d5d4aecb4cc6ac130f61a753081fd45555e645afa42c30ba719da76e0695f9e2af0970120cd5a4652b9"
+sha512 = "3a485ca1abf249179dddd0fa406c40b0dabc28c3916fbee927f24380615bfab08d73d2f94dc9f824fd476682be09e616c3ca279a389de23a9509555540001b5d"
 toolchain = "1.99.1 58cf8f9c35b355199727627d07ae34a4e2846d67"

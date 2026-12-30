@@ -16,6 +16,8 @@ const RIGHT_KNEE:Collider=Collider{anchor:Anchor::RightLeg,half:[0.22,0.18,0.28]
 const RIGHT_LONGSWORD:Collider=Collider{anchor:Anchor::RightTool,half:[0.16,0.17,0.7],center:[0.,0.,-0.64]};
 const RIGHT_SPEAR:Collider=Collider{anchor:Anchor::RightTool,half:[0.12,0.12,1.025],center:[0.,0.,-0.96]};
 const RIGHT_SWORD:Collider=Collider{anchor:Anchor::RightTool,half:[0.15,0.15,0.58],center:[0.,0.,-0.53]};
+const RIGHT_GLAIVE:Collider=Collider{anchor:Anchor::RightTool,half:[0.17,0.17,1.025],center:[0.,0.,-0.95]};
+const RIGHT_SLEDGEHAMMER:Collider=Collider{anchor:Anchor::RightTool,half:[0.31,0.31,0.725],center:[0.,0.,-0.63]};
 const RIGHT_TACHI:Collider=Collider{anchor:Anchor::RightTool,half:[0.15,0.15,0.68],center:[0.,0.,-0.62]};
 pub fn colliders(code:u8,index:usize)->&'static[Collider]{match(code,index){
  (64,0)=>&[LEFT_FIST], // FIST_ATTACK1 3..8
@@ -63,6 +65,9 @@ pub fn colliders(code:u8,index:usize)->&'static[Collider]{match(code,index){
  (108,0)=>&[RIGHT_GREATSWORD], // GREATSWORD_ATTACK3 9..20
  (109,0)=>&[RIGHT_GREATSWORD], // GREATAXE_ATTACK4 9..20
  (110,0)=>&[RIGHT_GREATSWORD], // GREATAXE_ATTACK5 6..15
+ (111,0)=>&[RIGHT_SLEDGEHAMMER], // SLEDGEHAMMER_HEROBRINE_EXTRA_ATTACK
+ (111,1)=>&[RIGHT_SLEDGEHAMMER],
+ (111,2)=>&[RIGHT_SLEDGEHAMMER],
  (112,0)=>&[RIGHT_LONGSWORD], // LONGSWORD_ATTACK1 5..12
  (113,0)=>&[RIGHT_LONGSWORD], // LONGSWORD_ATTACK2 3..12
  (114,0)=>&[RIGHT_LONGSWORD], // LONGSWORD_ATTACK3 5..12
@@ -85,6 +90,7 @@ pub fn colliders(code:u8,index:usize)->&'static[Collider]{match(code,index){
  (127,0)=>&[RIGHT_SPEAR], // SPEAR_ATTACK4 5..10
  (127,1)=>&[RIGHT_SPEAR], // SPEAR_ATTACK4 11..16
  (128,0)=>&[RIGHT_SPEAR], // SPEAR_ATTACK5 15..30
+ (129,0)=>&[RIGHT_GLAIVE], // GLAIVE_HEROBRINE_EXTRA_ATTACK
  (130,0)=>&[RIGHT_DAGGER], // DAGGER_ATTACK1 1..10
  (131,0)=>&[RIGHT_DAGGER], // DAGGER_ATTACK2 1..10
  (132,0)=>&[RIGHT_DAGGER], // DAGGER_ATTACK3 3..12

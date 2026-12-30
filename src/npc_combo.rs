@@ -562,3 +562,28 @@ mod tests{
  assert_eq!((rig_combo::damage_multiplier(19),rig_combo::critical_chance(19)),(1.5,0.4));
  assert_eq!(rig_combo::role_extra(k,m,Style::Greataxe).unwrap().code,111);
 }
+
+#[test]fn source_reaper_role_preserves_scythe_tree_and_extra(){
+ let k="annoying_villagers_nclr:reaper_herobrine";let m="annoying_villagers_nclr:ender_slayer_scythe";
+ let seq=rig_combo::role_sequence(k,m,Style::Spear);
+ assert_eq!(seq.iter().map(|s|s.code).collect::<Vec<_>>(),[81,87,135,141,147]);
+ let expected=[(42,vec![(12,20)]),(33,vec![(3,15)]),(29,vec![(4,11),(12,20)]),(64,vec![(12,20)]),(40,vec![(10,22)])];
+ for (s,(duration,windows)) in seq.iter().zip(expected){
+  assert_eq!(s.duration,duration);assert_eq!(s.windows.iter().map(|w|(w.start,w.end)).collect::<Vec<_>>(),windows);
+  assert_eq!(rig_combo::by_code(s.code).unwrap().index,s.index);
+ }
+ assert_eq!(rig_combo::role_sequence("test",m,Style::Spear)[0].code,124);
+ assert_eq!(rig_combo::role_sequence(k,"minecraft:trident",Style::Spear)[0].code,124);
+ let d=rig_combo::role_approach(k,m,Style::Spear,false);let j=rig_combo::role_approach(k,m,Style::Spear,true);
+ assert_eq!((d.code,d.duration,d.windows[0].start,d.windows[0].end),(152,43,12,20));
+ assert_eq!((j.code,j.duration,j.windows[0].start,j.windows[0].end),(153,43,11,18));
+ assert!(rig_combo::approach(d.code)&&rig_combo::approach(j.code));assert!(rig_combo::jump_on_start(j.code));assert!(!rig_combo::jump_on_start(d.code));assert!(!rig_combo::vertical(j.code));
+ let e=rig_combo::role_extra(k,m,Style::Spear).unwrap();
+ assert_eq!((e.code,e.duration),(158,32));assert_eq!(e.windows.iter().map(|w|(w.start,w.end)).collect::<Vec<_>>(),[(3,5),(6,8),(9,11),(12,14),(15,22)]);
+ assert!(rig_combo::special(e.code));assert_eq!(role_finisher(k,m,Style::Spear,10).unwrap().code,e.code);
+ for roll in [0,9,25,99]{assert!(role_finisher(k,m,Style::Spear,roll).is_none());}
+ assert_eq!((rig_combo::damage_multiplier(141),rig_combo::critical_chance(141)),(1.2,0.2));
+ assert_eq!((rig_combo::damage_multiplier(147),rig_combo::critical_chance(147)),(1.2,0.3));
+ assert_eq!((rig_combo::damage_multiplier(158),rig_combo::critical_chance(158)),(1.,0.3));
+ for s in seq.iter().copied().chain([d,j,e]){assert!(rig_combo::reaper_code(s.code));assert_eq!(rig_combo::by_code(s.code).unwrap().duration,s.duration);}
+}

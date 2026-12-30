@@ -61,12 +61,12 @@ pub fn supports_actor(k:&str)->bool{
 fn native_duplicate(active:bool,authorized:Option<(u32,u32)>,attacker:u32,target:u32)->bool{
  active&&authorized!=Some((attacker,target))
 }
-fn max_approach(style:Style)->f64{
- [false,true].into_iter().map(|jump|{let s=rig_combo::approach_spec(style,jump);super::rig_pose::closing_distance(s.code,s.release())}).fold(0.,f64::max)
+fn max_approach(kind:&str,sig:&Signature)->f64{
+ [false,true].into_iter().map(|jump|{let s=rig_combo::role_approach(kind,&sig.main,sig.style,jump);super::rig_pose::closing_distance(s.code,s.release())}).fold(0.,f64::max)
 }
-pub fn approach_reach(h:&dyn Host,e:EntityRef,kind:&str)->f64{signature(h,e,kind).map_or(2.8,|s|rig_combo::reach(s.style)+max_approach(s.style))}
-fn pick_approach(style:Style,gap:f64,roll:u64)->Option<Spec>{
- let jump=rig_combo::approach_spec(style,true);let dash=rig_combo::approach_spec(style,false);
+pub fn approach_reach(h:&dyn Host,e:EntityRef,kind:&str)->f64{signature(h,e,kind).map_or(2.8,|s|rig_combo::reach(s.style)+max_approach(kind,&s))}
+fn pick_approach(kind:&str,main:&str,style:Style,gap:f64,roll:u64)->Option<Spec>{
+ let jump=rig_combo::role_approach(kind,main,style,true);let dash=rig_combo::role_approach(kind,main,style,false);
  let covers=|s:Spec|super::rig_pose::closing_distance(s.code,s.release())+0.1>=gap;
  if (roll%100<35||!covers(dash))&&covers(jump){Some(jump)}
  else if covers(dash){Some(dash)}else{None}
@@ -189,10 +189,10 @@ impl Combos{
   if !target_valid(h,o,t)||!damage.is_finite()||damage<=0.{return false}
   let reach=rig_combo::reach(sig.style);
   let gap=match (o.position(h),t.position(h)){(Some(a),Some(b))=>(super::dist2(a,b).sqrt()-reach).max(0.),_=>return false};
-  if !visible_within(h,o,t,reach+max_approach(sig.style)){return false}
+  if !visible_within(h,o,t,reach+max_approach(kind,&sig)){return false}
   let approach=if gap>0.01{
-    let preferred=pick_approach(sig.style,gap,(owner as u64)^now);
-    preferred.filter(|s|predict(h,o,t,*s)).or_else(||[false,true].into_iter().map(|j|rig_combo::approach_spec(sig.style,j)).find(|s|predict(h,o,t,*s)))
+    let preferred=pick_approach(kind,&sig.main,sig.style,gap,(owner as u64)^now);
+    preferred.filter(|s|predict(h,o,t,*s)).or_else(||[false,true].into_iter().map(|j|rig_combo::role_approach(kind,&sig.main,sig.style,j)).find(|s|predict(h,o,t,*s)))
   }else{None};
   if gap>0.01&&approach.is_none(){return false}
   let spec={
@@ -424,7 +424,7 @@ mod tests{
   assert!(rig_combo::jump_on_start(j.code));assert!(!rig_combo::jump_on_start(s.code));assert!(!rig_combo::vertical(j.code));
   assert!(!rig_combo::jump_on_start(203)); // source dual longsword special stays horizontal
   for code in 184..=219{let a=rig_combo::by_code(code).unwrap();assert!(!a.windows.is_empty());assert!(a.release()<=a.duration);assert!(super::super::rig_pose::closing_distance(code,a.release())<=3.);}
-  assert!(pick_approach(Style::Basic,4.,0).is_none());
+  assert!(pick_approach("test","minecraft:iron_sword",Style::Basic,4.,0).is_none());
  }
  #[test]fn original_heavy_multihit_does_not_overflow_window_masks(){
   let s=rig_combo::heavy_spec(Style::Greatsword).unwrap();assert_eq!(s.windows.len(),15);
@@ -503,4 +503,21 @@ mod tests{
   let hook=super::rig_legendary::heavy_slam_frame(code,age).unwrap();assert_eq!((hook.count,hook.fracture_radius),(count,radius));
   assert!(super::rig_legendary::heavy_slam_frame(code,age-1).is_none());
  }
+}
+
+#[test]fn swordsman_approach_uses_source_motion_window_and_hop(){
+ let k="annoying_villagers_nclr:swordsman_herobrine";let m="annoying_villagers_nclr:demoniac_voltage_reaver";
+ let dash=rig_combo::role_approach(k,m,Style::Sword,false);let jump=rig_combo::role_approach(k,m,Style::Sword,true);
+ assert_eq!((dash.code,dash.duration,dash.windows[0].start,dash.windows[0].end),(105,44,3,15));
+ assert_eq!((jump.code,jump.duration,jump.windows[0].start,jump.windows[0].end),(117,26,5,17));
+ assert_eq!(rig_combo::role_approach("test",m,Style::Sword,false).code,192);
+ assert_eq!(rig_combo::role_approach(k,"minecraft:iron_sword",Style::Sword,true).code,193);
+ assert!(!rig_combo::jump_on_start(dash.code));assert!(rig_combo::jump_on_start(jump.code));assert!(!rig_combo::vertical(jump.code));
+ assert!(rig_combo::approach(dash.code)&&rig_combo::approach(jump.code));
+ assert_eq!(rig_combo::damage_multiplier(jump.code),1.5);assert_eq!(rig_combo::critical_chance(jump.code),0.3);
+ for (spec,age,radius,count) in [(dash,9,2.,35),(jump,10,2.5,45)]{
+  let hook=super::rig_legendary::heavy_slam_frame(spec.code,age).unwrap();assert_eq!((hook.count,hook.fracture_radius),(count,radius));
+  assert!(super::rig_legendary::heavy_slam_frame(spec.code,age-1).is_none());
+ }
+ assert!(pick_approach(k,m,Style::Sword,10.,0).is_none());
 }

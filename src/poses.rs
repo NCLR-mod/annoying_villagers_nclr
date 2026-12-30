@@ -195,6 +195,12 @@ struct ServerPoses{
     frames:HashMap<u32,ServerPose>,seq:u64,cursor:usize,
 }
 static SERVER:LazyLock<Mutex<ServerPoses>>=LazyLock::new(||Mutex::new(ServerPoses::default()));
+// Read the current authoritative pose, including its actual start time.
+pub fn server_pose(host:&dyn ServerHost,e:EntityRef)->Option<(u8,i64)>{
+ let level=e.level(host)?;let now=level.game_time(host)?;let uuid=e.known_uuid(host)?;
+ let state=SERVER.lock().ok()?;let p=state.frames.get(&e.id())?;
+ (p.uuid==uuid&&p.level==level&&active(p.start,now,p.action).is_some()).then_some((p.action,p.start))
+}
 pub fn reset_server(){if let Ok(mut state)=SERVER.lock(){*state=ServerPoses::default();}}
 fn packet_for(id:u32,pose:&ServerPose,elapsed:u16)->Packet{
     Packet{id,action:pose.action,stamp:Some(Stamp{uuid:pose.uuid,dimension:dimension_hash(pose.level.dimension_id()),seq:pose.seq,elapsed})}

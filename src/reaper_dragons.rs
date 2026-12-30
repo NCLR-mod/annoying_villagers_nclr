@@ -60,8 +60,34 @@ fn mount_crystal(h:&mut dyn ServerHost,d:EntityRef)->bool{
 pub(crate) fn retire_actor(h:&mut dyn ServerHost,e:EntityRef){for p in e.passengers(h).unwrap_or_default(){if super::kind_of(h,p).as_deref()==Some(CRYSTAL){let _=p.discard(h);}else{let _=p.stop_riding(h);}}let _=e.discard(h);}
 #[derive(Clone,Copy,Default)]
 struct Slot{uuid:Option<u128>,entity_id:Option<u32>,missing:i64,rise:i64,beam:i64,attack:i64}
+// Original ReaperHerobrineEntity starts the authored 58-tick ULT and
+// completePendingDragonSummon runs exactly at frame 22. Keep ownership
+// until the entire animation ends, independently of the 5-tick dragon AI.
+#[derive(Clone,Copy,Debug,PartialEq)]
+struct Summon{role:usize,start:u64,pose_start:i64,level:LevelRef,fired:bool,forward:[f64;2]}
+const SUMMON_CODE:u8=159;
+const SUMMON_HOOK:u64=22;
+const SUMMON_DURATION:u64=58;
+fn summon_hook(start:u64,now:u64,fired:bool)->bool{!fired&&now.checked_sub(start)==Some(SUMMON_HOOK)}
+// The authored horizontal root remains bounded by real loaded blocks and
+// the caster's collision shape. Never use a decorative teleport across walls.
+fn summon_root(h:&mut dyn ServerHost,e:EntityRef,cast:Summon,age:u64){
+ if age==0||e.on_ground(h)!=Some(true){return}
+ let (Some(at),Some(bb),Some(delta))=(e.position(h),e.bounding_box(h),super::rig_pose::root_delta(SUMMON_CODE,(age-1)as f32,age as f32,cast.forward))else{return};
+ let n=delta[0].hypot(delta[2]);if n<0.001{return}
+ let steps=(n/0.12).ceil()as usize;let mut dst=at;
+ for i in 1..=steps{
+  let d=delta.map(|v|v*i as f64/steps as f64);
+  let q=std::array::from_fn(|j|at[j]+d[j]);
+  let bounds=[bb[0][0]+d[0]+0.001,bb[0][1]+0.001,bb[0][2]+d[2]+0.001,bb[1][0]+d[0]-0.001,bb[1][1]-0.001,bb[1][2]+d[2]-0.001];
+  let floor=[bounds[0]+0.02,at[1]-0.35,bounds[2]+0.02,bounds[3]-0.02,at[1],bounds[5]-0.02];
+  if !cast.level.is_loaded(h,q.map(|v|v.floor()as i32))||cast.level.has_collisions(h,bounds)!=Some(false)||cast.level.has_collisions(h,floor)!=Some(true){break}
+  dst=q;
+ }
+ if super::dist2(at,dst)>0.000001{let _=e.teleport_to(h,dst,None);}
+}
 #[derive(Clone,Copy)]
-struct Owner{link:Link,slots:[Slot;3],target:Option<Link>,pending:Option<(usize,i64)>,next:i64,init:bool,mount_at:i64,recall:i64}
+struct Owner{link:Link,slots:[Slot;3],target:Option<Link>,pending:Option<Summon>,next:i64,init:bool,mount_at:i64,recall:i64}
 #[derive(Default)]
 struct Runtime{owners:HashMap<u128,Owner>,queue:VecDeque<u32>,actors:HashMap<u128,Link>,tick:u64,meteor_hits:VecDeque<(LevelRef,[f64;3],Link,Link)>}
 #[derive(Default)]
@@ -89,6 +115,67 @@ impl ReaperDragons{
             Some(DRAGON)=>{if super::player_dragon::owner(h,e).is_some(){return}self.track(h,e);let Some((r,u))=member(h,e)else{retire_actor(h,e);return;};if super::null_weapons::retired(h,u){retire_actor(h,e);return;}body(h,e);if let Some(o)=h.entity_by_uuid(EntityUuid(u)).filter(|e|super::kind_of(h,*e).as_deref()==Some(REAPER)){if claims(h,o)[r]!=e.known_uuid(h){retire_actor(h,e);}}},
             Some(CRYSTAL)=>{self.track(h,e);let dragon=e.tags(h).and_then(|t|t.iter().find_map(|s|uuid(s.strip_prefix(CROWN)?)));if dragon.is_none(){let _=e.discard(h);return;}if let Some((r,u))=member(h,e){if r!=2||super::null_weapons::retired(h,u)||h.entity_by_uuid(EntityUuid(u)).is_some_and(|o|claims(h,o)[2]!=dragon){let _=e.discard(h);return;}}else{let _=e.discard(h);return;}body(h,e);if let Some(d)=dragon.and_then(|u|h.entity_by_uuid(EntityUuid(u))){if super::kind_of(h,d).as_deref()!=Some(DRAGON)||member(h,d).is_none_or(|(r,_)|r!=2){let _=e.discard(h);}else if e.vehicle(h)!=Some(d)&&d.passengers(h).is_some_and(|p|p.is_empty()){let _=e.start_riding(h,d,true);}}},
             _=>{}
+        }
+    }
+    pub fn summoning(&self,h:&dyn Host,e:EntityRef)->bool{
+        e.known_uuid(h).is_some_and(|u|self.state.lock().is_ok_and(|s|s.owners.get(&u).is_some_and(|o|o.link.id==e.id()&&o.pending.is_some())))
+    }
+    fn start_summon(&self,h:&mut dyn ServerHost,o:EntityRef,role:usize,target:Option<EntityRef>,tick:u64,level:LevelRef,now:i64,combos:&super::npc_combo::Combos)->Option<Summon>{
+        if combos.busy(h,o)||super::poses::server_pose(h,o).is_some()||o.vehicle(h).is_some()||o.is_passenger(h)==Some(true){return None}
+        let owner=o.known_uuid(h)?;
+        combos.protection.begin(h,o,REAPER,SUMMON_CODE,tick);
+        if !combos.protection.owns(h,o,owner,tick,SUMMON_CODE){combos.protection.stop_matching(h,o,owner,tick,SUMMON_CODE);return None}
+        let yaw=f64::from(o.body_yaw(h).filter(|y|y.is_finite()).unwrap_or(0.)).to_radians();
+        let forward=target.and_then(|t|o.position(h).zip(t.position(h))).map(|(a,b)|[b[0]-a[0],b[2]-a[2]]).filter(|d|d[0].hypot(d[1])>0.001).unwrap_or([-yaw.sin(),yaw.cos()]);
+        if target.is_some(){let face=(-forward[0].atan2(forward[1])).to_degrees()as f32;let _=o.set_rotation(h,face,0.);let _=o.set_head_yaw(h,face);}
+        if let Some(m)=h.mob(o){let _=m.stop(h);let _=m.set_target(h,None);}
+        super::poses::send(h,o,SUMMON_CODE);
+        if super::poses::server_pose(h,o)!=Some((SUMMON_CODE,now)){
+            combos.protection.stop_matching(h,o,owner,tick,SUMMON_CODE);return None
+        }
+        let _=o.play_sound(h,"minecraft:entity.ender_dragon.growl",1.2,1.);
+        if let Some(at)=o.position(h){self.particles(h,level,1,at,16);}
+        Some(Summon{role,start:tick,pose_start:now,level,fired:false,forward})
+    }
+    fn advance_summons(&self,h:&mut dyn ServerHost,tick:u64,combos:&super::npc_combo::Combos,fx:&super::rig_legendary::Fx){
+        let pending:Vec<_>=self.state.lock().map(|s|s.owners.iter().filter_map(|(&u,o)|Some((u,o.link,o.pending?))).collect()).unwrap_or_default();
+        for (u,link,mut cast) in pending{
+            let actor=resolve(h,link);
+            let age=tick.checked_sub(cast.start);
+            let active=age.is_some_and(|n|n<SUMMON_DURATION)&&actor.is_some_and(|e|
+                e.is_alive(h)==Some(true)&&e.level(h)==Some(cast.level)&&super::boss_phase::form(h,e)!=1&&
+                h.mob(e).is_some_and(|m|m.no_ai(h)==Some(false))&&e.vehicle(h).is_none()&&e.is_passenger(h)!=Some(true)&&
+                !combos.busy(h,e)&&combos.protection.owns(h,e,u,cast.start,SUMMON_CODE)&&
+                super::poses::server_pose(h,e)==Some((SUMMON_CODE,cast.pose_start)));
+            // An interrupted or missed-frame cast never spawns a delayed dragon.
+            if !active||age.is_some_and(|n|n>SUMMON_HOOK&&!cast.fired){
+                if let Some(e)=actor{
+                    combos.protection.stop_matching(h,e,u,cast.start,SUMMON_CODE);
+                    if super::poses::server_pose(h,e)==Some((SUMMON_CODE,cast.pose_start)){super::poses::send(h,e,super::poses::CLEAR);}
+                }else{combos.protection.forget_matching(link.id,u,cast.start,SUMMON_CODE);}
+                if let Ok(mut s)=self.state.lock(){if let Some(o)=s.owners.get_mut(&u){if o.pending.is_some_and(|p|p.start==cast.start){o.pending=None;}}}
+                continue;
+            }
+            let e=actor.unwrap();
+            if let Some(m)=h.mob(e){let _=m.stop(h);let _=m.set_target(h,None);}
+            summon_root(h,e,cast,age.unwrap_or(0));
+            if summon_hook(cast.start,tick,cast.fired){
+                // Commit the hook before spawning; reentrant join callbacks
+                // cannot spawn twice. Failed placement retries in a new cast.
+                cast.fired=true;
+                if let Ok(mut s)=self.state.lock(){if let Some(o)=s.owners.get_mut(&u){o.pending=Some(cast);}}
+                if let Some(at)=e.position(h){fx.reaper_slam(h,e,at);}
+                if claims(h,e)[cast.role].is_none(){
+                    if let Some(now)=cast.level.game_time(h){
+                        if let Some(slot)=self.create(h,e,u,cast.role,now){
+                            if cast.role==0{let _=e.add_tag(h,INIT);}
+                            if let Ok(mut s)=self.state.lock(){if let Some(o)=s.owners.get_mut(&u){
+                                o.slots[cast.role]=slot;if cast.role==0{o.init=true;}
+                            }}
+                        }
+                    }
+                }
+            }
         }
     }
     pub fn engage(&self,h:&mut dyn ServerHost,e:EntityRef,t:EntityRef)->bool{
@@ -129,20 +216,24 @@ impl ReaperDragons{
         if let Some(t)=e.entity.and_then(|id|h.entity(id)){if super::friends(h,o,t){return Flow::Cancel;}}let at=if e.entity.is_none(){std::array::from_fn(|i|e.at[i]+0.18*f64::from(e.face[i]))}else{e.at};
         if let (Some(l),Some(owner),Some(dragon))=(d.level(h),link(h,o),link(h,d)){if let Ok(mut s)=self.state.lock(){if s.meteor_hits.len()<16{s.meteor_hits.push_back((l,at,owner,dragon));}}}Flow::Continue
     }
-    pub fn tick(&self,h:&mut dyn ServerHost,tick:u64){
+    pub fn tick(&self,h:&mut dyn ServerHost,tick:u64,combos:&super::npc_combo::Combos,fx:&super::rig_legendary::Fx){
         let (queue,meteors)=self.state.lock().map(|mut s|{s.tick=tick;let n=s.queue.len().min(8);let m=s.meteor_hits.len().min(2);(s.queue.drain(..n).collect::<Vec<_>>(),s.meteor_hits.drain(..m).collect::<Vec<_>>())}).unwrap_or_default();
         for id in queue{if let Some(e)=h.entity(id){self.observe(h,e);}}
         if tick%20==0{self.clean_actors(h);}
         for (l,at,owner,d) in meteors{let (Some(o),Some(d))=(resolve(h,owner),resolve(h,d))else{continue;};if o.level(h)!=Some(l)||d.level(h)!=Some(l)||!l.is_loaded(h,at.map(|v|v.floor()as i32)){continue;}self.particles(h,l,2,at,8);let _=l.play_sound(h,"minecraft:entity.generic.explode",at,SoundSource::Hostile,1.5,0.7);if let Some(es)=l.entities_in(h,at.map(|v|v-3.),at.map(|v|v+3.)){for t in es.into_iter().take(16){if valid(h,o,t)&&t.position(h).is_some_and(|p|super::dist2(at,p)<=9.)&&t.eye_position(h).is_some_and(|p|l.clip(h,at,p,ClipBlock::Collider,ClipFluid::None).is_some_and(|x|x.miss)){let amount=12.+scythe_bonus(h,o);let _=t.hurt(h,"minecraft:indirect_magic",amount,Some(d),Some(o));}}}}
+        self.advance_summons(h,tick,combos,fx);
         if tick%5!=0{return;}
-        let owners=self.state.lock().map(|s|s.owners.clone()).unwrap_or_default();let mut saved=HashMap::new();let mut created=false;
+        let owners=self.state.lock().map(|s|s.owners.clone()).unwrap_or_default();let mut saved=HashMap::new();let mut started=false;
         for (u,mut o) in owners{
             if super::null_weapons::retired(h,u){for (r,s) in o.slots.iter().enumerate(){if let Some(d)=s.uuid.and_then(|id|owned(h,u,r,id)){retire_actor(h,d);}}continue;}let Some(e)=resolve(h,o.link)else{continue;};if e.is_alive(h)!=Some(true){continue;}let (Some(l),Some(at),Some(now))=(e.level(h),e.position(h),e.level(h).and_then(|l|l.game_time(h)))else{continue;};let form=super::boss_phase::form(h,e);let target=o.target.and_then(|t|resolve(h,t)).filter(|&t|valid(h,e,t));if target.is_none(){o.target=None;}
             let can_act=form!=1&&h.mob(e).is_some_and(|m|m.no_ai(h)!=Some(true));let actual=claims(h,e);
             for r in 0..3{o.slots[r].uuid=actual[r];if let Some(id)=actual[r]{if let Some(d)=owned(h,u,r,id){o.slots[r].missing=now+200;o.slots[r].entity_id=Some(d.id());if d.level(h)!=Some(l){retire_actor(h,d);let _=set_claim(h,e,r,None);o.slots[r]=Slot::default();}}else if now>=o.slots[r].missing{if set_claim(h,e,r,None){o.slots[r]=Slot::default();o.next=cooldown(form,now,u);let _=tagged(h,e,DELAY,Some(format!("{DELAY}{}",o.next)),None);}}}}
-            if !can_act&&o.pending.is_some(){o.pending=None;}
-            if let Some((r,due))=o.pending{if now>=due&&!created&&can_act{if let Some(slot)=self.create(h,e,u,r,now){o.slots[r]=slot;created=true;if r==0{let _=e.add_tag(h,INIT);o.init=true;}}o.pending=None;}}
-            if can_act&&o.pending.is_none()&&now>=o.next{let low=h.living(e).is_some_and(|x|x.health(h).zip(x.max_health(h)).is_some_and(|(hp,max)|hp<=max/2.));if let Some(r)=candidate(form,low,o.init,o.slots.map(|s|s.uuid)){o.pending=Some((r,now+22));o.next=now+60;let _=e.play_sound(h,"minecraft:entity.ender_dragon.growl",1.2,1.);self.particles(h,l,1,at,16);if let Some(m)=h.mob(e){let _=m.stop(h);}}}
+            if can_act&&!started&&o.pending.is_none()&&now>=o.next&&o.recall==0{
+                let low=h.living(e).is_some_and(|x|x.health(h).zip(x.max_health(h)).is_some_and(|(hp,max)|hp<=max/2.));
+                if let Some(r)=candidate(form,low,o.init,o.slots.map(|s|s.uuid)){
+                    if let Some(cast)=self.start_summon(h,e,r,target,tick,l,now,combos){o.pending=Some(cast);o.next=now+60;started=true;}
+                }
+            }
             if form!=2{if e.vehicle(h).is_some_and(|v|super::kind_of(h,v).as_deref()==Some(DRAGON)){let _=e.stop_riding(h);}o.recall=0;}
             else if can_act&&target.is_some()&&o.pending.is_none()&&now>=o.mount_at&&o.recall==0{
                 if e.vehicle(h).is_some(){let _=e.stop_riding(h);o.mount_at=now+1200+((now as u64^u as u64)%2401)as i64;}
@@ -168,5 +259,13 @@ impl ReaperDragons{
     }
 }
 #[cfg(test)]mod tests{use super::*;
+#[test]fn source_summon_uses_exact_frame_and_full_lock(){
+ assert_eq!(super::super::rig_combo::by_code(SUMMON_CODE).unwrap().duration,u8::try_from(SUMMON_DURATION).unwrap());
+ assert!(super::super::rig_combo::by_code(SUMMON_CODE).unwrap().windows.is_empty());
+ assert!(super::super::rig_legendary::invulnerable(SUMMON_CODE));
+ assert!(super::super::rig_pose::sample(SUMMON_CODE,22.).is_some());
+ assert!(!summon_hook(100,121,false));assert!(summon_hook(100,122,false));
+ assert!(!summon_hook(100,122,true));assert!(!summon_hook(100,123,false));
+}
 #[test]fn stage_summon_order(){assert_eq!(candidate(0,true,false,[None;3]),Some(0));assert_eq!(candidate(0,false,true,[Some(1),None,None]),None);assert_eq!(candidate(0,true,true,[Some(1),None,None]),Some(1));assert_eq!(candidate(2,false,true,[Some(1),Some(2),None]),Some(2));}
 #[test]fn native_recovery_windows(){for n in 0..2400{assert!((4800..7200).contains(&(cooldown(0,n,19)-n)));assert!((2400..4800).contains(&(cooldown(2,n,19)-n)));}}}

@@ -7,7 +7,7 @@ const NS:&str="annoying_villagers_nclr";
 const PAYLOAD:&str="annoying_villagers_nclr:legendary_afterimage_v1";
 const LIMIT:usize=64;
 const LIFE:i64=20;
-pub fn invulnerable(code:u8)->bool{matches!(code,62|210|211|233|249)}
+pub fn invulnerable(code:u8)->bool{matches!(code,62|159|210|211|233|249)}
 pub fn ghost_frame(code:u8,age:u64)->bool{
  match code{210=>matches!(age,3|5|7|9|11),211=>matches!(age,3|5|7|9|11|13|15|17),_=>false}
 }
@@ -58,6 +58,28 @@ impl Protection{
  pub fn clock(&self,now:u64){if let Ok(mut b)=self.0.lock(){b.now=now;b.active.retain(|_,p|now>=p.identity.start&&now<p.end);}}
  pub fn has(&self,id:u32)->bool{self.0.lock().is_ok_and(|b|b.active.contains_key(&id))}
  pub fn forget(&self,id:u32){if let Ok(mut b)=self.0.lock(){b.active.remove(&id);}}
+ // A separate summon controller may stop only its own permit. A late
+ // cancellation cannot remove another animation's immunity.
+ pub fn owns(&self,h:&mut dyn ServerHost,o:EntityRef,owner:u128,start:u64,code:u8)->bool{
+  let identity=Identity{owner,start,code};
+  if !self.0.lock().is_ok_and(|b|b.active.get(&o.id()).is_some_and(|p|p.identity==identity&&b.now>=start&&b.now<p.end)){return false}
+  o.known_uuid(h)==Some(owner)&&MARK.get_existing(h,Holder::Entity(o.id())).ok().flatten()==Some(identity)
+ }
+ pub fn forget_matching(&self,id:u32,owner:u128,start:u64,code:u8){
+  if let Ok(mut b)=self.0.lock(){if b.active.get(&id).is_some_and(|p|p.identity==Identity{owner,start,code}){b.active.remove(&id);}}
+ }
+ pub fn stop_matching(&self,h:&mut dyn ServerHost,o:EntityRef,owner:u128,start:u64,code:u8){
+  self.forget_matching(o.id(),owner,start,code);
+  if o.known_uuid(h)!=Some(owner){return}
+  let holder=Holder::Entity(o.id());let identity=Identity{owner,start,code};
+  if MARK.get_existing(h,holder).ok().flatten()==Some(identity){let _=MARK.remove(h,holder);}
+ }
+ pub fn blocks_summon_melee(&self,h:&mut dyn LevelRandomHost,e:&LivingIncomingDamageEvent<'_>)->bool{
+  if e.source.causing<=0||e.source.causing!=e.source.direct||!matches!(e.source.damage_type,"minecraft:mob_attack"|"minecraft:mob_attack_no_aggro"){return false}
+  let id=e.source.causing as u32;
+  if !self.0.lock().is_ok_and(|b|b.active.get(&id).is_some_and(|p|p.identity.code==159)){return false}
+  self.blocks(h,e.source.causing,super::reaper_dragons::REAPER,e.source.damage_type)
+ }
  pub fn stop(&self,h:&mut dyn ServerHost,o:EntityRef){
   self.forget(o.id());
   let Some(owner)=o.known_uuid(h)else{return};
@@ -159,6 +181,11 @@ impl Fx{
    if let Some(key)=self.dust.lock().ok().and_then(|k|*k){let _=l.send_particles(h,&ParticleOptions::simple(key),None,p,[particle_radius,0.18,particle_radius],speed,count);}
    super::fracture_fx::emit(h,o,[impact[0],f64::from(surface[1]),impact[2]],fracture_radius);
  }
+ // Source CommonUtil.spawnGroundSlamFracture at the caster, not the blade.
+ // No area damage: circleSlamFracture passes hurtEntities=false.
+ pub fn reaper_slam(&self,h:&mut dyn ServerHost,o:EntityRef,at:V){
+  self.impact_params(h,o,at,60,0.1,1.25,5.0);
+ }
  pub fn heavy_slam(&self,h:&mut dyn ServerHost,o:EntityRef,code:u8,age:u64,at:V,facing:[f64;2],scale:f64,hook:HeavySlam){
    let Some(impact)=super::rig_pose::weapon_point(code,age as f32,false,at,facing,-hook.offset)else{return};
    let impact=std::array::from_fn(|i|at[i]+(impact[i]-at[i])*scale);
@@ -249,6 +276,23 @@ mod tests{
   g.0.lock().unwrap().active.insert(8,Permit{identity,kind:"mob".into(),end:125});
   h.values.insert(8,Attachments::default());assert!(!g.blocks(&mut h,8,"mob","minecraft:fall"));
   MARK.set(&mut h,Holder::Entity(8),identity).unwrap();g.clock(125);assert!(!g.blocks(&mut h,8,"mob","minecraft:fall"));
+ }
+ #[test]fn summon_protection_releases_only_matching_cast(){
+  let identity=Identity{owner:128,start:100,code:159};
+  assert_eq!(decode(&encode(&identity).unwrap()),Ok(identity));
+  let g=Protection::default();let mut h=HitStore::default();h.values.insert(8,Attachments::default());
+  MARK.set(&mut h,Holder::Entity(8),identity).unwrap();
+  g.clock(100);g.0.lock().unwrap().active.insert(8,Permit{identity,kind:super::super::reaper_dragons::REAPER.into(),end:158});
+  let k=super::super::reaper_dragons::REAPER;
+  assert!(g.blocks(&mut h,8,k,"minecraft:player_attack"));
+  assert!(!g.blocks(&mut h,8,k,"minecraft:generic_kill"));
+  g.forget_matching(8,128,99,159);assert!(g.has(8));
+  g.forget_matching(8,129,100,159);assert!(g.has(8));
+  g.forget_matching(8,128,100,210);assert!(g.has(8));
+  g.clock(157);assert!(g.blocks(&mut h,8,k,"minecraft:player_attack"));
+  g.forget_matching(8,128,100,159);assert!(!g.blocks(&mut h,8,k,"minecraft:player_attack"));
+  g.0.lock().unwrap().active.insert(8,Permit{identity,kind:k.into(),end:158});
+  g.clock(158);assert!(!g.blocks(&mut h,8,k,"minecraft:player_attack"));
  }
  #[test]fn ghost_wire_frame_identity_and_expiry(){
   let g=Ghost{code:211,frame:17,id:8,uuid:3,dim:5,tick:100,at:[0.,64.,0.],yaw:90.,scale:1.,slim:false};

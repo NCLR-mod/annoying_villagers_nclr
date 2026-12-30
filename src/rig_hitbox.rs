@@ -100,7 +100,7 @@ pub fn predicts(spec:super::rig_combo::Spec,at:V,target:V,forward:[f64;2],scale:
    }
    if super::rig_combo::jump_on_start(spec.code){pos[1]=(pos[1]+vy).max(at[1]);vy=(vy-0.08)*0.98;if pos[1]==at[1]&&vy<0.{vy=0.;}else if pos[1]>at[1]&&let Some(n)=super::rig_combo::descent_hook(spec.code,u64::from(age)){vy=vy.min(n);}}
   }
-  for (i,w) in spec.windows.iter().enumerate(){if (w.start..w.end).contains(&age)&&(matches!(spec.code,12..=18|69|74|75|79|80|93|99|105|111|117|123|129)||w.end-w.start<=4||age==w.start||age==w.end-1||age==(w.start+w.end)/2)&&contact(spec.code,i,age as f32,pos,prev,forward,scale,bounds){return true}}
+  for (i,w) in spec.windows.iter().enumerate(){if (w.start..w.end).contains(&age)&&(matches!(spec.code,12..=19|24..=29|69|74|75|79|80|93|99|105|111|117|123|129)||w.end-w.start<=4||age==w.start||age==w.end-1||age==(w.start+w.end)/2)&&contact(spec.code,i,age as f32,pos,prev,forward,scale,bounds){return true}}
  }
  false
 }
@@ -144,7 +144,7 @@ pub fn predicts(spec:super::rig_combo::Spec,at:V,target:V,forward:[f64;2],scale:
 #[test]fn extra_attack_colliders_follow_source_and_can_reach(){
  let elbow=data::colliders(251,1)[0];assert_eq!(elbow.anchor,Anchor::RightArm);assert_eq!(elbow.half,[0.45,0.625,0.31]);assert_eq!(elbow.center,[0.,0.38,0.]);
  assert_eq!(data::colliders(254,0)[0].anchor,Anchor::RightArm);
- for code in [12,13,14,15,16,17,18,69,74,75,79,80,93,99,105,111,117,123,129,250,251,252,253,254,255]{
+ for code in [12,13,14,15,16,17,18,19,24,25,26,27,28,29,69,74,75,79,80,93,99,105,111,117,123,129,250,251,252,253,254,255]{
   let spec=super::rig_combo::by_code(code).unwrap();
   let plausible=[0.8,1.0,1.25,1.5,1.8,2.1,2.4,2.7,3.].into_iter().any(|d|predicts(spec,[0.;3],[0.,0.,d],[0.,1.],1.,[[-0.31,0.,d-0.31],[0.31,1.8,d+0.31]],0.65));
   assert!(plausible,"authored animation {code} cannot contact an ordinary humanoid");

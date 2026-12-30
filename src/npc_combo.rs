@@ -540,3 +540,25 @@ mod tests{
  let hook=super::rig_legendary::heavy_slam_frame(18,13).unwrap();assert_eq!((hook.count,hook.fracture_radius),(45,2.5));
  assert_eq!(rig_combo::role_extra(k,m,Style::Spear).unwrap().code,129);
 }
+
+#[test]fn sledgehammer_role_uses_exact_source_normals_approaches_and_slams(){
+ let k="annoying_villagers_nclr:sledgehammer_herobrine";let m="annoying_villagers_nclr:obsidian_sledgehammer";
+ let seq=rig_combo::role_sequence(k,m,Style::Greataxe);
+ assert_eq!(seq.iter().map(|s|s.code).collect::<Vec<_>>(),[24,25,26,27,28]);
+ let expected=[(42,vec![(3,15)]),(33,vec![(3,14)]),(46,vec![(14,25)]),(35,vec![(3,18)]),(32,vec![(3,7),(8,16)])];
+ for (s,(duration,windows)) in seq.iter().zip(expected){assert_eq!(s.duration,duration);assert_eq!(s.windows.iter().map(|w|(w.start,w.end)).collect::<Vec<_>>(),windows);assert_eq!(rig_combo::by_code(s.code).unwrap().index,s.index);}
+ assert_eq!(rig_combo::role_sequence("test",m,Style::Greataxe)[0].code,106);
+ assert_eq!(rig_combo::role_sequence(k,"minecraft:axe",Style::Greataxe)[0].code,106);
+ let d=rig_combo::role_approach(k,m,Style::Greataxe,false);let j=rig_combo::role_approach(k,m,Style::Greataxe,true);
+ assert_eq!((d.code,d.duration,d.windows[0].start,d.windows[0].end),(29,38,11,20));
+ assert_eq!((j.code,j.duration,j.windows[0].start,j.windows[0].end),(19,45,16,25));
+ assert!(rig_combo::approach(19)&&rig_combo::approach(29));assert!(rig_combo::jump_on_start(19));assert!(!rig_combo::jump_on_start(29));assert!(!rig_combo::vertical(19));
+ for (code,age,count,radius) in [(26,15,35,1.2),(28,11,35,2.),(19,25,45,3.)]{
+  let h=super::rig_legendary::heavy_slam_frame(code,age).unwrap();assert_eq!((h.count,h.fracture_radius),(count,radius));
+  assert!(super::rig_legendary::heavy_slam_frame(code,age-1).is_none());assert!(super::rig_legendary::heavy_slam_frame(code,age+1).is_none());
+ }
+ assert_eq!((rig_combo::damage_multiplier(24),rig_combo::critical_chance(24)),(1.2,0.1));
+ assert_eq!((rig_combo::damage_multiplier(28),rig_combo::critical_chance(28)),(1.5,0.3));
+ assert_eq!((rig_combo::damage_multiplier(19),rig_combo::critical_chance(19)),(1.5,0.4));
+ assert_eq!(rig_combo::role_extra(k,m,Style::Greataxe).unwrap().code,111);
+}

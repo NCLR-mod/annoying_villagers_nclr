@@ -20,6 +20,7 @@ const RIGHT_GLAIVE:Collider=Collider{anchor:Anchor::RightTool,half:[0.17,0.17,1.
 const RIGHT_SLEDGEHAMMER:Collider=Collider{anchor:Anchor::RightTool,half:[0.31,0.31,0.725],center:[0.,0.,-0.63]};
 const RIGHT_TACHI:Collider=Collider{anchor:Anchor::RightTool,half:[0.15,0.15,0.68],center:[0.,0.,-0.62]};
 pub fn colliders(code:u8,index:usize)->&'static[Collider]{match(code,index){
+ (19|24..=27|29,0)|(28,0|1)=>&[RIGHT_SLEDGEHAMMER], // SLEDGEHAMMER_HEROBRINE normal and approaches
  (12|14|15,0|1)|(13,0)|(16|17|18,0..=2)=>&[RIGHT_GLAIVE], // authored GLAIVE_HEROBRINE normal and approach
  (69|74|75|79|80|93|105|117,0)=>&[RIGHT_GREATSWORD], // SWORDSMAN_HEROBRINE normal and extra attacks
  (64,0)=>&[LEFT_FIST], // FIST_ATTACK1 3..8

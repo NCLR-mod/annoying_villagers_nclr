@@ -13,32 +13,56 @@ pub struct Pose{pub pos:[f32;3],pub rot:[f32;3]}
 #[derive(Clone,Copy)]
 pub struct Frame{parts:[Pose;12],vertical:bool}
 impl Frame{pub fn get(self,a:Anchor)->Pose{self.parts[a as usize]}}
-fn read32(at:usize)->Option<u32>{Some(u32::from_le_bytes(DATA.get(at..at.checked_add(4)?)?.try_into().ok()?))}
-fn read16(at:usize)->Option<u16>{Some(u16::from_le_bytes(DATA.get(at..at.checked_add(2)?)?.try_into().ok()?))}
-fn f32_at(at:usize)->Option<f32>{let f=f32::from_bits(read32(at)?);f.is_finite().then_some(f)}
-fn key(at:usize,i:usize)->Option<(f32,[f32;3])>{let x=at.checked_add(i.checked_mul(16)?)?;Some((f32_at(x)?,[f32_at(x+4)?,f32_at(x+8)?,f32_at(x+12)?]))}
-fn track(at:usize,n:usize,t:f32)->Option<[f32;3]>{
- if n==0{return Some([0.;3])}
- let(a0,p0)=key(at,0)?;if t<=a0{return Some(p0)}
- let(a1,p1)=key(at,n-1)?;if t>=a1{return Some(p1)}
- let(mut lo,mut hi)=(0,n-1);while hi-lo>1{let mid=(lo+hi)/2;if key(at,mid)?.0<t{lo=mid}else{hi=mid}}
- let(a,p)=key(at,lo)?;let(b,q)=key(at,hi)?;let alpha=if b>a{((t-a)/(b-a)).clamp(0.,1.)}else{0.};
- Some(std::array::from_fn(|i|p[i]+(q[i]-p[i])*alpha))
-}
-fn offset(code:u8)->Option<usize>{
- if DATA.get(..8)!=Some(b"AVPOSE1\x00"){return None}
- let off=read32(8+usize::from(code)*4)? as usize;(off>=1032&&off+48<=DATA.len()).then_some(off)
-}
-pub fn sample(code:u8,tick:f32)->Option<Frame>{
- if !tick.is_finite(){return None}let clip=offset(code)?;let t=tick.max(0.)/20.;let mut parts=[Pose::default();12];
- for a in ANCHORS{
-  let p=read32(clip+a as usize*4)? as usize;
-  if p==0{continue}
-  let n=read16(p)? as usize;let m=read16(p+2)? as usize;
-  let pos=track(p+4,n,t)?;let rot=track(p+4+n*16,m,t)?;
-  parts[a as usize]=Pose{pos,rot};
+// Combat and client-only locomotion use independent indexed tables. The
+// existing action packet u8 IDs and combat binary remain byte-for-byte stable.
+const LOCOMOTION_DATA:&[u8]=include_bytes!("rig_locomotion_data.bin");
+struct PoseTable(&'static [u8]);
+impl PoseTable{
+ fn read32(&self,at:usize)->Option<u32>{Some(u32::from_le_bytes(self.0.get(at..at.checked_add(4)?)?.try_into().ok()?))}
+ fn read16(&self,at:usize)->Option<u16>{Some(u16::from_le_bytes(self.0.get(at..at.checked_add(2)?)?.try_into().ok()?))}
+ fn f32_at(&self,at:usize)->Option<f32>{let f=f32::from_bits(self.read32(at)?);f.is_finite().then_some(f)}
+ fn key(&self,at:usize,i:usize)->Option<(f32,[f32;3])>{let x=at.checked_add(i.checked_mul(16)?)?;Some((self.f32_at(x)?,[self.f32_at(x+4)?,self.f32_at(x+8)?,self.f32_at(x+12)?]))}
+ fn track(&self,at:usize,n:usize,t:f32)->Option<[f32;3]>{
+  if n==0{return Some([0.;3])}
+  let(a0,p0)=self.key(at,0)?;if t<=a0{return Some(p0)}
+  let(a1,p1)=self.key(at,n-1)?;if t>=a1{return Some(p1)}
+  let(mut lo,mut hi)=(0,n-1);while hi-lo>1{let mid=(lo+hi)/2;if self.key(at,mid)?.0<t{lo=mid}else{hi=mid}}
+  let(a,p)=self.key(at,lo)?;let(b,q)=self.key(at,hi)?;let alpha=if b>a{((t-a)/(b-a)).clamp(0.,1.)}else{0.};
+  Some(std::array::from_fn(|i|p[i]+(q[i]-p[i])*alpha))
  }
- Some(Frame{parts,vertical:super::rig_combo::vertical(code)})
+ fn offset(&self,code:u8)->Option<usize>{
+  if self.0.get(..8)!=Some(b"AVPOSE1\x00"){return None}
+  let off=self.read32(8+usize::from(code)*4)? as usize;(off>=1032&&off+48<=self.0.len()).then_some(off)
+ }
+ fn sample(&self,code:u8,seconds:f32,vertical:bool)->Option<Frame>{
+  if !seconds.is_finite(){return None}let clip=self.offset(code)?;let t=seconds.max(0.);let mut parts=[Pose::default();12];
+  for a in ANCHORS{
+   let p=self.read32(clip+a as usize*4)? as usize;if p==0{continue}
+   let n=self.read16(p)? as usize;let m=self.read16(p+2)? as usize;
+   let pos=self.track(p+4,n,t)?;let rot=self.track(p+4+n*16,m,t)?;
+   parts[a as usize]=Pose{pos,rot};
+  }
+  Some(Frame{parts,vertical})
+ }
+}
+const COMBAT:PoseTable=PoseTable(DATA);
+const LOCOMOTION:PoseTable=PoseTable(LOCOMOTION_DATA);
+fn read32(at:usize)->Option<u32>{COMBAT.read32(at)}
+fn read16(at:usize)->Option<u16>{COMBAT.read16(at)}
+fn key(at:usize,i:usize)->Option<(f32,[f32;3])>{COMBAT.key(at,i)}
+fn track(at:usize,n:usize,t:f32)->Option<[f32;3]>{COMBAT.track(at,n,t)}
+fn offset(code:u8)->Option<usize>{COMBAT.offset(code)}
+pub fn sample(code:u8,tick:f32)->Option<Frame>{COMBAT.sample(code,tick/20.,super::rig_combo::vertical(code))}
+/// Source AnimationDefinition lengths, rather than rounded server attack
+/// durations; the final three definitions are non-looping held poses.
+const LOCO_LENGTHS:[u8;28]=[0,48,16,12,12,60,13,13,60,14,9,60,14,13,53,16,10,50,40,20,22,68,10,40,10,53,48,15];
+pub fn sample_locomotion(code:u8,ticks:f32,run:bool)->Option<Frame>{
+ if !ticks.is_finite(){return None}
+ let length=f32::from(*LOCO_LENGTHS.get(code as usize)?);if length<=0.{return None}
+ // ModelRig.applyLoopingAnimation uses age * 50ms and 1.15x for runs.
+ let elapsed=(ticks.max(0.)*if run{1.15}else{1.}*50.).floor()/50.;
+ let t=if code>=25{elapsed.min(length)}else{elapsed.rem_euclid(length)};
+ LOCOMOTION.sample(code,t/20.,false)
 }
 /// Source model axes use pixels, Y-down and forward -Z. A 180 degree change
 /// of basis about X retargets them into the existing rendered skin geometry
@@ -260,4 +284,21 @@ pub fn closing_distance(code:u8,end:u8)->f64{
   }
  }
  assert!(motion[0]>1.&&motion[1]< -1.);
+}
+
+#[test]fn all_source_locomotion_clips_sample_and_loop_independently(){
+ for code in 1..=27{
+  let len=f32::from(LOCO_LENGTHS[code as usize]);
+  let a=sample_locomotion(code,0.,false).unwrap();let b=sample_locomotion(code,len/2.,false).unwrap();
+  assert!(a.get(Anchor::Body).rot.iter().all(|x|x.is_finite()));
+  assert!(b.get(Anchor::RightArm).pos.iter().all(|x|x.is_finite()));
+  if code<25{let again=sample_locomotion(code,len,false).unwrap();assert_eq!(a.get(Anchor::Head).rot,again.get(Anchor::Head).rot)}
+  else{let end=sample_locomotion(code,len,false).unwrap();let held=sample_locomotion(code,len+100.,false).unwrap();assert_eq!(end.get(Anchor::Body).rot,held.get(Anchor::Body).rot)}
+ }
+ assert!(sample_locomotion(0,0.,false).is_none());
+ assert!(sample_locomotion(28,0.,false).is_none());
+ assert!(sample_locomotion(1,f32::NAN,false).is_none());
+ assert!(sample(159,22.).is_some()); // original summon wire untouched
+ assert_ne!(sample_locomotion(23,5.,false).unwrap().get(Anchor::RightArm).rot,
+            sample_locomotion(1,5.,false).unwrap().get(Anchor::RightArm).rot);
 }

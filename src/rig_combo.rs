@@ -471,3 +471,66 @@ pub fn motion(spec:Spec,t:f32)->Motion{
  assert_eq!(s.windows.iter().map(|w|(w.start,w.end,w.hands)).collect::<Vec<_>>(),vec![(4,5,RIGHT),(6,7,RIGHT),(8,9,RIGHT),(10,11,RIGHT),(12,13,RIGHT),(14,15,RIGHT),(16,17,RIGHT),(20,22,RIGHT)]);
  assert_eq!(damage_multiplier(62),1.2);assert_eq!(critical_chance(62),0.3);assert!(special(62));
 }
+
+// Client-only original AnimationUtil locomotion style. These are render
+// values, not combat packet IDs; a new idle never replaces a combat cue.
+#[derive(Clone,Copy,Debug,PartialEq,Eq)]
+#[repr(u8)]
+pub enum Locomotion{Unarmed=1,Default,Spear,Greatsword,Tachi,Legendary,Aegis,Null,Elite,Reaper,Clone,Carry}
+pub fn locomotion_style(kind:&str,main:&str,off:&str)->Option<Locomotion>{
+ let k=kind.strip_prefix("annoying_villagers_nclr:")?;
+ // Story and Bedrock additions and special knocked bodies keep their
+ // established custom rendering. Unknown tools are never fabricated.
+ if k.starts_with("animation_")||k.starts_with("bedrock_")||k=="elite_herobrine_knocked"{return None}
+ let s=classify(main,off,kind);
+ if reaper_role(kind,main,s){return Some(Locomotion::Reaper)}
+ if glaive_role(kind,main,s)||sledge_role(kind,main,s)||swordsman_role(kind,main,s){return Some(Locomotion::Elite)}
+ if k=="null"&&main=="annoying_villagers_nclr:null_weapon"{return Some(Locomotion::Null)}
+ if k=="aegis_herobrine"&&main=="annoying_villagers_nclr:ender_aegis"{return Some(Locomotion::Aegis)}
+ if main=="annoying_villagers_nclr:crafting_table_weapon"{return Some(Locomotion::Carry)}
+ if super::tactics::is_shield(main)||super::tactics::is_shield(off)||!melee_item(main){
+  return None
+ }
+ Some(match s{
+  Style::Fist=>Locomotion::Unarmed,Style::Spear=>Locomotion::Spear,
+  Style::Greatsword|Style::Greataxe=>Locomotion::Greatsword,Style::Tachi=>Locomotion::Tachi,
+  Style::Legendary=>Locomotion::Legendary,Style::Obsidian|Style::DualObsidian=>Locomotion::Clone,
+  _=>Locomotion::Default
+ })
+}
+pub fn locomotion_code(style:u8,limb:f32,speed:Option<f64>,movement_attr:f64,flags:i32,in_water:bool)->Option<(u8,bool)>{
+ // Bits: passenger1, no_ai2, shift4, sprint8, airborne16. Preserve the
+ // original priority; airborne and swimming retain the existing renderer.
+ if !(1..=12).contains(&style)||!limb.is_finite(){return None}
+ if flags&1!=0{return Some((26,false))}
+ let (idle,walk,run)=match style{
+  1=>(1,2,3),2=>(1,2,4),3=>(5,6,7),4=>(8,9,10),
+  5=>(11,12,13),6=>(14,15,16),7=>(17,2,3),8=>(18,19,20),
+  9=>(21,15,22),10=>(23,6,7),11=>(1,2,24),12=>(25,2,3),_=>return None
+ };
+ if flags&2!=0{return Some((idle,false))}
+ if flags&16!=0{return None}
+ if flags&4!=0{return Some((27,false))}
+ let moving=limb.abs()>0.03&&speed.is_none_or(|s|s.is_finite()&&s>0.02);
+ let fast=flags&8!=0||speed.is_some_and(|s|s.is_finite()&&s>0.09f64.max(movement_attr.max(0.)*0.38));
+ Some(if moving&&!in_water&&fast{(run,true)}else if moving{(walk,false)}else{(idle,false)})
+}
+#[test]fn original_locomotion_profile_and_state_priority(){
+ let ns="annoying_villagers_nclr:";
+ let style=|k:&str,m:&str|locomotion_style(&format!("{ns}{k}"),&format!("{ns}{m}"),"");
+ assert_eq!(style("reaper_herobrine","ender_slayer_scythe"),Some(Locomotion::Reaper));
+ assert_eq!(style("glaive_herobrine","ender_glaive"),Some(Locomotion::Elite));
+ assert_eq!(style("sledgehammer_herobrine","obsidian_sledgehammer"),Some(Locomotion::Elite));
+ assert_eq!(style("null","null_weapon"),Some(Locomotion::Null));
+ assert_eq!(style("aegis_herobrine","ender_aegis"),Some(Locomotion::Aegis));
+ assert_eq!(style("steve","legendary_sword"),Some(Locomotion::Legendary));
+ let r=Locomotion::Reaper as u8;
+ assert_eq!(locomotion_code(r,0.,Some(0.),0.3,0,false),Some((23,false)));
+ assert_eq!(locomotion_code(r,0.5,Some(0.06),0.3,0,false),Some((6,false)));
+ assert_eq!(locomotion_code(r,0.5,Some(0.15),0.3,0,false),Some((7,true)));
+ assert_eq!(locomotion_code(r,0.5,Some(0.15),0.3,0,true),Some((6,false)));
+ assert_eq!(locomotion_code(r,0.5,Some(0.15),0.3,1,false),Some((26,false)));
+ assert_eq!(locomotion_code(r,0.5,Some(0.15),0.3,2,false),Some((23,false)));
+ assert_eq!(locomotion_code(r,0.5,Some(0.15),0.3,4,false),Some((27,false)));
+ assert_eq!(locomotion_code(r,0.5,Some(0.15),0.3,16,false),None);
+}

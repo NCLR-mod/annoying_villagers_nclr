@@ -8,7 +8,7 @@ use mod_api::{
     RegisterEntityRenderersEvent, Tag,
 };
 use std::collections::HashMap;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, LazyLock, Mutex};
 
 const NS: &str = "annoying_villagers_nclr:";
 const TYPES: &[(&str, &str, Option<&str>, bool)] = &[
@@ -203,6 +203,26 @@ impl SkinRenderers {
         }
     }
 }
+#[derive(Clone)]
+struct LocomotionObservation{uuid:u128,dim:String,tick:i64,pos:[f64;3],speed:Option<f64>}
+static LOCOMOTION_MOTION:LazyLock<Mutex<HashMap<u32,LocomotionObservation>>>=LazyLock::new(||Mutex::new(HashMap::new()));
+fn observed_motion(h:&dyn ClientHost,e:EntityRef)->Option<f64>{
+ let velocity=e.velocity(h).map(|v|v[0].hypot(v[2])).filter(|v|v.is_finite());
+ let Some((uuid,level,pos))=e.known_uuid(h).zip(e.level(h)).zip(e.position(h)).map(|((u,l),p)|(u,l,p))else{return velocity};
+ let Some(tick)=level.game_time(h)else{return velocity};
+ if !pos.iter().all(|v|v.is_finite()){return velocity}
+ let dim=level.dimension_id().to_string();
+ let mut map=LOCOMOTION_MOTION.lock().ok()?;
+ let old=map.get(&e.id()).filter(|o|o.uuid==uuid&&o.dim==dim);
+ let delta=old.and_then(|o|{
+  if tick==o.tick{return o.speed}
+  let dt=tick.checked_sub(o.tick)?;if !(1..=20).contains(&dt){return None}
+  let d=(pos[0]-o.pos[0]).hypot(pos[2]-o.pos[2])/(dt as f64);(d.is_finite()&&d<=2.).then_some(d)
+ });
+ if map.len()>=512&&!map.contains_key(&e.id()){map.clear();}
+ map.insert(e.id(),LocomotionObservation{uuid,dim,tick,pos,speed:delta});
+ match (velocity,delta){(Some(v),Some(d))=>Some(v.max(d)),(a,b)=>a.or(b)}
+}
 struct EquipmentCapture(Held, Arc<super::poses::Poses>);
 impl EntityRenderStateModifier for EquipmentCapture {
     fn modify(
@@ -245,6 +265,22 @@ impl EntityRenderStateModifier for EquipmentCapture {
         }
         // The synchronized equipment gives distinct ready poses without a Java animation engine.
         let action = self.1.read(host, entity);
+        if action.is_none(){
+            let kind=entity.kind(host).map(|k|k.id(host)).unwrap_or_default();
+            let main=hands[0].as_ref().map(|s|s.item().id(host)).unwrap_or_default();
+            let off=hands[1].as_ref().map(|s|s.item().id(host)).unwrap_or_default();
+            if let Some(style)=super::rig_combo::locomotion_style(&kind,&main,&off){
+                let flags=i32::from(entity.is_passenger(host)==Some(true))|
+                  (i32::from(host.mob(entity).is_some_and(|m|m.no_ai(host)==Some(true)))<<1)|
+                  (i32::from(entity.is_shift_key_down(host)==Some(true))<<2)|
+                  (i32::from(entity.is_sprinting(host)==Some(true))<<3)|
+                  (i32::from(entity.on_ground(host)==Some(false))<<4);
+                let speed=observed_motion(host,entity).map(|v|(v*10000.).clamp(0.,20000.) as i32).unwrap_or(-1);
+                let attribute=host.living(entity).and_then(|l|l.attribute_value(host,"minecraft:movement_speed")).filter(|v|v.is_finite()).unwrap_or(0.);
+                values.set("av_loco_style",Tag::Int(style as i32));values.set("av_loco_flags",Tag::Int(flags));
+                values.set("av_loco_speed",Tag::Int(speed));values.set("av_loco_attr",Tag::Int((attribute*10000.).clamp(0.,20000.)as i32));
+            }
+        }
         if matches!(action,Some((super::poses::BLOCK|super::poses::PARRY,_))){values.set("av_guard".to_string(),Tag::Int(1));}
         if let Some((a,_))=action{if (super::poses::SAUCE_BBQ..=super::poses::SAUCE_ONION).contains(&a){values.set("av_sauce_role".to_owned(),Tag::Int(i32::from(a-super::poses::SAUCE_BBQ)));}}
         if let Some((super::poses::NULL_SPIN,t))=action{values.set("av_null_spin".to_owned(),Tag::Int(t));}
@@ -523,10 +559,20 @@ impl EntityRenderer for SkinRenderer {
             _ => (0., 0., 0., 0.),
         };
         use super::rig_pose::{self,Anchor};
-        let rig=match(e.values.get("av_rig_combo"),e.values.get("av_rig_combo_tick")){
+        let attack_rig=match(e.values.get("av_rig_combo"),e.values.get("av_rig_combo_tick")){
             (Some(Tag::Int(id)),Some(Tag::Int(t))) if l.death_time<=0. =>rig_pose::sample(*id as u8,*t as f32+e.age.fract()),
             _=>None
         };
+        let val=|k:&str|match e.values.get(k){Some(Tag::Int(v))=>Some(*v),_=>None};
+        let locomotion=if attack_rig.is_none()&&l.death_time<=0.&&matches!(l.pose,mod_api::Pose::Standing|mod_api::Pose::Crouching){
+            let flags=val("av_loco_flags").unwrap_or(0)|if l.pose==mod_api::Pose::Crouching{4}else{0};
+            val("av_loco_style").and_then(|v|u8::try_from(v).ok())
+              .and_then(|s|super::rig_combo::locomotion_code(s,l.walk_animation_speed,
+                  val("av_loco_speed").filter(|v|*v>=0).map(|v|f64::from(v)/10000.),
+                  f64::from(val("av_loco_attr").unwrap_or(0))/10000.,flags,l.is_in_water))
+              .and_then(|(id,run)|rig_pose::sample_locomotion(id,e.age,run))
+        }else{None};
+        let rig=attack_rig.or(locomotion);
         let combo=match(e.values.get("av_rig_combo"),e.values.get("av_rig_combo_tick")){
             (Some(Tag::Int(id)),Some(Tag::Int(t))) if l.death_time<=0. && rig.is_none() =>super::rig_combo::by_code(*id as u8).map(|spec|super::rig_combo::motion(spec,*t as f32+e.age.fract())),
             _=>None
@@ -613,7 +659,7 @@ impl EntityRenderer for SkinRenderer {
         let hands = self.held.lock().ok().and_then(|m|m.get(&e.id).cloned()).unwrap_or_default();
         draw.push();
         if let Some(frame)=rig{rig_pose::top(draw,frame,Anchor::Head,[0.,1.5,0.]);}
-        else{
+        if rig.is_none()||locomotion.is_some(){
             draw.rotate_about([0., 1., 0.], head_yaw(l.y_rot), [0., 1.5, 0.]);
             draw.rotate_about([1., 0., 0.], l.x_rot, [0., 1.5, 0.]);
         }

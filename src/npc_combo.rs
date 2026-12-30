@@ -28,7 +28,7 @@ impl State{
  fn window_open(&self,i:usize,now:u64)->bool{let w=self.spec.windows[i];let age=self.age(now);(u64::from(w.start)..u64::from(w.end)).contains(&age)&&self.attempted&(1<<i)==0}
  fn chain_ready(&self,now:u64)->bool{self.chain<NORMALS_PER_CHAIN&&self.age(now)>=u64::from(if super::rig_legendary::invulnerable(self.spec.code){self.spec.duration}else{self.spec.release()})}
  fn finished(&self,now:u64)->bool{self.age(now)>=u64::from(self.spec.duration)}
- fn start_next(&mut self,now:u64){let seq=rig_combo::role_sequence(&self.kind,&self.sig.main,self.sig.style);self.spec=seq[self.next_index as usize%seq.len()];self.next_index=(self.spec.index+1)%seq.len()as u8;self.chain+=1;self.start=now;self.vertical_origin=None;self.attempted=0;self.visual=0;self.slam_frames=0;self.last=now;self.trail=[None;2];self.hit_targets=std::array::from_fn(|_|Vec::new());}
+ fn start_next(&mut self,now:u64){let seq=rig_combo::equipped_sequence(&self.kind,&self.sig.main,&self.sig.off,self.sig.style);self.spec=seq[self.next_index as usize%seq.len()];self.next_index=(self.spec.index+1)%seq.len()as u8;self.chain+=1;self.start=now;self.vertical_origin=None;self.attempted=0;self.visual=0;self.slam_frames=0;self.last=now;self.trail=[None;2];self.hit_targets=std::array::from_fn(|_|Vec::new());}
 }
 // A scoped contact belongs to this one native hurt call, not another entity
 // of the same kind or another attack in the same tick. Its UUID is captured
@@ -131,7 +131,7 @@ fn predict(h:&dyn ServerHost,o:EntityRef,t:EntityRef,spec:Spec)->bool{
  rig_hitbox::predicts(spec,at,target,motion_direction(h,o,t),actor_scale(h,o),bounds,gap)
 }
 fn choose_normal(h:&dyn ServerHost,o:EntityRef,t:EntityRef,kind:&str,sig:&Signature,index:u8)->Option<Spec>{
- let seq=rig_combo::role_sequence(kind,&sig.main,sig.style);
+ let seq=rig_combo::equipped_sequence(kind,&sig.main,&sig.off,sig.style);
  (0..seq.len()).map(|n|seq[(index as usize+n)%seq.len()]).find(|s|predict(h,o,t,*s))
 }
 fn motion_direction(h:&dyn ServerHost,o:EntityRef,t:EntityRef)->[f64;2]{
@@ -160,6 +160,10 @@ fn role_finisher(kind:&str,main:&str,style:Style,roll:u64)->Option<Spec>{
   return (10..25).contains(&(roll%100)).then_some(extra)
  }
  extra_finisher(style,roll)
+}
+fn equipped_finisher(kind:&str,main:&str,off:&str,style:Style,roll:u64)->Option<Spec>{
+ if style==Style::Legendary&&rig_combo::woopie_dual(main,off){return if (10..25).contains(&(roll%100)){rig_combo::by_code(248)}else{None}}
+ role_finisher(kind,main,style,roll)
 }
 fn evade_code(roll:u64)->Option<u16>{let r=roll%100;(r<15).then_some([178,180,182,183][(r%4)as usize])}
 fn null_evade_code(roll:u64)->Option<u16>{let r=roll%100;(r<15).then_some([180,181,182,183][(r%4)as usize])}
@@ -208,7 +212,7 @@ impl Combos{
    if approach.is_some()&&map.get(&o.id()).is_some_and(|s|s.owner==owner&&now.saturating_sub(s.last)<30){return false}
    let last_ult=map.get(&o.id()).filter(|s|s.owner==owner).map_or(0,|s|s.last_ult);
    let spec=if let Some(spec)=approach{spec}else{let Some(normal)=choose_normal(h,o,t,kind,&sig,index)else{return false};normal};
-   let next_index=if approach.is_some(){index}else{(spec.index+1)%rig_combo::role_sequence(kind,&sig.main,sig.style).len()as u8};
+   let next_index=if approach.is_some(){index}else{(spec.index+1)%rig_combo::equipped_sequence(kind,&sig.main,&sig.off,sig.style).len()as u8};
    map.insert(o.id(),State{owner,target_id:t.id(),target,kind:kind.into(),sig,spec,start:now,chain:1,next_index,attempted:0,visual:0,slam_frames:0,active:true,last:now,damage,forward:motion_direction(h,o,t),vertical_origin:o.position(h).map(|a|a[1]),trail:[None;2],hit_targets:std::array::from_fn(|_|Vec::new()),last_ult});
    spec
   };
@@ -219,7 +223,7 @@ impl Combos{
   let kind=super::legendary_awaken::NPC;
   if !matches!(code,233|249)||super::kind_of(h,o).as_deref()!=Some(kind)||!target_valid(h,o,t)||!visible_within(h,o,t,8.)||!damage.is_finite()||damage<=0.{return false}
   let (Some(owner),Some(target),Some(sig),Some(spec))=(o.known_uuid(h),t.known_uuid(h),signature(h,o,kind),rig_combo::by_code(code))else{return false};
-  if sig.style!=Style::Legendary||o.is_passenger(h)==Some(true)||o.vehicle(h).is_some()||h.mob(o).is_none_or(|m|m.no_ai(h)==Some(true)){return false}
+  if sig.style!=Style::Legendary||(code==233&&rig_combo::woopie_dual(&sig.main,&sig.off))||o.is_passenger(h)==Some(true)||o.vehicle(h).is_some()||h.mob(o).is_none_or(|m|m.no_ai(h)==Some(true)){return false}
   {
    let Ok(mut map)=self.states.lock()else{return false};
    if map.get(&o.id()).is_some_and(|s|s.active&&s.owner==owner)||map.values().filter(|v|v.active).count()>=MAX_ACTIVE{return false}
@@ -342,7 +346,7 @@ impl Combos{
    if s.chain_ready(now)&&in_reach(h,o,t,s.sig.style){
     if super::rig_legendary::invulnerable(s.spec.code){self.protection.stop(h,o);}
     let Some(next)=choose_normal(h,o,t,&s.kind,&s.sig,s.next_index)else{s.active=false;s.last=now;return true};
-    s.start_next(now);s.spec=next;s.next_index=(next.index+1)%rig_combo::role_sequence(&s.kind,&s.sig.main,s.sig.style).len()as u8;s.forward=motion_direction(h,o,t);
+    s.start_next(now);s.spec=next;s.next_index=(next.index+1)%rig_combo::equipped_sequence(&s.kind,&s.sig.main,&s.sig.off,s.sig.style).len()as u8;s.forward=motion_direction(h,o,t);
     // Kick is an alternative third strike at close range, not an extra
     // unavoidable hit. Source special/ultimate chances are 15%/10%.
     if s.chain==NORMALS_PER_CHAIN&&!rig_combo::null_role(&s.kind){
@@ -359,7 +363,7 @@ impl Combos{
      if !heavy{
       // Source extra weapon moves are alternatives, not free additional
       // attacks; reject predictions without actual collider contact.
-      if let Some(extra)=role_finisher(&s.kind,&s.sig.main,s.sig.style,roll).filter(|v|predict(h,o,t,*v)){
+      if let Some(extra)=equipped_finisher(&s.kind,&s.sig.main,&s.sig.off,s.sig.style,roll).filter(|v|predict(h,o,t,*v)){
        // Aegis's source extra attack owns immunity for all its 33 ticks.
        // Start its real scoped permit before selecting the clip; if the
        // attachment cannot be verified, retain the prior normal attack.
@@ -596,4 +600,10 @@ mod tests{
  assert!(!supports_actor("annoying_villagers_nclr:blue_demon"));
  assert_eq!((0..100).filter(|r|null_evade_code(*r).is_some()).count(),15);
  assert!((0..100).filter_map(null_evade_code).all(|v|(180..=183).contains(&v)));
+}
+
+#[test]fn woopie_dual_extra_is_the_authored_legendary_special_not_a_kick(){
+ let main="annoying_villagers_nclr:legendary_sword";let off="annoying_villagers_nclr:woopie_the_sword";
+ assert_eq!((0..100).filter_map(|r|equipped_finisher("x",main,off,Style::Legendary,r).map(|s|s.code)).collect::<Vec<_>>(),vec![248;15]);
+ assert!((0..100).all(|r|equipped_finisher("x",main,"",Style::Legendary,r).is_none()));
 }

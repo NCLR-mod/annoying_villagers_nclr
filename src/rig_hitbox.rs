@@ -271,3 +271,17 @@ pub fn predicts(spec:super::rig_combo::Spec,at:V,target:V,forward:[f64;2],scale:
   assert!([0.65,0.8,1.,1.25,1.5,1.8,2.1,2.4,2.7,3.].into_iter().any(|d|predicts(s,[0.;3],[0.,0.,d],[0.,1.],1.,[[-0.31,0.,d-0.31],[0.31,1.8,d+0.31]],0.65)),"{code}");
  }
 }
+
+#[test]fn woopie_dual_real_windows_and_normal_humanoid_reach(){
+ for code in 268..=270{
+  let s=super::rig_combo::by_code(code).unwrap();
+  let wide=[[-20.,-20.,-20.],[20.,20.,20.]];
+  for (i,w) in s.windows.iter().enumerate(){
+   assert!(!contact(code,i,f32::from(w.start)-1.,[0.;3],[0.;3],[0.,1.],1.,wide));
+   assert!(contact(code,i,f32::from(w.start),[0.;3],[0.;3],[0.,1.],1.,wide));
+   assert!(!contact(code,i,f32::from(w.end),[0.;3],[0.;3],[0.,1.],1.,wide));
+   assert!(!contact(code,i,f32::from(w.start),[0.;3],[0.;3],[0.,1.],1.,[[40.;3],[42.;3]]));
+  }
+  assert!([0.65,0.8,1.,1.25,1.5,1.8,2.1,2.4,2.7,3.].into_iter().any(|d|predicts(s,[0.;3],[0.,0.,d],[0.,1.],1.,[[-0.31,0.,d-0.31],[0.31,1.8,d+0.31]],0.65)), "{code}");
+ }
+}

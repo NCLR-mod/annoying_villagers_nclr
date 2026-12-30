@@ -22,6 +22,8 @@ const RIGHT_GLAIVE:Collider=Collider{anchor:Anchor::RightTool,half:[0.17,0.17,1.
 const RIGHT_SLEDGEHAMMER:Collider=Collider{anchor:Anchor::RightTool,half:[0.31,0.31,0.725],center:[0.,0.,-0.63]};
 const RIGHT_TACHI:Collider=Collider{anchor:Anchor::RightTool,half:[0.15,0.15,0.68],center:[0.,0.,-0.62]};
 pub fn colliders(code:u16,index:usize)->&'static[Collider]{match(code,index){
+ (268,0)|(269,1)|(270,0)=>&[RIGHT_GREATSWORD],
+ (268,1)|(269,0)|(270,1)=>&[LEFT_SWORD],
  (256,0)|(257,1)|(258,0)|(260,1)=>&[LEFT_ELBOW],
  (257,0)|(258,1)|(260,0)=>&[RIGHT_ELBOW],
  (258,2)|(259,0..=4)|(261,0)=>&[RIGHT_ELBOW,LEFT_ELBOW], // original NULL_HEROBRINE elbow volumes
@@ -278,3 +280,14 @@ pub fn colliders(code:u16,index:usize)->&'static[Collider]{match(code,index){
  _=>&[]
 }}
 
+
+#[test]fn woopie_dual_independent_source_weapon_colliders(){
+ for code in 268..=270{let spec=super::super::rig_combo::by_code(code).unwrap();
+  for (i,w) in spec.windows.iter().enumerate(){
+   let c=colliders(code,i);assert_eq!(c.len(),1);
+   let expected=if w.hands==super::super::rig_combo::LEFT{LEFT_SWORD}else{RIGHT_GREATSWORD};
+   assert_eq!(c[0].anchor,expected.anchor);assert_eq!(c[0].half,expected.half);assert_eq!(c[0].center,expected.center);
+  }
+  assert!(colliders(code,2).is_empty());
+ }
+}

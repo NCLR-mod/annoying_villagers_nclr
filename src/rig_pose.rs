@@ -101,7 +101,9 @@ const NULL_RELEASE:PoseTable=PoseTable(include_bytes!("rig_null_release_data.bin
 // Extended wire IDs map to independent local clip indices 1..6. Every
 // previous AVPOSE1 binary and u8 index is unchanged.
 const NULL_NORMAL:PoseTable=PoseTable(include_bytes!("rig_null_normal_data.bin"));
+const WOOPIE_DUAL:PoseTable=PoseTable(include_bytes!("rig_woopie_dual_data.bin"));
 fn combat_table(code:u16)->Option<(&'static PoseTable,u8)>{
+ if super::rig_combo::woopie_code(code){return Some((&WOOPIE_DUAL,u8::try_from(code-267).ok()?))}
  if super::rig_combo::null_code(code){return Some((&NULL_NORMAL,u8::try_from(code-255).ok()?))}
  Some((&COMBAT,u8::try_from(code).ok()?))
 }
@@ -280,7 +282,7 @@ fn weapon_point_frame(frame:Frame,left:bool,at:[f64;3],forward:[f64;2],z:f64)->O
  world.iter().all(|v|v.is_finite()).then_some(world)
 }
 pub fn blade_edge(code:u16,tick:f32,left:bool,style:super::rig_combo::Style,at:[f64;3],forward:[f64;2])->Option<Edge>{
- let (length,center)=match code{81|87|135|141|147|152|153|158=>(1.82,-0.82),69|74|75|79|80|93|105|117=>(1.55,-0.72),19|24..=29|111=>(1.45,-0.63),12..=18|129=>(2.05,-0.95),_=>blade_shape(style)};let frame=sample(code,tick)?;
+ let (length,center)=match code{268..=270 if left=>(1.16,-0.53),268..=270=>(1.55,-0.72),81|87|135|141|147|152|153|158=>(1.82,-0.82),69|74|75|79|80|93|105|117=>(1.55,-0.72),19|24..=29|111=>(1.45,-0.63),12..=18|129=>(2.05,-0.95),_=>blade_shape(style)};let frame=sample(code,tick)?;
  Some([weapon_point_frame(frame,left,at,forward,center+length*0.5)?,weapon_point_frame(frame,left,at,forward,center-length*0.5)?])
 }
 /// Fixed world-space model-space snapshot of the very same base cuboids and
@@ -479,7 +481,7 @@ pub fn closing_distance(code:u16,end:u8)->f64{
   let a=sample(code,0.).unwrap();let b=sample(code,spec.release()as f32).unwrap();
   assert!(a.get(Anchor::RightArm).rot!=b.get(Anchor::RightArm).rot||a.get(Anchor::LeftArm).rot!=b.get(Anchor::LeftArm).rot,"{code}");
  }
- assert!(sample(268,1.).is_none());assert!(sample(u16::MAX,1.).is_none());
+ assert!(sample(271,1.).is_none());assert!(sample(u16::MAX,1.).is_none());
  assert!(vertical_offset(261,7.).unwrap()>4.0);assert_eq!(vertical_offset(261,10.),Some(0.));
  assert!(vertical_offset(260,7.).is_none());
 }
@@ -496,4 +498,20 @@ pub fn closing_distance(code:u16,end:u8)->f64{
  assert_eq!(sample(BLUE_CEREMONY_TRANSFORM,0.).unwrap().get(Anchor::Body).rot,sample(BLUE_CEREMONY_TRANSFORM,579.).unwrap().get(Anchor::Body).rot);
  assert_eq!(sample(BLUE_CEREMONY_TRANSFORM,579.).unwrap().get(Anchor::Body).pos,sample(BLUE_TRANSFORM_END,0.).unwrap().get(Anchor::Body).pos);
  assert_ne!(sample(BLUE_CEREMONY_DEATH,5.).unwrap().get(Anchor::Body).rot,sample(BLUE_DEATH_START,5.).unwrap().get(Anchor::Body).rot);
+}
+
+#[test]fn woopie_dual_original_frames_have_independent_tool_paths(){
+ for code in 268..=270{
+  let spec=super::rig_combo::by_code(code).unwrap();
+  for w in spec.windows{
+   let frame=sample(code,w.start as f32).unwrap();
+   assert!(frame.get(Anchor::Body).pos.iter().all(|v|v.is_finite()));
+   let left=w.hands==super::rig_combo::LEFT;
+   let a=blade_edge(code,w.start as f32,left,spec.style,[0.;3],[0.,1.]).unwrap();
+   let b=blade_edge(code,w.end as f32,left,spec.style,[0.;3],[0.,1.]).unwrap();
+   let len=super::dist2(a[0],a[1]).sqrt();assert!((len-if left{1.16}else{1.55}).abs()<1e-6);
+   assert!(super::dist2(a[1],b[1])>0.0001);
+  }
+  assert!(sample(code,f32::NAN).is_none());assert!(root(code,0.).is_some());
+ }
 }

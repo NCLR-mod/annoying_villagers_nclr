@@ -1,6 +1,6 @@
 id = "annoying_villagers_nclr"
 name = "烦人的村民"
-version = "0.7.0-preview.101"
+version = "0.7.0-preview.102"
 description = "烦人的村民：死神 HIM 原版镰刀普攻、冲刺跳斩和五段追加技。"
 authors = ["NCLR port project", "Based on gameplay concepts of Annoying Villagers by pla_is_me"]
 license = "GPL-3.0-only"
@@ -10,5 +10,5 @@ capabilities = ["registries"]
 wasm_memory_mib = 64
 
 [wasm]
-sha512 = "de40788d2513a65f584f6b18979d20631bdd7bf64ec7f753ea7298c5f053c89626b20e1d9ee3c3c014f8dfbe4cba7be486e2c3e01febe85962a9072eb32253cc"
+sha512 = "160361628606cae68ef757e3e5d4651999df0e408a254e22c6bba69755d0799149e5f27deac0a2538bf4d013b14ac444ff9456d4cdfcac371d60c976fb66870b"
 toolchain = "1.99.1 58cf8f9c35b355199727627d07ae34a4e2846d67"

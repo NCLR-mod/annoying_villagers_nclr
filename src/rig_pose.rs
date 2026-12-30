@@ -94,7 +94,19 @@ fn read16(at:usize)->Option<u16>{COMBAT.read16(at)}
 fn key(at:usize,i:usize)->Option<(f32,[f32;3])>{COMBAT.key(at,i)}
 fn track(at:usize,n:usize,t:f32)->Option<[f32;3]>{COMBAT.track(at,n,t)}
 fn offset(code:u8)->Option<usize>{COMBAT.offset(code)}
-pub fn sample(code:u8,tick:f32)->Option<Frame>{COMBAT.sample(code,tick/20.,super::rig_combo::vertical(code))}
+// Existing NULL_CHARGE wire 52, source NULL_ATTACK5; independent table.
+const NULL_HOLE:PoseTable=PoseTable(include_bytes!("rig_null_hole_data.bin"));
+pub fn sample(code:u8,tick:f32)->Option<Frame>{
+ if code==super::poses::NULL_CHARGE{return NULL_HOLE.sample(code,tick/20.,false)}
+ COMBAT.sample(code,tick/20.,super::rig_combo::vertical(code))
+}
+#[test]fn authored_null_attack5_uses_existing_wire(){
+ let a=sample(52,1.).unwrap();let b=sample(52,28.).unwrap();
+ assert_ne!(a.get(Anchor::RightArm).rot,b.get(Anchor::RightArm).rot);
+ assert!(sample(52,36.).unwrap().get(Anchor::RightHand).pos.iter().all(|x|x.is_finite()));
+ assert!(sample(52,f32::NAN).is_none());assert!(super::rig_combo::by_code(52).is_none());
+}
+
 /// Source AnimationDefinition lengths, rather than rounded server attack
 /// durations; the final three definitions are non-looping held poses.
 const LOCO_LENGTHS:[u8;28]=[0,48,16,12,12,60,13,13,60,14,9,60,14,13,53,16,10,50,40,20,22,68,10,40,10,53,48,15];

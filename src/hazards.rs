@@ -118,9 +118,28 @@ impl Electric{
 }
 const CHARGE:i64=60;
 const RELEASE:i64=30;
-#[derive(Clone,Copy)]struct Charge{uuid:u128,target:u128,start:i64,hit:bool,cast:bool}
+#[derive(Clone,Copy)]struct Charge{uuid:u128,target:u128,start:i64,hit:bool,cast:bool,critical:bool,particle_mask:u16}
 #[derive(Default)]struct HoleState{charges:HashMap<u32,Charge>,next:HashMap<u128,i64>}
 #[derive(Default)]pub struct NullHole{bodies:Mutex<Bodies>,state:Mutex<HoleState>,smoke:Mutex<Vec<ParticleKey>>}
+// Source timed radial convergence, using the current portal provider.
+fn charge_burst(age:i64)->Option<(u16,i32,f64,f64)>{
+ let i=[1,4,8,12,16,20,24,28].iter().position(|&t|t==age)?;
+ let progress=(age as f64/36.).clamp(0.,1.);
+ Some((1<<i,12+(progress*12.)as i32,5.-3.75*progress,0.12+0.08*progress))
+}
+fn charge_direction(h:&dyn Host,o:EntityRef,look:V)->[f64;2]{
+ if let Some(yaw)=o.body_yaw(h).filter(|v|v.is_finite()){let a=f64::from(yaw).to_radians();return [-a.sin(),a.cos()]}
+ let n=look[0].hypot(look[2]);if n>1e-6{[look[0]/n,look[2]/n]}else{[0.,1.]}
+}
+fn charge_particles(h:&mut dyn ServerHost,l:LevelRef,key:ParticleKey,hand:V,age:i64,count:i32,radius:f64,pull:f64){
+ let points=l.with_random(h,|r|(0..count).map(|_|{
+  let theta=std::f64::consts::TAU*r.next_double();let y=2.*r.next_double()-1.;let rad=(1.-y*y).max(0.).sqrt();
+  [radius*rad*theta.cos(),radius*y,radius*rad*theta.sin()]
+ }).collect::<Vec<V>>()).unwrap_or_default();
+ let options=ParticleOptions::simple(key);
+ for offset in points{let _=l.send_particles(h,&options,None,add(hand,offset),scale(offset,-pull),1.,0);}
+ if age==28{let _=l.play_sound(h,"minecraft:entity.firework_rocket.blast",hand,SoundSource::Hostile,0.7,0.7);}
+}
 fn pull(v:V,delta:V,r:f64,item:bool)->Option<V>{
  let d=len(delta);if !d.is_finite()||d<=1e-5||d>r{return None}let closeness=1.-(d/r).clamp(0.,1.);
  let strength=0.075*if item{1.15+closeness}else{1.+closeness*0.75};let speed=if item{1.35}else{1.15};
@@ -143,7 +162,8 @@ impl NullHole{
   if state.next.len()>128{state.next.retain(|_,end|*end>now);}
   let ready=state.next.entry(u).or_insert(now+100);if *ready>now{return false}
   *ready=now+20;drop(state);if !l.with_random(h,|r|r.next_float()<0.075).unwrap_or(false){return false}
-  if !self.state.lock().is_ok_and(|mut state|{if state.charges.len()>=MAX_HOLES{false}else{state.next.insert(u,now+300);state.charges.insert(o.id(),Charge{uuid:u,target:v,start:now,hit:false,cast:false});true}}){return false}
+  let critical=l.with_random(h,|r|r.next_float()<0.3).unwrap_or(false);
+  if !self.state.lock().is_ok_and(|mut state|{if state.charges.len()>=MAX_HOLES{false}else{state.next.insert(u,now+300);state.charges.insert(o.id(),Charge{uuid:u,target:v,start:now,hit:false,cast:false,critical,particle_mask:0});true}}){return false}
   super::poses::send(h,o,super::poses::NULL_CHARGE);let _=o.play_sound(h,"minecraft:entity.wither.ambient",1.2,0.6);true
  }
  pub fn tick(&self,h:&mut dyn ServerHost,tick:u64){
@@ -157,16 +177,39 @@ impl NullHole{
     if !h.mob(o).is_some_and(|m|m.no_ai(h)!=Some(true)){return None}
     if let Some(m)=h.mob(o){let _=m.stop(h);let _=m.set_target(h,None);}let _=o.set_velocity(h,[0.;3]);
     let target=h.entity_by_uuid(EntityUuid(a.target)).filter(|t|valid(h,o,*t));
-    let at=o.eye_position(h)?;let dir=o.view_vector(h)?;let hand=add(at,scale(dir,0.85));let to=target.and_then(|t|center(h,t));
+    let eye=o.eye_position(h)?;let at=o.position(h)?;let dir=o.view_vector(h)?;let facing=charge_direction(h,o,dir);
+    let actor_scale=h.living(o).and_then(|v|v.attribute_value(h,"minecraft:scale")).unwrap_or(1.).clamp(0.3,4.);
+    let to=target.and_then(|t|center(h,t));
     if let Some(p)=to{if let Some(m)=h.mob(o){let _=m.look_at(h,p);}}
-    if age<30&&age%4==0{let r=5.-3.75*(age as f64/36.).clamp(0.,1.);if let Some(k)=keys.get(1){let _=l.send_particles(h,&ParticleOptions::simple(*k),None,hand,[r;3],0.08,12);}}
-    if (22..=38).contains(&age)&&!a.hit{if let (Some(t),Some(p))=(target,to){if super::dist2(p,at)<=12.25&&visible(h,l,at,p){let damage=h.living(o).and_then(|l|l.attribute_value(h,"minecraft:attack_damage")).unwrap_or(12.).clamp(1.,40.) as f32*1.5;if t.hurt(h,"minecraft:mob_attack",damage,Some(o),Some(o))==Some(true){a.hit=true}}}}
+    if let Some((bit,count,radius,pull))=charge_burst(age){
+     if a.particle_mask&bit==0{
+      a.particle_mask|=bit;
+      if let (Some(k),Some(hand))=(keys.get(1),super::rig_hitbox::null_hand(age as f32,at,facing,actor_scale)){
+       charge_particles(h,l,*k,hand,age,if age==28{count*2}else{count},radius,pull);
+      }
+     }
+    }
+    if (22..38).contains(&age)&&!a.hit{
+     if let (Some(t),Some(p))=(target,to){
+      if visible(h,l,eye,p)&&t.bounding_box(h).is_some_and(|bb|super::rig_hitbox::null_elbow(age as f32,at,facing,actor_scale,bb)){
+       let damage=h.living(o).and_then(|l|l.attribute_value(h,"minecraft:attack_damage")).unwrap_or(12.).clamp(1.,40.) as f32*1.5*if a.critical{1.5}else{1.};
+       if t.hurt(h,"minecraft:mob_attack",damage,Some(o),Some(o))==Some(true){a.hit=true;}
+      }
+     }
+    }
     if age>=RELEASE&&!a.cast{
      a.cast=true;
-     let desired=to.filter(|p|super::dist2(*p,at)<=100.).unwrap_or_else(||add(hand,scale(dir,4.)));
+     let hand=super::rig_hitbox::null_hand(36.,at,facing,actor_scale)?;
+     if !visible(h,l,eye,hand)||!l.is_loaded(h,hand.map(|x|x.floor()as i32)){return Some(())}
+     let desired=to.filter(|_|target.and_then(|t|t.position(h)).is_some_and(|p|super::dist2(p,at)<=100.)).unwrap_or_else(||add(hand,scale(dir,4.)));
      let hit=l.clip(h,hand,desired,ClipBlock::Collider,ClipFluid::None)?;
-     let at=if hit.miss{desired}else{let d=sub(desired,hand);let n=len(d).max(0.001);sub(hit.location,scale(d,0.35/n))};
-     if register(&self.bodies,h,o,Kind::Hole,at,6.,MAX_HOLES){let _=l.play_sound(h,"minecraft:entity.wither.break_block",at,SoundSource::Hostile,1.,0.5);}
+     let delta=sub(desired,hand);let n=len(delta);
+     let at=if hit.miss{desired}else if n<=0.001{hit.location}else{sub(hit.location,scale(delta,0.35/n))};
+     if register(&self.bodies,h,o,Kind::Hole,at,6.,MAX_HOLES){
+      let _=l.play_sound(h,"minecraft:entity.wither.break_block",at,SoundSource::Hostile,1.,0.5);
+      if let Some(k)=keys.first(){let _=l.send_particles(h,&ParticleOptions::simple(*k),None,at,[0.8;3],0.18,48);}
+      if let Some(k)=keys.get(1){let _=l.send_particles(h,&ParticleOptions::simple(*k),None,at,[1.4;3],0.12,64);}
+     }
     }Some(())
    });
    if let Ok(mut s)=self.state.lock(){if keep.is_some(){s.charges.insert(id,a);}else{s.charges.remove(&id);}}if keep.is_none(){if let Some(o)=owner{super::poses::send(h,o,super::poses::CLEAR);}}
@@ -193,5 +236,10 @@ impl NullHole{
 }
 #[cfg(test)]mod tests{use super::*;
  #[test]fn source_zone_pulses_and_save(){for (k,r,life)in [(Kind::Phase,10,20),(Kind::Area,15,100),(Kind::Hole,60,140)]{let s=Saved{owner:5,start:40,kind:k,radius:r};assert_eq!(Saved::parse(&s.tag()),Some(s));assert_eq!(k.life(),life);assert!(k.pulse(1))}assert!(Kind::Phase.pulse(7));assert!(!Kind::Phase.pulse(8));assert!(Kind::Area.pulse(10));assert_eq!((RELEASE,CHARGE),(30,60));}
+ #[test]fn original_charge_hooks_and_count(){
+  assert_eq!((0..60).filter(|&t|charge_burst(t).is_some()).collect::<Vec<_>>(),vec![1,4,8,12,16,20,24,28]);
+  let (bit,count,r,p)=charge_burst(28).unwrap();assert_eq!((bit,count),(128,21));
+  assert!(r<5.&&r>1.25&&p>0.12&&p<0.2);assert!(charge_burst(30).is_none());
+ }
  #[test]fn black_hole_pull_is_bounded_and_preserves_real_item(){assert_eq!(pull([0.;3],[7.,0.,0.],6.,false),None);assert_eq!(pull([0.;3],[0.;3],6.,true),None);assert!(pull([0.;3],[1.,0.,0.],6.,false).unwrap()[0]>0.075);assert!(len(pull([10.,0.,0.],[1.,0.,0.],6.,false).unwrap())<=1.150001);assert!(len(pull([10.,0.,0.],[1.,0.,0.],6.,true).unwrap())<=1.350001);}
 }

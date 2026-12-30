@@ -80,6 +80,36 @@ pub fn contact(code:u8,window:usize,age:f32,at:V,previous:V,forward:[f64;2],scal
   hitboxes.iter().any(|c|intersects(world_box(code,frame,c,q,dir,scale),bb))
  })
 }
+/// Literal source RIGHT_HAND anchor, not an eye offset.
+pub fn null_hand(tick:f32,at:V,forward:[f64;2],scale:f64)->Option<V>{
+ let n=forward[0].hypot(forward[1]);if !n.is_finite()||n<0.001||!scale.is_finite()||at.iter().any(|x|!x.is_finite()){return None}
+ let f=[forward[0]/n,forward[1]/n];
+ let p=point(rig_pose::sample(super::poses::NULL_CHARGE,tick)?,super::poses::NULL_CHARGE,Anchor::RightHand,[0.;3],at,f,scale.clamp(0.3,4.));
+ p.iter().all(|x|x.is_finite()).then_some(p)
+}
+/// Source RIGHT_ELBOW/BODY 22..38, dedicated charge rather than generic combo.
+pub fn null_elbow(age:f32,at:V,forward:[f64;2],scale:f64,bounds:Bounds)->bool{
+ if !(22. ..38.).contains(&age)||!scale.is_finite(){return false}
+ let n=forward[0].hypot(forward[1]);if !n.is_finite()||n<0.001{return false}
+ let dir=[forward[0]/n,forward[1]/n];
+ let bb=[bounds[0].map(|x|x-0.12),bounds[1].map(|x|x+0.12)];
+ let hitbox=data::RIGHT_ELBOW;
+ [0.,1./3.,2./3.,1.].into_iter().any(|lag|rig_pose::sample(super::poses::NULL_CHARGE,(age-lag).max(22.)).is_some_and(|frame|
+    intersects(world_box(super::poses::NULL_CHARGE,frame,&hitbox,at,dir,scale.clamp(0.3,4.)),bb)))
+}
+#[test]fn null_source_hand_elbow_geometry_is_bounded(){
+ let f=[0.,1.];let a=null_hand(1.,[0.;3],f,1.).unwrap();let b=null_hand(36.,[0.;3],f,1.).unwrap();
+ assert_ne!(a,b);let c=null_hand(36.,[8.,2.,-5.],f,1.).unwrap();
+ for i in 0..3{assert!((c[i]-b[i]-[8.,2.,-5.][i]).abs()<1e-8);}
+ assert!(null_hand(36.,[0.;3],[0.;2],1.).is_none());
+ let wide=[[-5.,-5.,-5.],[5.,5.,5.]];
+ assert!(!null_elbow(21.,[0.;3],f,1.,wide));assert!(!null_elbow(38.,[0.;3],f,1.,wide));
+ assert!(null_elbow(30.,[0.;3],f,1.,wide));
+ assert!([0.6,0.8,1.0,1.2,1.5,1.8,2.1].into_iter().any(|d|(22..38).any(|t|
+   null_elbow(t as f32,[0.;3],f,1.,[[-0.31,0.,d-0.31],[0.31,1.8,d+0.31]]))));
+
+ assert!(!null_elbow(30.,[0.;3],f,1.,[[9.,0.,9.],[10.,2.,10.]]));
+}
 /// Before an attack is committed, simulate only authored root displacement
 /// and its actual contact windows. Some authored special clips have short
 /// contacts between the usual start/middle/end probes; sample each tick

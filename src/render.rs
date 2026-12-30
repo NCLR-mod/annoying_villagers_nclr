@@ -325,7 +325,7 @@ impl EntityRenderStateModifier for EquipmentCapture {
         };
         // Hide the other held item for this visual draw pose only.
         if let Some(i)=bow_pose{hands[1-i]=None;}
-        if let Some((id,t))=action.filter(|(id,_)|*id==super::poses::ROD_CAST||super::poses::authored_reaction(*id)||super::rig_combo::by_code(*id).is_some()){
+        if let Some((id,t))=action.filter(|(id,_)|*id==super::poses::ROD_CAST||*id==super::poses::NULL_CHARGE||super::poses::authored_reaction(*id)||super::rig_combo::by_code(*id).is_some()){
             values.set("av_rig_combo".to_string(),Tag::Int(id as i32));
             values.set("av_rig_combo_tick".to_string(),Tag::Int(t));
         }

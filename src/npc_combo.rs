@@ -250,6 +250,7 @@ impl Combos{
    // animation. Only active attack windows emit trail strips, with a shared
    // per-tick budget; dual weapons have independent ribbons.
    let age=s.age(now);
+   if let Some(down)=rig_combo::descent_hook(s.spec.code,age){if o.on_ground(h)==Some(false){if let Some(v)=o.velocity(h){let _=o.set_velocity(h,[v[0],v[1].min(down),v[2]]);}}}
    if super::rig_legendary::ghost_frame(s.spec.code,age){legendary_fx.ghost(h,o,&s.kind,s.spec.code,age,scale);}
    if super::rig_legendary::slam_frame(s.spec.code,age){legendary_fx.slam(h,o,at,facing,scale);}
     if let Some(hook)=s.claim_slam(age){
@@ -520,4 +521,22 @@ mod tests{
   assert!(super::rig_legendary::heavy_slam_frame(spec.code,age-1).is_none());
  }
  assert!(pick_approach(k,m,Style::Sword,10.,0).is_none());
+}
+
+#[test]fn glaive_role_normal_and_approach_use_exact_source_windows(){
+ let k="annoying_villagers_nclr:glaive_herobrine";let m="annoying_villagers_nclr:ender_glaive";
+ let seq=rig_combo::role_sequence(k,m,Style::Spear);
+ assert_eq!(seq.iter().map(|s|s.code).collect::<Vec<_>>(),[12,13,14,15,16]);
+ let expected=[(42,vec![(3,9),(11,18)]),(41,vec![(12,20)]),(50,vec![(13,18),(19,27)]),(47,vec![(10,18),(21,30)]),(42,vec![(2,4),(5,10),(11,20)])];
+ for (s,(duration,windows)) in seq.iter().zip(expected){assert_eq!(s.duration,duration);assert_eq!(s.windows.iter().map(|w|(w.start,w.end)).collect::<Vec<_>>(),windows);assert_eq!(rig_combo::by_code(s.code).unwrap().index,s.index);}
+ assert_eq!(rig_combo::role_sequence("test",m,Style::Spear)[0].code,124);
+ assert_eq!(rig_combo::role_sequence(k,"minecraft:trident",Style::Spear)[0].code,124);
+ let d=rig_combo::role_approach(k,m,Style::Spear,false);let j=rig_combo::role_approach(k,m,Style::Spear,true);
+ assert_eq!((d.code,d.duration,d.windows.len()),(17,44,3));assert_eq!((j.code,j.duration,j.windows.len()),(18,40,3));
+ assert_eq!(d.windows.iter().map(|w|(w.start,w.end)).collect::<Vec<_>>(),[(10,13),(14,20),(22,28)]);
+ assert_eq!(j.windows.iter().map(|w|(w.start,w.end)).collect::<Vec<_>>(),[(1,5),(6,9),(10,18)]);
+ assert!(rig_combo::jump_on_start(18));assert!(!rig_combo::jump_on_start(17));assert_eq!(rig_combo::descent_hook(18,8),Some(-0.6));assert_eq!(rig_combo::descent_hook(18,7),None);assert_eq!(rig_combo::descent_hook(117,8),None);
+ assert_eq!((rig_combo::damage_multiplier(15),rig_combo::critical_chance(15)),(1.2,0.3));assert_eq!((rig_combo::damage_multiplier(18),rig_combo::critical_chance(18)),(1.5,0.5));
+ let hook=super::rig_legendary::heavy_slam_frame(18,13).unwrap();assert_eq!((hook.count,hook.fracture_radius),(45,2.5));
+ assert_eq!(rig_combo::role_extra(k,m,Style::Spear).unwrap().code,129);
 }

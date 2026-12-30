@@ -1,7 +1,7 @@
 id = "annoying_villagers_nclr"
 name = "烦人的村民"
-version = "0.7.0-preview.89"
-description = "烦人的村民 NCLR 0.7.0-preview.89：蛇刃HIM原版冲刺与跃击，独立重剑碰撞。"
+version = "0.7.0-preview.90"
+description = "烦人的村民 NCLR 0.7.0-preview.90：镰影HIM原版五段连招、冲刺跃击及下压震地。"
 authors = ["NCLR port project", "Based on gameplay concepts of Annoying Villagers by pla_is_me"]
 license = "GPL-3.0-only"
 api = "0.2"
@@ -10,5 +10,5 @@ capabilities = ["registries"]
 wasm_memory_mib = 64
 
 [wasm]
-sha512 = "be70a73e8098a63fde872017549827db9bf248a0b35341a4ae23cd0c061236c56555d146686f32b98310e693ae6b3750bfa98944295757e27c91c74f309f0ed5"
+sha512 = "3a76cf061867b6fa5bcfbe2b9c5827db9b20487b7ad4eda4e28756eb4a8ed64b1bb2618845b67293d4db75429260a5e2644b4fbcec1c86a2a5139978d2b9230b"
 toolchain = "1.99.1 58cf8f9c35b355199727627d07ae34a4e2846d67"

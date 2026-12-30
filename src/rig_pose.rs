@@ -97,10 +97,20 @@ fn offset(code:u8)->Option<usize>{COMBAT.offset(code)}
 // Existing NULL_CHARGE wire 52, source NULL_ATTACK5; independent table.
 const NULL_HOLE:PoseTable=PoseTable(include_bytes!("rig_null_hole_data.bin"));
 const NULL_SUMMON:PoseTable=PoseTable(include_bytes!("rig_null_summon_data.bin"));
+const NULL_RELEASE:PoseTable=PoseTable(include_bytes!("rig_null_release_data.bin"));
 pub fn sample(code:u8,tick:f32)->Option<Frame>{
  if code==super::poses::NULL_CHARGE{return NULL_HOLE.sample(code,tick/20.,false)}
  if code==super::poses::NULL_SUMMON{return NULL_SUMMON.sample(code,tick/20.,false)}
+ if code==super::poses::NULL_RELEASE{return NULL_RELEASE.sample(code,tick/20.,false)}
  COMBAT.sample(code,tick/20.,super::rig_combo::vertical(code))
+}
+#[test]fn authored_null_release_uses_original_hand_and_free_wire(){
+ let code=super::poses::NULL_RELEASE;
+ assert!(super::rig_combo::by_code(code).is_none());
+ let a=sample(code,0.).unwrap();let b=sample(code,2.).unwrap();
+ assert_ne!(a.get(Anchor::LeftHand).rot,b.get(Anchor::LeftHand).rot);
+ assert!(sample(code,20.).unwrap().get(Anchor::Body).pos.iter().all(|f|f.is_finite()));
+ assert!(sample(code,f32::NAN).is_none());
 }
 #[test]fn authored_null_summon_uses_free_wire_and_source_keyframes(){
  assert!(super::rig_combo::by_code(super::poses::NULL_SUMMON).is_none());

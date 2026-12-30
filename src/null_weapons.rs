@@ -85,7 +85,9 @@ pub fn retire(h:&dyn ServerHost,owner:u128)->bool{tombstone(owner).is_some_and(|
 #[derive(Clone,Copy,Default)]
 struct Slot{claim:Option<Claim>,entity:Option<Link>,missing:Option<i64>,release:Option<Release>,swing:Option<i64>,next_attack:i64,spin_until:i64,next_spin:i64}
 #[derive(Clone,Copy)]
-struct Owner{link:Link,slots:[Slot;5],target:Option<Link>,next_release:i64,form:u8}
+struct Extra{level:LevelRef,start:i64,target:Link,forward:[f64;2],hit:bool,critical:bool}
+#[derive(Clone,Copy)]
+struct Owner{link:Link,slots:[Slot;5],target:Option<Link>,next_release:i64,form:u8,extra:Option<Extra>}
 #[derive(Clone,Copy)]
 struct Loose{entity:Link,member:Member}
 #[derive(Clone)]
@@ -174,6 +176,13 @@ pub(crate) fn strike(h:&mut dyn ServerHost,owner:EntityRef,weapon:EntityRef,targ
     }
     true
 }
+// Source first-form recalls previous live weapons, chooses a different
+// one when possible; form two releases each remaining weapon then recalls
+// all on the next special. A transformation cannot release.
+fn release_plan(available:u8,released:u8,form:u8)->(u8,u8){
+ let a=available&31;let r=released&a;let free=a&!r;
+ match form{1=>(0,0),0=>(r,if free!=0{free}else{a}),_=>(if free==0{r}else{0},free)}
+}
 impl NullWeapons{
     pub fn reset(&self){if let Ok(mut s)=self.state.lock(){*s=State::default();}}
     pub fn join(&self,e:&EntityJoinLevelEvent<'_>){
@@ -190,7 +199,7 @@ impl NullWeapons{
             if let Some(v)=s.owners.get_mut(&link.uuid){v.link=link;return true;}
             if s.owners.len()>=MAX_OWNERS{return false;}
             let slots=std::array::from_fn(|i|Slot{claim:stored[i],missing:stored[i].map(|_|now),next_spin:now+100,..Slot::default()});
-            s.owners.insert(link.uuid,Owner{link,slots,target:None,next_release:now+60,form:0});true
+            s.owners.insert(link.uuid,Owner{link,slots,target:None,next_release:now+60,form:0,extra:None});true
         })
     }
     pub fn defend(&self,h:&mut dyn LevelRandomHost,event:&LivingIncomingDamageEvent<'_>)->Flow{
@@ -269,34 +278,106 @@ impl NullWeapons{
         super::poses::send(h,e,super::poses::NULL_SPIN);
         Some(Slot{claim:Some(claim),entity:Some(w),spin_until:now+100,next_spin:now+180,..Slot::default()})
     }
-    fn choose_release(&self,h:&mut dyn ServerHost,owner:EntityRef,o:&mut Owner,now:i64){
-        if o.form==1||now<o.next_release{return;}
-        let Some(target)=o.target.and_then(|t|resolve(h,t)).filter(|&t|valid_target(h,owner,t))else{return;};
-        let Some(uuid)=target.known_uuid(h)else{return;};
-        let mut available:Vec<_>=o.slots.iter().enumerate().filter_map(|(i,s)|s.entity.map(|l|(i,l,s.release.is_some()))).collect();
-        if available.is_empty(){return;}
-        let released:Vec<_>=available.iter().filter(|x|x.2).map(|x|x.0).collect();
-        // First form releases one at a time (recalls the last); second form
-        // accumulates releases until all five are out, then recalls all.
-        let returning=o.form<2||released.len()==available.len();
-        if returning{
-            for &i in &released{
-                if let Some(e)=o.slots[i].entity.and_then(|l|resolve(h,l)){let _=save_release(h,e,None);}
-                o.slots[i].release=None;o.slots[i].swing=None;
+    fn available_weapon(h:&dyn ServerHost,o:&Owner,r:usize,level:LevelRef)->Option<EntityRef>{
+        let slot=o.slots.get(r)?;
+        let l=slot.entity?;
+        if slot.claim.is_none_or(|c|c.uuid!=l.uuid||c.role!=r){return None}
+        let w=resolve(h,l)?;
+        (w.is_alive(h)==Some(true)&&w.level(h)==Some(level)&&member(h,w)==Some(Member{owner:o.link.uuid,role:r})).then_some(w)
+    }
+    fn choose_release(&self,h:&mut dyn ServerHost,owner:EntityRef,o:&mut Owner,target:EntityRef,now:i64)->bool{
+        if o.form==1||!valid_target(h,owner,target){return false}
+        let (Some(uuid),Some(level))=(target.known_uuid(h),owner.level(h))else{return false};
+        let available:[Option<EntityRef>;5]=std::array::from_fn(|r|Self::available_weapon(h,o,r,level));
+        let mask=available.iter().enumerate().fold(0u8,|m,(i,v)|m|if v.is_some(){1<<i}else{0});
+        if mask==0{return false}
+        let released=o.slots.iter().enumerate().fold(0u8,|m,(i,s)|m|if s.release.is_some(){1<<i}else{0});
+        let (recall,candidates)=release_plan(mask,released,o.form);
+        // Source START hook recalls live released weapons immediately. Only
+        // forget the release once the persistent native tag removal succeeds.
+        let mut recalled=false;
+        for r in 0..5{
+            if recall&(1<<r)==0{continue}
+            let Some(w)=available[r]else{continue};
+            if !save_release(h,w,None){return recalled}
+            o.slots[r].release=None;o.slots[r].swing=None;recalled=true;
+            if let (Some(at),Some(dims))=(owner.position(h),owner.dimensions(h)){
+                let p=[at[0],at[1]+dims[1]as f64*0.65,at[2]];
+                if safe_flight(h,level,p){let _=w.teleport_to(h,p,None);let _=w.set_velocity(h,[0.;3]);}
             }
-            if o.form==2{o.next_release=now+RELEASE_INTERVAL;return;}
         }
-        if available.len()>released.len(){available.retain(|x|!x.2);}
-        if available.is_empty(){return;}
-        let index=((o.link.uuid as u64^now as u64)%available.len() as u64) as usize;
-        let (r,l,_)=available[index];let Some(e)=resolve(h,l)else{return;};
-        let until=if o.form==2{i64::MAX}else{now+300+((now as u64^o.link.uuid as u64)%301) as i64};
+        if candidates==0{return recalled}
+        let roles:Vec<_>=(0..5).filter(|r|candidates&(1<<r)!=0).collect();
+        let Some(index)=level.with_random(h,|r|r.next_int_bound(roles.len()as i32)).and_then(Result::ok)else{return recalled};
+        let Some(&r)=roles.get(index as usize)else{return recalled};
+        let Some(e)=available[r]else{return recalled};
+        let Some(span)=level.with_random(h,|r|r.next_int_bound(301)).and_then(Result::ok)else{return recalled};
+        let until=if o.form==2{i64::MAX}else{now.saturating_add(300+i64::from(span))};
         let release=Release{target:uuid,until};
-        if save_release(h,e,Some(release)){
-            o.slots[r].release=Some(release);o.slots[r].spin_until=now+100;o.slots[r].swing=None;
-            super::poses::send(h,e,super::poses::NULL_SPIN);
+        if !save_release(h,e,Some(release)){return recalled}
+        o.slots[r].release=Some(release);o.slots[r].spin_until=now+100;o.slots[r].swing=None;o.slots[r].next_attack=now;
+        super::poses::send(h,e,super::poses::NULL_SPIN);
+        true
+    }
+    pub fn extra_active(&self,h:&dyn ServerHost,e:EntityRef)->bool{
+        e.known_uuid(h).is_some_and(|u|self.state.lock().is_ok_and(|s|s.owners.get(&u).is_some_and(|o|o.link.id==e.id()&&o.extra.is_some())))
+    }
+    pub fn try_extra(&self,h:&mut dyn ServerHost,e:EntityRef,target:EntityRef)->bool{
+        if self.extra_active(h,e){return true}
+        if super::poses::server_pose(h,e).is_some()||!valid_target(h,e,target)||!h.mob(e).is_some_and(|m|m.no_ai(h)!=Some(true)){return false}
+        let (Some(u),Some(level),Some(t),Some(at),Some(to))=(e.known_uuid(h),e.level(h),link(h,target),e.position(h),target.position(h))else{return false};
+        let Some(now)=level.game_time(h)else{return false};
+        let Some(mut o)=self.state.lock().ok().and_then(|s|s.owners.get(&u).copied())else{return false};
+        if o.link.id!=e.id()||o.form==1||o.form!=super::boss_phase::form(h,e)||now<o.next_release||!super::encounters::enabled(h,level){return false}
+        if !(0..5).any(|r|Self::available_weapon(h,&o,r,level).is_some()){return false}
+        // The source profile has two specials sharing 15%; retain the existing
+        // per-boss 120t adaptation and a 20t roll interval, never free releases
+        // during another attack. The existing black-hole special is separate.
+        if !level.with_random(h,|r|r.next_float()<0.075).unwrap_or(false){
+            if let Ok(mut s)=self.state.lock(){if let Some(o)=s.owners.get_mut(&u){o.next_release=now+20;}}
+            return false
         }
-        o.next_release=now+RELEASE_INTERVAL;
+        let d=[to[0]-at[0],to[2]-at[2]];let n=d[0].hypot(d[1]);
+        let forward=if n.is_finite()&&n>0.001{[d[0]/n,d[1]/n]}else{[0.,1.]};
+        let critical=level.with_random(h,|r|r.next_float()<0.1).unwrap_or(false);
+        super::poses::send(h,e,super::poses::NULL_RELEASE);
+        if super::poses::server_pose(h,e)!=Some((super::poses::NULL_RELEASE,now)){return false}
+        // START hook exactly: one canonical native weapon release or the
+        // source recall-all action, not a new fake weapon or delayed spawn.
+        let did=self.choose_release(h,e,&mut o,target,now);
+        if !did{super::poses::send(h,e,super::poses::CLEAR);o.next_release=now+20;}else{
+            o.next_release=now+RELEASE_INTERVAL;
+            o.extra=Some(Extra{level,start:now,target:t,forward,hit:false,critical});
+        }
+        if let Ok(mut s)=self.state.lock(){if s.owners.get(&u).is_some_and(|old|old.link==o.link){s.owners.insert(u,o);}}
+        did
+    }
+    fn tick_extra(&self,h:&mut dyn ServerHost){
+        let casts=self.state.lock().map(|s|s.owners.iter().filter_map(|(&u,o)|o.extra.map(|c|(u,o.link,c))).collect::<Vec<_>>()).unwrap_or_default();
+        for (u,l,mut c) in casts{
+            let actor=resolve(h,l).filter(|e|e.is_alive(h)==Some(true)&&super::kind_of(h,*e).as_deref()==Some(NULL));
+            let active=actor.is_some_and(|e|{
+                let code=super::poses::NULL_RELEASE;
+                if e.level(h)!=Some(c.level)||super::boss_phase::form(h,e)==1||!h.mob(e).is_some_and(|m|m.no_ai(h)!=Some(true))||super::poses::server_pose(h,e)!=Some((code,c.start)){return false}
+                let Some(age)=c.level.game_time(h).and_then(|n|n.checked_sub(c.start)).filter(|n|(0..20).contains(n))else{return false};
+                if let Some(m)=h.mob(e){m.stop(h);let _=m.set_target(h,None);}let _=e.set_velocity(h,[0.;3]);
+                if (1..4).contains(&age)&&!c.hit{
+                    if let Some(t)=resolve(h,c.target).filter(|t|valid_target(h,e,*t)){
+                        if let (Some(at),Some(bb))=(e.position(h),t.bounding_box(h)){
+                            let direction=e.body_yaw(h).filter(|x|x.is_finite()).map(|x|{let a=f64::from(x).to_radians();[-a.sin(),a.cos()]}).unwrap_or(c.forward);
+                            let scale=h.living(e).and_then(|l|l.attribute_value(h,"minecraft:scale")).unwrap_or(1.);
+                            if e.eye_position(h).zip(t.eye_position(h)).is_some_and(|(a,b)|c.level.clip(h,a,b,ClipBlock::Collider,ClipFluid::None).is_some_and(|hit|hit.miss))&&super::rig_hitbox::null_release_fist(age as f32,at,direction,scale,bb){
+                                let damage=h.living(e).and_then(|l|l.attribute_value(h,"minecraft:attack_damage")).unwrap_or(12.).clamp(1.,40.) as f32*if c.critical{1.5}else{1.};
+                                if t.hurt(h,"minecraft:mob_attack",damage,Some(e),Some(e))==Some(true){c.hit=true;}
+                            }
+                        }
+                    }
+                }
+                true
+            });
+            if let Ok(mut s)=self.state.lock(){if let Some(o)=s.owners.get_mut(&u).filter(|o|o.link==l){o.extra=active.then_some(c);}}
+            if !active{if let Some(e)=actor{if super::poses::server_pose(h,e)==Some((super::poses::NULL_RELEASE,c.start)){super::poses::send(h,e,super::poses::CLEAR);}}}
+        }
     }
     fn cleanup_owner(&self,h:&mut dyn ServerHost,uuid:u128){
         let o=self.state.lock().ok().and_then(|mut s|s.owners.remove(&uuid));
@@ -334,6 +415,7 @@ impl NullWeapons{
         }
     }
     pub fn tick(&self,h:&mut dyn ServerHost,tick:u64){
+        self.tick_extra(h);
         if tick%5!=0{return;}
         let (queue,deaths,loose,parries)=self.state.lock().map(|mut s|{
             s.tick=tick;let n=s.queue.len().min(32);let q=s.queue.drain(..n).collect::<Vec<_>>();
@@ -458,7 +540,8 @@ impl NullWeapons{
                     }
                 }
             }
-            if o.form!=1&&h.mob(owner).is_some_and(|m|m.no_ai(h)!=Some(true)){self.choose_release(h,owner,&mut o,now);}
+            // Releases are now exclusively the real NULL_EXTRA_ATTACK
+            // START hook in try_extra; existing released weapons still tick.
             if let Ok(mut s)=self.state.lock(){if s.owners.get(&o.link.uuid).is_some_and(|old|old.link==o.link){s.owners.insert(o.link.uuid,o);}}
         }
     }
@@ -466,6 +549,12 @@ impl NullWeapons{
 #[cfg(test)]
 mod tests{
     use super::*;
+    #[test]fn source_release_selection_and_recall_masks(){
+        assert_eq!(release_plan(31,1,0),(1,30));assert_eq!(release_plan(1,1,0),(1,1));
+        assert_eq!(release_plan(31,3,2),(0,28));assert_eq!(release_plan(31,31,2),(31,0));
+        assert_eq!(release_plan(31,3,1),(0,0));assert_eq!(release_plan(0,31,2),(0,0));
+        assert_eq!(release_plan(5,9,0),(1,4)); // missing stale slot is never released
+    }
     #[test]fn five_roles_and_canonical_replacement(){
         for (i,k) in KINDS.iter().enumerate(){assert_eq!(role(k),Some(i));let c=Claim{role:i,revision:2,uuid:33+i as u128};assert_eq!(Claim::parse(&c.tag()),Some(c));}
         let a=Claim{role:0,revision:1,uuid:9};let b=Claim{role:0,revision:2,uuid:3};

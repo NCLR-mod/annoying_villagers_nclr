@@ -1,7 +1,7 @@
 // Original GPL-3.0 RigAnimationSpecs / RigColliderPreset at d9aadbfe.
 use super::rig_pose::Anchor;
 #[derive(Clone,Copy,Debug)]pub struct Collider{pub anchor:Anchor,pub half:[f64;3],pub center:[f64;3]}
-const LEFT_FIST:Collider=Collider{anchor:Anchor::LeftHand,half:[0.21,0.21,0.24],center:[0.,0.,-0.12]};
+pub(super) const LEFT_FIST:Collider=Collider{anchor:Anchor::LeftHand,half:[0.21,0.21,0.24],center:[0.,0.,-0.12]};
 const LEFT_FOOT:Collider=Collider{anchor:Anchor::LeftLowerLeg,half:[0.22,0.18,0.28],center:[0.,0.,-0.16]};
 const LEFT_LONGSWORD:Collider=Collider{anchor:Anchor::LeftTool,half:[0.16,0.17,0.7],center:[0.,0.,-0.64]};
 const LEFT_SPEAR:Collider=Collider{anchor:Anchor::LeftTool,half:[0.12,0.12,1.025],center:[0.,0.,-0.96]};

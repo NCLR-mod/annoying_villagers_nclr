@@ -97,6 +97,23 @@ pub fn null_elbow(age:f32,at:V,forward:[f64;2],scale:f64,bounds:Bounds)->bool{
  [0.,1./3.,2./3.,1.].into_iter().any(|lag|rig_pose::sample(super::poses::NULL_CHARGE,(age-lag).max(22.)).is_some_and(|frame|
     intersects(world_box(super::poses::NULL_CHARGE,frame,&hitbox,at,dir,scale.clamp(0.3,4.)),bb)))
 }
+/// Source NULL_EXTRA_ATTACK literal left-fist window 1..4.
+pub fn null_release_fist(age:f32,at:V,forward:[f64;2],scale:f64,bounds:Bounds)->bool{
+ if !(1. ..4.).contains(&age)||!scale.is_finite(){return false}
+ let n=forward[0].hypot(forward[1]);if !n.is_finite()||n<0.001{return false}
+ let dir=[forward[0]/n,forward[1]/n];let scale=scale.clamp(0.3,4.);
+ let bb=[bounds[0].map(|x|x-0.12),bounds[1].map(|x|x+0.12)];
+ let code=super::poses::NULL_RELEASE;
+ [0.,1./3.,2./3.,1.].into_iter().any(|lag|rig_pose::sample(code,(age-lag).max(1.)).is_some_and(|frame|
+  intersects(world_box(code,frame,&data::LEFT_FIST,at,dir,scale),bb)))
+}
+#[test]fn null_release_hit_only_in_source_frames(){
+ let bb=[[-4.,-4.,-4.],[4.,4.,4.]];
+ assert!(!null_release_fist(0.,[0.;3],[0.,1.],1.,bb));
+ for n in 1..4{assert!(null_release_fist(n as f32,[0.;3],[0.,1.],1.,bb));}
+ assert!(!null_release_fist(4.,[0.;3],[0.,1.],1.,bb));
+ assert!(!null_release_fist(2.,[0.;3],[0.,1.],1.,[[20.,20.,20.],[21.,21.,21.]]));
+}
 /// Source NULL_EXTRA_ULT (actual NullSummonSkeletonGoal clip), both
 /// upper arms at the two precise attack windows. No broad-radius hit.
 pub fn null_summon_window(age:f32)->Option<(usize,f32)>{

@@ -38,3 +38,8 @@
 测试候选：固定 SDK、Rust、资源引用、HMOD 静态校验不能代替 iOS NCLR 游戏运行；需验证河豚模型膨胀、碰撞尺寸、傀儡模板、NPC路径与阵营、召唤限额与储存/重进。当前采用已支持村民模板承载手工 AI，河豚并非真实原生河豚游泳类；动画角色贴图是独立像素素材。玩家请用新创造世界和生存测试，遇到问题保留日志。
 
 Preview.44 芥末召唤能力更新：旧版单体召唤已被三席两攻一防编队取代，四种专属新傀儡；完整机制见 [MUSTARD_SQUAD_ZH.md](MUSTARD_SQUAD_ZH.md)。
+
+## preview.101 Blue Demon source ceremonies
+GPL-3.0-only upstream AnnoyingLib d9aadbfe012bc4f3387ffe63e817ea42ec28b598:
+RigBlueDemonPoseData1.java blob 4210e2d3d7d0b9aba2c45cc4f9495157b73de6b4; BlueDemonEntity.java blob ab77cdf2e54ff8a5e36957266ce2d7c914621913; RigAnimationSpecs.java blob 2a77f0c6fc6a99d95e9a121113a5087b102be3af.
+Six original clips, 696 position/rotation keyframes, editable source numeric tracks under tools and independently indexed binary. Festival source hook 70; 600t existing transformation holds original pose then 20t stand-up; existing 200t final death begins with original main-hand weapon-dependent clip, at 10t chooses the original held transformation/death-tick pose. Visual-only root displacement, same original phase gameplay/loot/HP/collision state. Persistent loaded phase elapsed is authoritative on reload, and no 20t restart. New V3 IDs 262-267, old actions unchanged. NCLR retargeting and actual device visual acceptance remain pending.

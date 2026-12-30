@@ -27,6 +27,14 @@ pub const BLUE_BEAM:u16=33;
 pub const BLUE_ULT:u16=34;
 pub const BLUE_TRANSFORM:u16=35;
 pub const BLUE_DEATH:u16=36;
+// V3-only distinct source ceremony clips; no existing wire ID changes.
+pub const BLUE_CEREMONY_FESTIVAL:u16=262;
+pub const BLUE_CEREMONY_TRANSFORM:u16=263;
+pub const BLUE_TRANSFORM_END:u16=264;
+pub const BLUE_CEREMONY_DEATH:u16=265;
+pub const BLUE_DEATH_START:u16=266;
+pub const BLUE_DEATH_HOLD:u16=267;
+pub fn blue_ceremony(a:u16)->bool{matches!(a,BLUE_CEREMONY_FESTIVAL|BLUE_CEREMONY_TRANSFORM|BLUE_TRANSFORM_END|BLUE_CEREMONY_DEATH|BLUE_DEATH_START|BLUE_DEATH_HOLD)}
 pub const KNOCKED:u16=37;
 pub const WARDEN_BITE:u16=38;
 pub const WARDEN_BURROW:u16=39;
@@ -90,7 +98,7 @@ fn duration(action:u16)->Option<i64>{
         EAT=>32,BOW_RELEASE_MAIN|BOW_RELEASE_OFF=>2,BOW_MAIN|BOW_OFF=>22,NULL_SPIN=>100,NULL_STRIKE=>14,
         SAUCE_BBQ|SAUCE_HONEY|SAUCE_SOY|SAUCE_ONION=>70,
         BLUE_THROW_MAIN|BLUE_THROW_OFF|BLUE_THROW_BOTH=>16,BLUE_BEAM=>14,BLUE_ULT=>108,
-        BLUE_TRANSFORM|BLUE_DEATH=>35,KNOCKED=>70,WARDEN_BITE=>24,WARDEN_BURROW=>110,
+        BLUE_TRANSFORM|BLUE_DEATH=>35,BLUE_CEREMONY_FESTIVAL=>100,BLUE_CEREMONY_TRANSFORM=>1117,BLUE_CEREMONY_DEATH=>660,BLUE_TRANSFORM_END|BLUE_DEATH_START=>20,BLUE_DEATH_HOLD=>200,KNOCKED=>70,WARDEN_BITE=>24,WARDEN_BURROW=>110,
         ARMS_ONE|ARMS_RUN=>40,ARMS_TWO=>43,ARMS_THREE=>37,ARMS_AIR=>33,
         ARMS_GUARD_START|ARMS_FINISH=>10,ARMS_GUARD=>30,
         STUN_BACK=>21,STUN_LEFT=>19,STUN_RIGHT=>17,STUN_DOWN|STUN_DOWN_LEFT|STUN_DOWN_RIGHT=>78,STUN_DOWN_BACK=>47,STUN_SUPER=>50,STUN_LANDING=>17,STUN_WAKE_LEFT|STUN_WAKE_RIGHT=>12,NULL_CHARGE=>60,NULL_SUMMON=>57,NULL_RELEASE=>20,STUN_FLINCH=>8,
@@ -256,15 +264,24 @@ fn publish_initial(host:&mut dyn ServerHost,p:PlayerRef,packet:Packet)->Option<b
 /// A guard impact still plays the real clash sound and particles. Its
 /// cosmetic guard pose is low priority: it must not hide a source attack,
 /// rod cast, stun, transformation or other authored move mid-contact.
-pub fn send(host:&mut dyn ServerHost,e:EntityRef,action:u16){
-    if duration(action).is_none(){return}
+pub fn send(host:&mut dyn ServerHost,e:EntityRef,action:u16){send_elapsed(host,e,action,0,false);}
+/// Restore a saved ceremony's current source frame without restarting it every
+/// twenty ticks. A tiny two-tick scheduling tolerance avoids periodic packets.
+pub fn send_blue_phase(host:&mut dyn ServerHost,e:EntityRef,action:u16,elapsed:i64){
+ if blue_ceremony(action){send_elapsed(host,e,action,elapsed,true);}
+}
+fn send_elapsed(host:&mut dyn ServerHost,e:EntityRef,action:u16,elapsed:i64,phase:bool){
+    let Some(total)=duration(action)else{return};
+    if elapsed<0||(action!=CLEAR&&elapsed>=total)||(action==CLEAR&&elapsed!=0){return}
     let (Some(level),Some(at))=(e.level(host),e.position(host))else{return};
     let Some(now)=level.game_time(host)else{return};
+    let Some(start)=now.checked_sub(elapsed)else{return};
     let Some(uuid)=e.known_uuid(host).or_else(||e.uuid(host))else{return};
     let (pose,old_seen)={
         let Ok(mut state)=SERVER.lock()else{return};
         let old=state.frames.get(&e.id()).filter(|p|p.uuid==uuid&&p.level==level);
         if let Some(previous)=old{
+            if phase&&previous.action==action&&active(previous.start,now,action).is_some()&&previous.start.abs_diff(start)<=2{return}
             if !guard_may_replace(previous.action,active(previous.start,now,previous.action).is_some(),action){return;}
         }
         let old_seen=old.map(|p|p.seen.clone()).unwrap_or_default();
@@ -272,12 +289,12 @@ pub fn send(host:&mut dyn ServerHost,e:EntityRef,action:u16){
         // cancel unrelated current actions for a new low-priority pose.
         state.frames.retain(|_,p|active(p.start,now,p.action).is_some());
         state.seq=state.seq.wrapping_add(1).max(1);
-        let pose=ServerPose{uuid,level,action,start:now,seq:state.seq,seen:Vec::new(),legacy:Vec::new(),last_sync:now,view_cursor:0};
+        let pose=ServerPose{uuid,level,action,start,seq:state.seq,seen:Vec::new(),legacy:Vec::new(),last_sync:now,view_cursor:0};
         if action==CLEAR{state.frames.remove(&e.id());}
         else if state.frames.len()<MAX_POSES||state.frames.contains_key(&e.id()){state.frames.insert(e.id(),pose.clone());}
         (pose,old_seen)
     };
-    let packet=packet_for(e.id(),&pose,0);
+    let packet=packet_for(e.id(),&pose,elapsed as u16);
     let mut seen=Vec::new();let mut legacy=Vec::new();
     for (p,u,lv,pos) in viewers(host){
         if lv==level&&(nearby(at,pos)||action==CLEAR&&old_seen.contains(&u)){
@@ -427,6 +444,15 @@ pub fn sync_server(host:&mut dyn ServerHost,tick:u64){
  assert!(accept_frame(Some(frame),fallback,104,9).is_none());
  let stale=Packet{stamp:Some(Stamp{seq:4,..stamp}),..p};
  assert!(accept_frame(Some(frame),stale,104,9).is_none());
- let invalid=Packet{action:262,..p};
+ let invalid=Packet{action:268,..p};
  assert!(decode(&encode(invalid).unwrap()).is_none());
+}
+
+#[test]fn blue_ceremony_extended_wires_and_elapsed_roundtrip(){
+ for (a,t) in [(BLUE_CEREMONY_FESTIVAL,69),(BLUE_CEREMONY_TRANSFORM,579),(BLUE_TRANSFORM_END,19),(BLUE_CEREMONY_DEATH,9),(BLUE_DEATH_START,9),(BLUE_DEATH_HOLD,189)]{
+  assert!(blue_ceremony(a));let p=Packet{id:7,action:a,wire:Wire::V3,stamp:Some(Stamp{uuid:1,dimension:2,seq:3,elapsed:t})};
+  assert_eq!(decode(&encode(p).unwrap()),Some(p));
+  if a>255{assert_eq!(old_wire(p,Wire::V2).action,CLEAR);}
+ }
+ assert!(!blue_ceremony(BLUE_BEAM));assert!(active(10,590,BLUE_CEREMONY_TRANSFORM).is_some());
 }

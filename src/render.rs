@@ -325,7 +325,7 @@ impl EntityRenderStateModifier for EquipmentCapture {
         };
         // Hide the other held item for this visual draw pose only.
         if let Some(i)=bow_pose{hands[1-i]=None;}
-        if let Some((id,t))=action.filter(|(id,_)|*id==super::poses::ROD_CAST||*id==super::poses::NULL_CHARGE||*id==super::poses::NULL_SUMMON||*id==super::poses::NULL_RELEASE||super::poses::authored_reaction(*id)||super::rig_combo::by_code(*id).is_some()){
+        if let Some((id,t))=action.filter(|(id,_)|*id==super::poses::ROD_CAST||*id==super::poses::NULL_CHARGE||*id==super::poses::NULL_SUMMON||*id==super::poses::NULL_RELEASE||super::poses::blue_ceremony(*id)||super::poses::authored_reaction(*id)||super::rig_combo::by_code(*id).is_some()){
             values.set("av_rig_combo".to_string(),Tag::Int(id as i32));
             values.set("av_rig_combo_tick".to_string(),Tag::Int(t));
         }
@@ -606,14 +606,19 @@ impl EntityRenderer for SkinRenderer {
         if rig.is_none()&&(blue==super::poses::STUN_LEFT||blue==super::poses::STUN_RIGHT){draw.rotate_about([0.,0.,1.],if blue==super::poses::STUN_LEFT{-18.}else{18.},[0.,0.9,0.]);}
         if rig.is_none()&&(blue==super::poses::STUN_DOWN){draw.rotate_about([1.,0.,0.],(bt/5.).clamp(0.,1.)*77.,[0.,0.2,0.]);}
         if blue==super::poses::KNOCKED{draw.rotate_about([1.,0.,0.],57.,[0.,0.35,0.]);}
-        if blue==super::poses::BLUE_DEATH{draw.rotate_about([1.,0.,0.],35.,[0.,0.6,0.]);}
-        if blue==super::poses::BLUE_TRANSFORM{draw.rotate_about([1.,0.,0.],8.+(bt*0.17).sin()*4.,[0.,0.7,0.]);}
+        if rig.is_none()&&blue==super::poses::BLUE_DEATH{draw.rotate_about([1.,0.,0.],35.,[0.,0.6,0.]);}
+        if rig.is_none()&&blue==super::poses::BLUE_TRANSFORM{draw.rotate_about([1.,0.,0.],8.+(bt*0.17).sin()*4.,[0.,0.7,0.]);}
         draw.rotate_about([0., 1., 0.], twist * 0.48+combo.map_or(0.,|m|m.body_yaw), [0., 0.8, 0.]);
         draw.rotate_about([1., 0., 0.], -weight * 6.+combo.map_or(0.,|m|m.body_pitch), [0., 0.8, 0.]);
         draw.scale([size; 3]);
         // Inverted model includes the 35.25-pixel hat. A half-height pivot
         // keeps the brim/crown clear of the floor, including at scaled size.
         if self.role==super::character_visuals::Role::Dinnerbone{draw.rotate_about([0.,0.,1.],180.,[0.,1.125,0.]);}
+        // Ceremonial root translations are visual-only; the actor stays locked
+        // at its real server position, so apply the authored horizontal offset once.
+        if let (Some(frame),Some(Tag::Int(id)))=(attack_rig,e.values.get("av_rig_combo")){
+            if super::poses::blue_ceremony(u16::try_from(*id).unwrap_or(0)){draw.translate(rig_pose::death_root(frame));}
+        }
         if let Some(frame)=death_rig{
             draw.translate(rig_pose::death_root(frame));
         }else if l.death_time > 0.0 {

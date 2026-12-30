@@ -105,7 +105,13 @@ fn combat_table(code:u16)->Option<(&'static PoseTable,u8)>{
  if super::rig_combo::null_code(code){return Some((&NULL_NORMAL,u8::try_from(code-255).ok()?))}
  Some((&COMBAT,u8::try_from(code).ok()?))
 }
+const BLUE_CEREMONY:PoseTable=PoseTable(include_bytes!("rig_blue_ceremony_data.bin"));
+fn blue_clip(code:u16)->Option<u8>{
+ use super::poses::*;
+ Some(match code{BLUE_CEREMONY_FESTIVAL=>1,BLUE_CEREMONY_TRANSFORM=>2,BLUE_TRANSFORM_END=>3,BLUE_CEREMONY_DEATH=>4,BLUE_DEATH_START=>5,BLUE_DEATH_HOLD=>6,_=>return None})
+}
 pub fn sample(code:u16,tick:f32)->Option<Frame>{
+ if let Some(id)=blue_clip(code){return BLUE_CEREMONY.sample(id,tick/20.,false)}
  if code==super::poses::NULL_CHARGE{return NULL_HOLE.sample(u8::try_from(code).ok()?,tick/20.,false)}
  if code==super::poses::NULL_SUMMON{return NULL_SUMMON.sample(u8::try_from(code).ok()?,tick/20.,false)}
  if code==super::poses::NULL_RELEASE{return NULL_RELEASE.sample(u8::try_from(code).ok()?,tick/20.,false)}
@@ -473,7 +479,21 @@ pub fn closing_distance(code:u16,end:u8)->f64{
   let a=sample(code,0.).unwrap();let b=sample(code,spec.release()as f32).unwrap();
   assert!(a.get(Anchor::RightArm).rot!=b.get(Anchor::RightArm).rot||a.get(Anchor::LeftArm).rot!=b.get(Anchor::LeftArm).rot,"{code}");
  }
- assert!(sample(262,1.).is_none());assert!(sample(u16::MAX,1.).is_none());
+ assert!(sample(268,1.).is_none());assert!(sample(u16::MAX,1.).is_none());
  assert!(vertical_offset(261,7.).unwrap()>4.0);assert_eq!(vertical_offset(261,10.),Some(0.));
  assert!(vertical_offset(260,7.).is_none());
+}
+
+#[test]fn original_blue_ceremony_track_sampling(){
+ use super::poses::*;
+ for a in [BLUE_CEREMONY_FESTIVAL,BLUE_CEREMONY_TRANSFORM,BLUE_TRANSFORM_END,BLUE_CEREMONY_DEATH,BLUE_DEATH_START,BLUE_DEATH_HOLD]{
+  assert!(sample(a,f32::NAN).is_none());
+  for t in [0.,5.,10.,20.,70.,180.,580.] { let f=sample(a,t).unwrap();for k in ANCHORS{let p=f.get(k);assert!(p.pos.iter().chain(p.rot.iter()).all(|x|x.is_finite()));}}
+ }
+ let a=sample(BLUE_CEREMONY_FESTIVAL,0.).unwrap();let b=sample(BLUE_CEREMONY_FESTIVAL,24.).unwrap();
+ assert_ne!(a.get(Anchor::Body).pos,b.get(Anchor::Body).pos);
+ assert_ne!(a.get(Anchor::RightArm).rot,b.get(Anchor::RightArm).rot);
+ assert_eq!(sample(BLUE_CEREMONY_TRANSFORM,0.).unwrap().get(Anchor::Body).rot,sample(BLUE_CEREMONY_TRANSFORM,579.).unwrap().get(Anchor::Body).rot);
+ assert_eq!(sample(BLUE_CEREMONY_TRANSFORM,579.).unwrap().get(Anchor::Body).pos,sample(BLUE_TRANSFORM_END,0.).unwrap().get(Anchor::Body).pos);
+ assert_ne!(sample(BLUE_CEREMONY_DEATH,5.).unwrap().get(Anchor::Body).rot,sample(BLUE_DEATH_START,5.).unwrap().get(Anchor::Body).rot);
 }

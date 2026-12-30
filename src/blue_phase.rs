@@ -29,6 +29,24 @@ fn save(h:&mut dyn ServerHost,e:EntityRef,p:Phase)->bool{
     for t in tags.iter().filter(|s|Phase::parse(s).is_some()&&**s!=tag){let _=e.remove_tag(h,t);}true
 }
 fn clean(h:&mut dyn ServerHost,e:EntityRef){for t in e.tags(h).unwrap_or_default().iter().filter(|s|Phase::parse(s).is_some()||*s==OLD||s.starts_with(OLD_PROGRESS)){let _=e.remove_tag(h,t);}}
+// Source BlueDemonEntity: festival switches at 70t, transform pose is
+// held until the 20t stand-up clip, final death begins with the matching
+// equipment clip, then switches at dieTick 10 to its held pose.
+fn phase_animation(p:Phase,trident:bool)->Option<(u16,i64)>{
+ use super::poses::*;
+ match p.stage{
+  1 if p.age<FESTIVAL=>Some((BLUE_CEREMONY_FESTIVAL,p.age)),
+  2 if p.age<TRANSFORM-20=>Some((BLUE_CEREMONY_TRANSFORM,p.age)),
+  2 if p.age<TRANSFORM=>Some((BLUE_TRANSFORM_END,p.age-(TRANSFORM-20))),
+  4 if p.age<10=>Some((if trident{BLUE_CEREMONY_DEATH}else{BLUE_DEATH_START},p.age)),
+  4 if p.age<FINAL=>Some((if trident{BLUE_CEREMONY_TRANSFORM}else{BLUE_DEATH_HOLD},p.age-10)),
+  _=>None,
+ }
+}
+fn sync_animation(h:&mut dyn ServerHost,e:EntityRef,p:Phase){
+ let trident=p.stage==4&&super::skills::stack_is(h,e,EquipmentSlot::MainHand,"annoying_villagers_nclr:blue_demon_trident");
+ if let Some((a,t))=phase_animation(p,trident){super::poses::send_blue_phase(h,e,a,t);}
+}
 fn admin(k:&str)->bool{matches!(k,"minecraft:generic_kill"|"minecraft:out_of_world")}
 fn sound(h:&mut dyn ServerHost,e:EntityRef,id:&str){let _=super::dialogue::play(h,e,id,true);}
 fn lock_actor(h:&mut dyn ServerHost,e:EntityRef){if let Some(m)=h.mob(e){let _=m.set_target(h,None);let _=m.stop(h);if m.no_ai(h)!=Some(true){let _=m.set_no_ai(h,true);}}if let Some(v)=e.velocity(h){let _=e.set_velocity(h,[0.,v[1],0.]);}}
@@ -65,7 +83,7 @@ impl BluePhase{
         if !self.track(h,e){return false;}let killer=if causing>0{h.entity(causing as u32).and_then(|a|a.known_uuid(h)).unwrap_or(0)}else{0};let stage=if has(h,e,SECOND)||has(h,e,TRANSFORM_DONE){4}else{1};
         let p=Phase{stage,age:0,killer};if !save(h,e,p){return false;}let Some(l)=h.living(e)else{return false;};
         if !l.set_health(h,1.){clean(h,e);return false;}if stage==1{let _=e.add_tag(h,SECOND);sound(h,e,"blue_demon_say_trident_festival");}
-        lock_actor(h,e);super::poses::send(h,e,if stage==1{super::poses::BLUE_ULT}else{super::poses::BLUE_DEATH});true
+        lock_actor(h,e);sync_animation(h,e,p);true
     }
     pub fn death(&self,h:&mut dyn ServerHost,e:&LivingDeathEvent<'_>)->Flow{
         if e.kind!=BLUE||e.cancelled||admin(e.source.damage_type){return Flow::Continue;}if h.entity(e.entity).is_some_and(|ent|self.begin(h,ent,e.source.causing)){Flow::Cancel}else{Flow::Continue}
@@ -85,13 +103,13 @@ impl BluePhase{
         for (id,killer) in hits{if let Some(e)=h.entity(id).filter(|e|super::kind_of(h,*e).as_deref()==Some(BLUE)&&e.is_alive(h)==Some(true)){if h.living(e).and_then(|l|l.health(h)).is_some_and(|hp|hp<=1.){let _=self.begin(h,e,killer);}}}
         if tick%2!=0{return;}
         let entries=self.state.lock().map(|s|s.active.clone()).unwrap_or_default();let mut remove=Vec::new();
-        for (id,u) in entries{let Some(e)=h.entity(id).filter(|e|e.known_uuid(h)==Some(u)&&e.is_alive(h)==Some(true))else{remove.push(id);continue;};let Some(mut p)=phase(h,e)else{remove.push(id);continue;};lock_actor(h,e);if tick%20==0{super::poses::send(h,e,match p.stage{1=>super::poses::BLUE_ULT,2=>super::poses::BLUE_TRANSFORM,_=>super::poses::BLUE_DEATH});}if tick%10==0{self.sparks(h,e,if p.stage==1{2.5}else{1.3},if p.stage==4{20}else{12});}
+        for (id,u) in entries{let Some(e)=h.entity(id).filter(|e|e.known_uuid(h)==Some(u)&&e.is_alive(h)==Some(true))else{remove.push(id);continue;};let Some(mut p)=phase(h,e)else{remove.push(id);continue;};lock_actor(h,e);sync_animation(h,e,p);if tick%10==0{self.sparks(h,e,if p.stage==1{2.5}else{1.3},if p.stage==4{20}else{12});}
             match p.stage{
-                1=>{p.age=(p.age+2).min(FESTIVAL);match p.age{6|8=>tridents.ensure_festival(h,e),10=>{tridents.ensure_festival(h,e);tridents.fields(h,e,story);tridents.relaunch(h,e,None);},24=>tridents.relaunch(h,e,None),70=>{tridents.lightning(h,e,true);p.stage=2;p.age=0;},_=>{}}let _=save(h,e,p);},
+                1=>{p.age=(p.age+2).min(FESTIVAL);match p.age{6|8=>tridents.ensure_festival(h,e),10=>{tridents.ensure_festival(h,e);tridents.fields(h,e,story);tridents.relaunch(h,e,None);},24=>tridents.relaunch(h,e,None),70=>{tridents.lightning(h,e,true);p.stage=2;p.age=0;sync_animation(h,e,p);},_=>{}}let _=save(h,e,p);},
                 2=>{if p.age<TRANSFORM{if let Some(l)=h.living(e){let _=l.heal(h,1.);}if p.age>=400&&p.age%50==0{tridents.boss_fields(h,e);}if p.age==580{sound(h,e,"blue_demon_say_phase_2_release");}if p.age==590{let _=equip_second(h,e);super::story::effect(h,e,"minecraft:resistance",300,4);}p.age=(p.age+2).min(TRANSFORM);let _=save(h,e,p);}
-                    if p.age>=TRANSFORM&&(has(h,e,TRANSFORM_DONE)||e.add_tag(h,TRANSFORM_DONE)){let _=equip_second(h,e);let _=e.add_tag(h,SECOND);clean(h,e);if let Some(m)=h.mob(e){let _=m.set_no_ai(h,false);}remove.push(id);}
+                    if p.age>=TRANSFORM&&(has(h,e,TRANSFORM_DONE)||e.add_tag(h,TRANSFORM_DONE)){let _=equip_second(h,e);let _=e.add_tag(h,SECOND);clean(h,e);super::poses::send(h,e,super::poses::CLEAR);if let Some(m)=h.mob(e){let _=m.set_no_ai(h,false);}remove.push(id);}
                 },
-                4=>{if p.age%5<=1{if let (Some(l),Some(at))=(e.level(h),e.position(h)){if l.with_random(h,|r|r.next_float()<0.5).unwrap_or(false){tridents.strike_at(h,e,at,1.5,5.);}}}if p.age<FINAL{p.age=(p.age+2).min(FINAL);let _=save(h,e,p);}if p.age>=FINAL&&(has(h,e,FINAL_READY)||e.add_tag(h,FINAL_READY)){let killer=if p.killer!=0{h.entity_by_uuid(EntityUuid(p.killer))}else{None};let _=e.hurt(h,"minecraft:generic_kill",10000.,killer,killer);if e.is_alive(h)!=Some(true){remove.push(id);}}},
+                4=>{if p.age%5<=1{if let (Some(l),Some(at))=(e.level(h),e.position(h)){if l.with_random(h,|r|r.next_float()<0.5).unwrap_or(false){tridents.strike_at(h,e,at,1.5,5.);}}}if p.age<FINAL{p.age=(p.age+2).min(FINAL);let _=save(h,e,p);}if p.age>=FINAL&&(has(h,e,FINAL_READY)||e.add_tag(h,FINAL_READY)){let killer=if p.killer!=0{h.entity_by_uuid(EntityUuid(p.killer))}else{None};super::poses::send(h,e,super::poses::CLEAR);let _=e.hurt(h,"minecraft:generic_kill",10000.,killer,killer);if e.is_alive(h)!=Some(true){remove.push(id);}}},
                 _=>remove.push(id),
             }
         }
@@ -99,3 +117,19 @@ impl BluePhase{
     }
 }
 #[cfg(test)]mod tests{use super::*;#[test]fn exact_source_stage_windows_and_save(){assert_eq!((FESTIVAL,TRANSFORM,FINAL),(70,600,200));for p in [Phase{stage:1,age:70,killer:0},Phase{stage:2,age:600,killer:99},Phase{stage:4,age:200,killer:99}]{assert_eq!(Phase::parse(&p.tag()),Some(p));}assert!(Phase::parse(&Phase{stage:2,age:601,killer:0}.tag()).is_none());}}
+
+#[test]fn original_blue_ceremony_phase_windows_and_resume(){
+ use super::poses::*;
+ let p=|stage,age|Phase{stage,age,killer:0};
+ assert_eq!(phase_animation(p(1,69),false),Some((BLUE_CEREMONY_FESTIVAL,69)));
+ assert_eq!(phase_animation(p(2,0),false),Some((BLUE_CEREMONY_TRANSFORM,0)));
+ assert_eq!(phase_animation(p(2,579),false),Some((BLUE_CEREMONY_TRANSFORM,579)));
+ assert_eq!(phase_animation(p(2,580),false),Some((BLUE_TRANSFORM_END,0)));
+ assert_eq!(phase_animation(p(2,599),false),Some((BLUE_TRANSFORM_END,19)));
+ assert_eq!(phase_animation(p(2,600),false),None);
+ assert_eq!(phase_animation(p(4,9),true),Some((BLUE_CEREMONY_DEATH,9)));
+ assert_eq!(phase_animation(p(4,9),false),Some((BLUE_DEATH_START,9)));
+ assert_eq!(phase_animation(p(4,10),true),Some((BLUE_CEREMONY_TRANSFORM,0)));
+ assert_eq!(phase_animation(p(4,180),false),Some((BLUE_DEATH_HOLD,170)));
+ assert_eq!(phase_animation(p(4,200),false),None);
+}

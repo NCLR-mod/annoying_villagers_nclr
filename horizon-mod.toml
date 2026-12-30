@@ -1,7 +1,7 @@
 id = "annoying_villagers_nclr"
 name = "烦人的村民"
-version = "0.7.0-preview.85"
-description = "0.7.0-preview.85：原版神盾HIM额外八段连斩、动画无敌及跳劈地裂。"
+version = "0.7.0-preview.86"
+description = "0.7.0-preview.86：原版双剑及双长剑额外特殊连招、真实双手命中。"
 authors = ["NCLR port project", "Based on gameplay concepts of Annoying Villagers by pla_is_me"]
 license = "GPL-3.0-only"
 api = "0.2"
@@ -10,5 +10,5 @@ capabilities = ["registries"]
 wasm_memory_mib = 64
 
 [wasm]
-sha512 = "96c7641fdcbf34b06cdef25aea1b2aa4951034c4c1d814555aaef19e735479e379f660ddb3fdeb239664a23d358f336bc0827279f1460ac5cdf96df93cfe6d6e"
+sha512 = "0c55b57f3ebc70cdb611fb1ff0a137118fbacecba2ca1d5d4aecb4cc6ac130f61a753081fd45555e645afa42c30ba719da76e0695f9e2af0970120cd5a4652b9"
 toolchain = "1.99.1 58cf8f9c35b355199727627d07ae34a4e2846d67"

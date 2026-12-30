@@ -232,12 +232,16 @@ const SPECIAL:&[Spec]=&[
 pub fn supports_kicks(style:Style)->bool{!matches!(style,Style::Legendary|Style::Obsidian|Style::DualObsidian|Style::Aegis|Style::Blue)}
 // 62 was previously unassigned; keep all existing wire IDs unchanged.
 const AEGIS_EXTRA:Spec=spec(62,Style::Aegis,0,33,&[w(4,5,RIGHT),w(6,7,RIGHT),w(8,9,RIGHT),w(10,11,RIGHT),w(12,13,RIGHT),w(14,15,RIGHT),w(16,17,RIGHT),w(20,22,RIGHT)]); // AEGIS_HEROBRINE_EXTRA_ATTACK
-pub fn special(code:u8)->bool{code==62||code>=220}
-/// The source profiles include these six extra moves. Greatsword and greataxe
+// Previously unused gaps at the end of each normal sequence; preserve the wire IDs
+// and do not add them to the five-strike cycling sequence.
+const DUAL_SWORD_EXTRA:Spec=spec(99,Style::DualSword,0,38,&[w(10,20,RIGHT|LEFT)]); // DUAL_SWORD_EXTRA_ATTACK
+const DUAL_LONGSWORD_EXTRA:Spec=spec(123,Style::DualLongsword,0,36,&[w(10,20,RIGHT),w(10,20,LEFT)]); // DUAL_LONGSWORD_EXTRA_ATTACK
+pub fn special(code:u8)->bool{matches!(code,62|99|123)||code>=220}
+/// The source profiles include these weapon-specific extra moves. Greatsword and greataxe
 /// both reference GREATSWORD_EXTRA_ATTACK. Only use them in the normal 15%
 /// special slot, never in place of a successful ultimate or another style.
 pub fn extra_spec(style:Style)->Option<Spec>{
- by_code(match style{Style::Greatsword|Style::Greataxe=>250,Style::Sword=>251,Style::Longsword=>252,Style::Spear=>253,Style::Dagger=>254,Style::Tachi=>255,Style::Aegis=>62,_=>return None})
+ by_code(match style{Style::Greatsword|Style::Greataxe=>250,Style::Sword=>251,Style::Longsword=>252,Style::Spear=>253,Style::Dagger=>254,Style::Tachi=>255,Style::Aegis=>62,Style::DualSword=>99,Style::DualLongsword=>123,_=>return None})
 }
 pub fn heavy_spec(style:Style)->Option<Spec>{(style as usize<=12).then(||SPECIAL[style as usize])}
 pub fn approach(code:u8)->bool{(184..=219).contains(&code)}
@@ -252,7 +256,7 @@ pub fn source_launch(code:u8)->Option<f64>{match code{145=>Some(2.85),164=>Some(
 pub fn damage_multiplier(code:u8)->f32{match code{62=>1.2,220=>1.5,221=>2.,222=>2.,223=>1.5,224=>2.5,225=>2.5,226=>2.5,227=>2.5,228=>1.5,229=>2.5,230=>2.5,231=>2.5,232=>2.5,234=>1.5,92=>1.2,98=>1.2,104=>1.5,116=>1.2,122=>1.2,128=>1.2,140=>1.2,163=>2.,164=>2.,176=>1.5,177=>2.5,184=>1.2,185=>1.5,186=>1.2,187=>1.5,188=>1.2,189=>1.5,190=>1.2,191=>2.5,193=>1.2,195=>1.2,196=>1.2,197=>1.8,198=>1.5,199=>2.5,200=>1.5,202=>1.5,205=>1.5,206=>1.2,207=>1.5,209=>1.5,214=>1.2,_=>1.}}
 pub fn critical_chance(code:u8)->f32{match code{62=>0.3,220=>0.3,221=>0.5,222=>0.5,223=>0.4,224=>0.5,225=>0.5,226=>0.2,227=>1.,228=>0.5,229=>0.5,230=>0.5,231=>0.5,232=>0.5,234=>0.3,104=>0.3,134=>0.5,140=>0.3,163=>0.5,164=>0.5,176=>0.3,177=>0.8,185=>0.2,187=>0.2,189=>0.2,190=>0.2,191=>0.8,192=>0.3,193=>0.3,194=>0.3,195=>0.3,197=>0.3,198=>0.3,199=>0.4,201=>0.3,203=>0.8,204=>0.3,205=>0.3,207=>0.3,208=>0.3,209=>0.3,214=>0.1,_=>if dodge(code){0.}else{0.1}}}
 pub fn sequence(style:Style)->&'static[Spec]{match style{Style::Fist=>FIST,Style::Basic=>BASIC,Style::DualBasic=>DUAL_BASIC,Style::Axe=>AXE,Style::Sword=>SWORD,Style::DualSword=>DUAL_SWORD,Style::Greatsword=>GREATSWORD,Style::Greataxe=>GREATAXE,Style::Longsword=>LONGSWORD,Style::DualLongsword=>DUAL_LONGSWORD,Style::Spear=>SPEAR,Style::Dagger=>DAGGER,Style::Tachi=>TACHI,Style::Legendary=>LEGENDARY_SWORD,Style::Obsidian=>OBSIDIAN_SWORD,Style::DualObsidian=>DUAL_OBSIDIAN_SWORD,Style::Aegis=>AEGIS_HEROBRINE,Style::Blue=>BLUE_DEMON}}
-pub fn by_code(code:u8)->Option<Spec>{if code==62{return Some(AEGIS_EXTRA)}if special(code){return SPECIAL.get((code-220)as usize).copied()}if approach(code){return APPROACH.get((code-184)as usize).copied()}if kick(code){return KICKS.get((code-172)as usize).copied()}if dodge(code){return DODGES.get((code-178)as usize).copied()}let n=code.checked_sub(64)?;let style=match n/6{0=>Style::Fist,1=>Style::Basic,2=>Style::DualBasic,3=>Style::Axe,4=>Style::Sword,5=>Style::DualSword,6=>Style::Greatsword,7=>Style::Greataxe,8=>Style::Longsword,9=>Style::DualLongsword,10=>Style::Spear,11=>Style::Dagger,12=>Style::Tachi,13=>Style::Legendary,14=>Style::Obsidian,15=>Style::DualObsidian,16=>Style::Aegis,17=>Style::Blue,_=>return None};sequence(style).get((n%6)as usize).copied()}
+pub fn by_code(code:u8)->Option<Spec>{match code{62=>return Some(AEGIS_EXTRA),99=>return Some(DUAL_SWORD_EXTRA),123=>return Some(DUAL_LONGSWORD_EXTRA),_=>{}}if special(code){return SPECIAL.get((code-220)as usize).copied()}if approach(code){return APPROACH.get((code-184)as usize).copied()}if kick(code){return KICKS.get((code-172)as usize).copied()}if dodge(code){return DODGES.get((code-178)as usize).copied()}let n=code.checked_sub(64)?;let style=match n/6{0=>Style::Fist,1=>Style::Basic,2=>Style::DualBasic,3=>Style::Axe,4=>Style::Sword,5=>Style::DualSword,6=>Style::Greatsword,7=>Style::Greataxe,8=>Style::Longsword,9=>Style::DualLongsword,10=>Style::Spear,11=>Style::Dagger,12=>Style::Tachi,13=>Style::Legendary,14=>Style::Obsidian,15=>Style::DualObsidian,16=>Style::Aegis,17=>Style::Blue,_=>return None};sequence(style).get((n%6)as usize).copied()}
 pub fn next(style:Style,index:u8)->Spec{let seq=sequence(style);seq[index as usize%seq.len()]}
 
 fn base(id:&str)->Style{
@@ -360,9 +364,21 @@ pub fn motion(spec:Spec,t:f32)->Motion{
  }
  assert_eq!(by_code(251).unwrap().windows[1].hands,0);
  assert_eq!(by_code(254).unwrap().windows[0].hands,0);
- for style in [Style::Fist,Style::Basic,Style::Axe,Style::DualSword,Style::Legendary,Style::Blue]{assert!(extra_spec(style).is_none());}
+ for style in [Style::Fist,Style::Basic,Style::Axe,Style::Legendary,Style::Blue]{assert!(extra_spec(style).is_none());}
 }
 
+#[test]fn dual_weapon_extras_match_original_contact_groups(){
+ let sword=extra_spec(Style::DualSword).unwrap();
+ assert_eq!((sword.code,sword.duration),(99,38));
+ assert_eq!(sword.windows.iter().map(|w|(w.start,w.end,w.hands)).collect::<Vec<_>>(),vec![(10,20,RIGHT|LEFT)]);
+ let long=extra_spec(Style::DualLongsword).unwrap();
+ assert_eq!((long.code,long.duration),(123,36));
+ assert_eq!(long.windows.iter().map(|w|(w.start,w.end,w.hands)).collect::<Vec<_>>(),vec![(10,20,RIGHT),(10,20,LEFT)]);
+ for (style,s) in [(Style::DualSword,sword),(Style::DualLongsword,long)] {
+  assert_eq!(sequence(style).len(),5);assert!(sequence(style).iter().all(|w|w.code!=s.code));
+  assert!(special(s.code));assert_eq!(damage_multiplier(s.code),1.);assert_eq!(critical_chance(s.code),0.1);
+ }
+}
 #[test]fn aegis_extra_is_the_original_eight_contacts(){
  let s=extra_spec(Style::Aegis).unwrap();assert_eq!((s.code,s.duration),(62,33));
  assert_eq!(s.windows.iter().map(|w|(w.start,w.end,w.hands)).collect::<Vec<_>>(),vec![(4,5,RIGHT),(6,7,RIGHT),(8,9,RIGHT),(10,11,RIGHT),(12,13,RIGHT),(14,15,RIGHT),(16,17,RIGHT),(20,22,RIGHT)]);

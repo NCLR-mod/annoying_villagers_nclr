@@ -195,7 +195,7 @@ pub fn closing_distance(code:u8,end:u8)->f64{
   let p=sample(code,0.).unwrap();let q=sample(code,spec.release()as f32).unwrap();
   assert!(p.get(Anchor::Body).pos.iter().all(|v|v.is_finite()));
   assert!(q.get(Anchor::RightArm).rot.iter().all(|v|v.is_finite()));n+=1;
- }}assert_eq!(n,86);
+ }}assert_eq!(n,88);
  for code in 172..=255{assert!(sample(code,0.).is_some());assert!(sample(code,8.).is_some());}
  assert!(sample(0,0.).is_none());assert!(sample(62,8.).is_some());assert!(sample(63,1.).is_none());assert!(sample(70,f32::NAN).is_none());
 }

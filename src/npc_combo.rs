@@ -445,7 +445,7 @@ mod tests{
 }
 
 #[test]fn extra_finishers_are_style_specific_and_keep_ultimate_slot(){
- for style in [Style::Greatsword,Style::Greataxe,Style::Sword,Style::Longsword,Style::Spear,Style::Dagger,Style::Tachi]{
+ for style in [Style::Greatsword,Style::Greataxe,Style::Sword,Style::Longsword,Style::DualSword,Style::DualLongsword,Style::Spear,Style::Dagger,Style::Tachi]{
   let codes:Vec<_>=(0..100).filter_map(|r|extra_finisher(style,r).map(|s|s.code)).collect();
   assert_eq!(codes,vec![rig_combo::extra_spec(style).unwrap().code;3]);
   assert!((0..10).all(|r|extra_finisher(style,r).is_none()));

@@ -81,7 +81,10 @@ pub fn contact(code:u8,window:usize,age:f32,at:V,previous:V,forward:[f64;2],scal
  })
 }
 /// Before an attack is committed, simulate only authored root displacement
-/// and its actual contact windows. An attack that cannot touch this target
+/// and its actual contact windows. The two dual-extra clips have short
+/// contacts between the usual start/middle/end probes; sample all 10 ticks
+/// of these two windows only, preserving the existing bounded search elsewhere.
+/// An attack that cannot touch this target
 /// should be replaced by another source action or normal navigation.
 pub fn predicts(spec:super::rig_combo::Spec,at:V,target:V,forward:[f64;2],scale:f64,bounds:Bounds,min_gap:f64)->bool{
  let mut pos=at;let mut prev=at;let mut vy=if super::rig_combo::jump_on_start(spec.code){0.42}else{0.};
@@ -97,7 +100,7 @@ pub fn predicts(spec:super::rig_combo::Spec,at:V,target:V,forward:[f64;2],scale:
    }
    if super::rig_combo::jump_on_start(spec.code){pos[1]=(pos[1]+vy).max(at[1]);vy=(vy-0.08)*0.98;if pos[1]==at[1]&&vy<0.{vy=0.;}}
   }
-  for (i,w) in spec.windows.iter().enumerate(){if (w.start..w.end).contains(&age)&&(w.end-w.start<=4||age==w.start||age==w.end-1||age==(w.start+w.end)/2)&&contact(spec.code,i,age as f32,pos,prev,forward,scale,bounds){return true}}
+  for (i,w) in spec.windows.iter().enumerate(){if (w.start..w.end).contains(&age)&&(matches!(spec.code,99|123)||w.end-w.start<=4||age==w.start||age==w.end-1||age==(w.start+w.end)/2)&&contact(spec.code,i,age as f32,pos,prev,forward,scale,bounds){return true}}
  }
  false
 }
@@ -141,7 +144,7 @@ pub fn predicts(spec:super::rig_combo::Spec,at:V,target:V,forward:[f64;2],scale:
 #[test]fn extra_attack_colliders_follow_source_and_can_reach(){
  let elbow=data::colliders(251,1)[0];assert_eq!(elbow.anchor,Anchor::RightArm);assert_eq!(elbow.half,[0.45,0.625,0.31]);assert_eq!(elbow.center,[0.,0.38,0.]);
  assert_eq!(data::colliders(254,0)[0].anchor,Anchor::RightArm);
- for code in 250..=255{
+ for code in [99,123,250,251,252,253,254,255]{
   let spec=super::rig_combo::by_code(code).unwrap();
   let plausible=[0.8,1.0,1.25,1.5,1.8,2.1,2.4,2.7,3.].into_iter().any(|d|predicts(spec,[0.;3],[0.,0.,d],[0.,1.],1.,[[-0.31,0.,d-0.31],[0.31,1.8,d+0.31]],0.65));
   assert!(plausible,"authored animation {code} cannot contact an ordinary humanoid");
@@ -150,6 +153,18 @@ pub fn predicts(spec:super::rig_combo::Spec,at:V,target:V,forward:[f64;2],scale:
  }
 }
 
+#[test]fn dual_extra_hitboxes_use_both_real_weapon_anchors(){
+ assert_eq!(data::colliders(99,0).iter().map(|c|c.anchor).collect::<Vec<_>>(),vec![Anchor::RightTool,Anchor::LeftTool]);
+ assert_eq!(data::colliders(123,0)[0].anchor,Anchor::RightTool);
+ assert_eq!(data::colliders(123,1)[0].anchor,Anchor::LeftTool);
+ assert!(data::colliders(99,1).is_empty());
+ // This source swing contacts only at ticks 12–13 at normal close range.
+ // The old start/15/end-minus-one probe missed it and never selected it.
+ let sword=super::rig_combo::by_code(99).unwrap();
+ assert!(predicts(sword,[0.;3],[0.,0.,1.],[0.,1.],1.,[[-0.31,0.,0.69],[0.31,1.8,1.31]],0.65));
+ assert!(!predicts(sword,[0.;3],[0.,0.,8.],[0.,1.],1.,[[-0.31,0.,7.69],[0.31,1.8,8.31]],0.65));
+
+}
 #[test]fn aegis_extra_has_original_sword_contact_shapes(){
  let s=super::rig_combo::by_code(62).unwrap();for (i,w)in s.windows.iter().enumerate(){assert_eq!(data::colliders(62,i).len(),1);assert_eq!(data::colliders(62,i)[0].anchor,Anchor::RightTool);assert!(!contact(62,i,f32::from(w.end),[0.;3],[0.;3],[0.,1.],1.,[[-10.;3],[10.;3]]));}
 }

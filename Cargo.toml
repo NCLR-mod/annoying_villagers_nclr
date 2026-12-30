@@ -1,6 +1,6 @@
 [package]
 name = "mod-annoying-villagers-nclr"
-version = "0.7.0-preview.99"
+version = "0.7.0-preview.100"
 edition = "2024"
 license = "GPL-3.0-only"
 description = "NCLR village faction combat port preview."

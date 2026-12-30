@@ -13,11 +13,11 @@ fn signature(h:&dyn Host,e:EntityRef,kind:&str)->Option<Signature>{
  let l=h.living(e)?;
  let id=|slot|l.equipment(h,slot).map(|s|s.item().id(h)).unwrap_or_default();
  let main=id(EquipmentSlot::MainHand);let off=id(EquipmentSlot::OffHand);
- if !rig_combo::melee_item(&main){return None}
+ if !rig_combo::null_role(kind)&&!rig_combo::melee_item(&main){return None}
  let style=rig_combo::classify(&main,&off,kind);Some(Signature{main,off,style})
 }
 #[derive(Clone)]
-struct State{owner:u128,target_id:u32,target:u128,kind:String,sig:Signature,spec:Spec,start:u64,chain:u8,next_index:u8,attempted:u16,visual:u16,slam_frames:u128,active:bool,last:u64,damage:f32,forward:[f64;2],trail:[Option<super::rig_pose::Edge>;2],hit_targets:[Vec<u128>;16],last_ult:u64}
+struct State{owner:u128,target_id:u32,target:u128,kind:String,sig:Signature,spec:Spec,start:u64,chain:u8,next_index:u8,attempted:u16,visual:u16,slam_frames:u128,active:bool,last:u64,damage:f32,forward:[f64;2],vertical_origin:Option<f64>,trail:[Option<super::rig_pose::Edge>;2],hit_targets:[Vec<u128>;16],last_ult:u64}
 impl State{
  fn claim_slam(&mut self,age:u64)->Option<super::rig_legendary::HeavySlam>{
   let hook=super::rig_legendary::heavy_slam_frame(self.spec.code,age)?;
@@ -28,7 +28,7 @@ impl State{
  fn window_open(&self,i:usize,now:u64)->bool{let w=self.spec.windows[i];let age=self.age(now);(u64::from(w.start)..u64::from(w.end)).contains(&age)&&self.attempted&(1<<i)==0}
  fn chain_ready(&self,now:u64)->bool{self.chain<NORMALS_PER_CHAIN&&self.age(now)>=u64::from(if super::rig_legendary::invulnerable(self.spec.code){self.spec.duration}else{self.spec.release()})}
  fn finished(&self,now:u64)->bool{self.age(now)>=u64::from(self.spec.duration)}
- fn start_next(&mut self,now:u64){let seq=rig_combo::role_sequence(&self.kind,&self.sig.main,self.sig.style);self.spec=seq[self.next_index as usize%seq.len()];self.next_index=(self.spec.index+1)%seq.len()as u8;self.chain+=1;self.start=now;self.attempted=0;self.visual=0;self.slam_frames=0;self.last=now;self.trail=[None;2];self.hit_targets=std::array::from_fn(|_|Vec::new());}
+ fn start_next(&mut self,now:u64){let seq=rig_combo::role_sequence(&self.kind,&self.sig.main,self.sig.style);self.spec=seq[self.next_index as usize%seq.len()];self.next_index=(self.spec.index+1)%seq.len()as u8;self.chain+=1;self.start=now;self.vertical_origin=None;self.attempted=0;self.visual=0;self.slam_frames=0;self.last=now;self.trail=[None;2];self.hit_targets=std::array::from_fn(|_|Vec::new());}
 }
 // A scoped contact belongs to this one native hurt call, not another entity
 // of the same kind or another attack in the same tick. Its UUID is captured
@@ -55,7 +55,7 @@ pub struct Combos{pub protection:super::rig_legendary::Protection,states:Mutex<H
 /// combo controller. Keep dedicated flying/dragon/giant controllers intact.
 pub fn supports_actor(k:&str)->bool{
  super::npc(k)&&!super::golem_actor(k)&&!matches!(k,
- "annoying_villagers_nclr:null"|"annoying_villagers_nclr:blue_demon"|
+ "annoying_villagers_nclr:blue_demon"|
  "annoying_villagers_nclr:reaper_herobrine"|"annoying_villagers_nclr:warden_herobrine")
 }
 fn native_duplicate(active:bool,authorized:Option<(u32,u32)>,attacker:u32,target:u32)->bool{
@@ -86,18 +86,20 @@ fn face(h:&mut dyn ServerHost,o:EntityRef,t:EntityRef){
 // Apply the actual source horizontal root delta, using the fixed NCLR SDK's
 // swept block collisions and ground support. Never move through walls, into
 // unloaded chunks, or across a drop; mounted actors keep their normal physics.
-fn root_step(h:&mut dyn ServerHost,o:EntityRef,t:EntityRef,spec:Spec,age:u64,locked_forward:[f64;2]){
+fn root_step(h:&mut dyn ServerHost,o:EntityRef,t:EntityRef,spec:Spec,age:u64,locked_forward:[f64;2],vertical_origin:Option<f64>){
  if age==0||o.vehicle(h).is_some()||o.is_passenger(h)==Some(true){return}
  let (Some(at),Some(target),Some(level),Some(bb))=(o.position(h),t.position(h),o.level(h),o.bounding_box(h))else{return};
  let forward=[target[0]-at[0],target[2]-at[2]];
- let Some(mut delta)=super::rig_pose::root_delta(spec.code,(age-1)as f32,age as f32,locked_forward)else{return};
- let aerial=rig_combo::jump_on_start(spec.code)&&o.on_ground(h)!=Some(true);
+ let vertical=rig_combo::vertical(spec.code);
+ let mut delta=super::rig_pose::root_delta(spec.code,(age-1)as f32,age as f32,locked_forward).unwrap_or([0.;3]);
+ if vertical{let Some(y)=vertical_origin.zip(super::rig_pose::vertical_offset(spec.code,age as f32)).map(|(a,b)|a+b)else{return};delta[1]=(y-at[1]).clamp(-3.,3.);}
+ let aerial=vertical||(rig_combo::jump_on_start(spec.code)&&o.on_ground(h)!=Some(true));
  let distance=forward[0].hypot(forward[1]);
  let min_distance=(o.dimensions(h).map(|d|d[0]as f64).unwrap_or(0.6)+t.dimensions(h).map(|d|d[0]as f64).unwrap_or(0.6))*0.5+0.15;
  let towards=(delta[0]*forward[0]+delta[2]*forward[1])/distance.max(0.001);
  let allowed=(distance-min_distance).max(0.);
  if towards>allowed&&towards>0.{let excess=towards-allowed;delta[0]-=forward[0]/distance*excess;delta[2]-=forward[1]/distance*excess;}
- let n=delta[0].hypot(delta[2]).hypot(delta[1]);if n<0.001{return}
+ let n=delta[0].hypot(delta[2]).hypot(delta[1]);if vertical{let _=o.set_velocity(h,[0.;3]);}if n<0.001{return}
  let steps=(n/0.12).ceil()as usize;let mut dst=at;
  for i in 1..=steps{
   let d=delta.map(|v|v*i as f64/steps as f64);
@@ -107,7 +109,7 @@ fn root_step(h:&mut dyn ServerHost,o:EntityRef,t:EntityRef,spec:Spec,age:u64,loc
   if !level.is_loaded(h,q.map(|x|x.floor()as i32))||level.has_collisions(h,bounds)!=Some(false)||(!aerial&&level.has_collisions(h,floor)!=Some(true)){break}
   dst=q;
  }
- if super::dist2(at,dst)>0.000001{let v=o.velocity(h);if o.teleport_to(h,dst,None)&&aerial{if let Some(v)=v{let _=o.set_velocity(h,[0.,v[1],0.]);}}}
+ if super::dist2(at,dst)>0.000001{let v=o.velocity(h);if o.teleport_to(h,dst,None)&&aerial{if vertical{let _=o.set_velocity(h,[0.;3]);}else if let Some(v)=v{let _=o.set_velocity(h,[0.,v[1],0.]);}}}
 }
 fn actor_scale(h:&dyn ServerHost,o:EntityRef)->f64{
  h.living(o).and_then(|l|l.attribute_value(h,"minecraft:scale")).unwrap_or(1.).clamp(0.3,4.)
@@ -142,9 +144,9 @@ fn kick_target(h:&dyn ServerHost,o:EntityRef,t:EntityRef)->bool{
  let (Some(a),Some(b))=(o.position(h),t.position(h))else{return false};
  super::dist2(a,b)<=2.65f64.powi(2)&&(a[1]-b[1]).abs()<1.5
 }
-fn finisher_code(roll:u64,near:bool)->Option<u8>{
+fn finisher_code(roll:u64,near:bool)->Option<u16>{
  if !near{return None}let roll=roll%100;
- if roll<10{Some(176)}else if roll<25{Some(172+(roll%4)as u8)}else{None}
+ if roll<10{Some(176)}else if roll<25{Some(172+(roll%4)as u16)}else{None}
 }
 fn extra_finisher(style:Style,roll:u64)->Option<Spec>{
  let r=roll%100;
@@ -159,7 +161,8 @@ fn role_finisher(kind:&str,main:&str,style:Style,roll:u64)->Option<Spec>{
  }
  extra_finisher(style,roll)
 }
-fn evade_code(roll:u64)->Option<u8>{let r=roll%100;(r<15).then_some([178,180,182,183][(r%4)as usize])}
+fn evade_code(roll:u64)->Option<u16>{let r=roll%100;(r<15).then_some([178,180,182,183][(r%4)as usize])}
+fn null_evade_code(roll:u64)->Option<u16>{let r=roll%100;(r<15).then_some([180,181,182,183][(r%4)as usize])}
 fn start_pose(h:&mut dyn ServerHost,o:EntityRef,t:EntityRef,spec:Spec){face(h,o,t);if rig_combo::jump_on_start(spec.code)&&o.on_ground(h)==Some(true){if let Some(m)=h.mob(o){let _=m.jump(h);}}super::poses::send(h,o,spec.code);}
 impl Combos{
  pub fn reset(&self){self.protection.reset();if let Ok(mut m)=self.states.lock(){m.clear();}if let Ok(mut m)=self.active_ids.lock(){m.clear();}if let Ok(mut v)=self.authorized_hit.lock(){*v=None;}}
@@ -206,13 +209,13 @@ impl Combos{
    let last_ult=map.get(&o.id()).filter(|s|s.owner==owner).map_or(0,|s|s.last_ult);
    let spec=if let Some(spec)=approach{spec}else{let Some(normal)=choose_normal(h,o,t,kind,&sig,index)else{return false};normal};
    let next_index=if approach.is_some(){index}else{(spec.index+1)%rig_combo::role_sequence(kind,&sig.main,sig.style).len()as u8};
-   map.insert(o.id(),State{owner,target_id:t.id(),target,kind:kind.into(),sig,spec,start:now,chain:1,next_index,attempted:0,visual:0,slam_frames:0,active:true,last:now,damage,forward:motion_direction(h,o,t),trail:[None;2],hit_targets:std::array::from_fn(|_|Vec::new()),last_ult});
+   map.insert(o.id(),State{owner,target_id:t.id(),target,kind:kind.into(),sig,spec,start:now,chain:1,next_index,attempted:0,visual:0,slam_frames:0,active:true,last:now,damage,forward:motion_direction(h,o,t),vertical_origin:o.position(h).map(|a|a[1]),trail:[None;2],hit_targets:std::array::from_fn(|_|Vec::new()),last_ult});
    spec
   };
   if let Ok(mut ids)=self.active_ids.lock(){ids.insert(o.id());}
-  self.protection.begin(h,o,kind,spec.code,now);start_pose(h,o,t,spec);true
+  self.protection.begin(h,o,kind,spec.code,now);if rig_combo::vertical(spec.code)&&!self.protection.has(o.id()){self.protection.stop(h,o);self.forget_entity(o.id());return false}start_pose(h,o,t,spec);true
  }
- pub fn begin_legendary_ultimate(&self,h:&mut dyn ServerHost,o:EntityRef,t:EntityRef,now:u64,damage:f32,code:u8,fx:&super::rig_legendary::Fx)->bool{
+ pub fn begin_legendary_ultimate(&self,h:&mut dyn ServerHost,o:EntityRef,t:EntityRef,now:u64,damage:f32,code:u16,fx:&super::rig_legendary::Fx)->bool{
   let kind=super::legendary_awaken::NPC;
   if !matches!(code,233|249)||super::kind_of(h,o).as_deref()!=Some(kind)||!target_valid(h,o,t)||!visible_within(h,o,t,8.)||!damage.is_finite()||damage<=0.{return false}
   let (Some(owner),Some(target),Some(sig),Some(spec))=(o.known_uuid(h),t.known_uuid(h),signature(h,o,kind),rig_combo::by_code(code))else{return false};
@@ -223,7 +226,7 @@ impl Combos{
    if map.len()>=MAX_STATES{map.retain(|_,v|v.active||now.saturating_sub(v.last)<1200);}
    if map.len()>=MAX_STATES&&!map.contains_key(&o.id()){return false}
    let index=map.get(&o.id()).filter(|s|s.owner==owner&&s.sig==sig).map_or(0,|s|s.next_index);
-   map.insert(o.id(),State{owner,target_id:t.id(),target,kind:kind.into(),sig,spec,start:now,chain:NORMALS_PER_CHAIN,next_index:index,attempted:0,visual:0,slam_frames:0,active:true,last:now,damage,forward:motion_direction(h,o,t),trail:[None;2],hit_targets:std::array::from_fn(|_|Vec::new()),last_ult:now});
+   map.insert(o.id(),State{owner,target_id:t.id(),target,kind:kind.into(),sig,spec,start:now,chain:NORMALS_PER_CHAIN,next_index:index,attempted:0,visual:0,slam_frames:0,active:true,last:now,damage,forward:motion_direction(h,o,t),vertical_origin:o.position(h).map(|a|a[1]),trail:[None;2],hit_targets:std::array::from_fn(|_|Vec::new()),last_ult:now});
   }
   self.protection.begin(h,o,kind,code,now);
   if !self.protection.has(o.id()){self.forget_entity(o.id());return false;}
@@ -241,7 +244,7 @@ impl Combos{
     if super::rig_legendary::invulnerable(s.spec.code){self.protection.stop(h,o);}s.active=false;s.last=now;if !blocked(h,o)&&h.mob(o).is_some_and(|m|m.no_ai(h)==Some(false)){super::poses::send(h,o,super::poses::CLEAR);}return true
    }
    let t=t.unwrap();face(h,o,t);
-   let old=o.position(h).unwrap_or([0.;3]);root_step(h,o,t,s.spec,s.age(now),s.forward);
+   let old=o.position(h).unwrap_or([0.;3]);root_step(h,o,t,s.spec,s.age(now),s.forward,s.vertical_origin);
    let at=o.position(h).unwrap_or(old);
    let facing=body_direction(h,o,s.forward);
    let scale=actor_scale(h,o);
@@ -250,6 +253,7 @@ impl Combos{
    // animation. Only active attack windows emit trail strips, with a shared
    // per-tick budget; dual weapons have independent ribbons.
    let age=s.age(now);
+   if s.spec.code==rig_combo::NULL_JUMP&&matches!(age,1|7|9|10|11){let bit=1u128<<age;if s.slam_frames&bit==0{s.slam_frames|=bit;legendary_fx.null_jump_hook(h,o,age);}}
    if let Some(down)=rig_combo::descent_hook(s.spec.code,age){if o.on_ground(h)==Some(false){if let Some(v)=o.velocity(h){let _=o.set_velocity(h,[v[0],v[1].min(down),v[2]]);}}}
    if super::rig_legendary::ghost_frame(s.spec.code,age){legendary_fx.ghost(h,o,&s.kind,s.spec.code,age,scale);}
    if super::rig_legendary::slam_frame(s.spec.code,age){legendary_fx.slam(h,o,at,facing,scale);}
@@ -262,7 +266,7 @@ impl Combos{
     for i in 0..2{
      let hand=if i==0{rig_combo::RIGHT}else{rig_combo::LEFT};
      let item=if i==0{&s.sig.main}else{&s.sig.off};
-     let current=if rig_combo::melee_item(item)&&!item.is_empty()&&!rig_combo::kick(s.spec.code)&&!rig_combo::dodge(s.spec.code){
+     let current=if !rig_combo::null_role(&s.kind)&&rig_combo::melee_item(item)&&!item.is_empty()&&!rig_combo::kick(s.spec.code)&&!rig_combo::dodge(s.spec.code){
       super::rig_pose::blade_edge(s.spec.code,age as f32,i==1,s.sig.style,at,facing)
      }else{None};
      let active=s.spec.windows.iter().any(|w|w.hands&hand!=0&&age>=u64::from(w.start)&&age<u64::from(w.end));
@@ -341,7 +345,7 @@ impl Combos{
     s.start_next(now);s.spec=next;s.next_index=(next.index+1)%rig_combo::role_sequence(&s.kind,&s.sig.main,s.sig.style).len()as u8;s.forward=motion_direction(h,o,t);
     // Kick is an alternative third strike at close range, not an extra
     // unavoidable hit. Source special/ultimate chances are 15%/10%.
-    if s.chain==NORMALS_PER_CHAIN{
+    if s.chain==NORMALS_PER_CHAIN&&!rig_combo::null_role(&s.kind){
      let roll=((s.owner as u64).wrapping_mul(6364136223846793005)^now.wrapping_mul(1442695040888963407))%100;
      // Source heavy finishers with actual colliders and no unsupported
      // special-case hooks; scripted legendary/obsidian/Aegis/Blue stay in
@@ -373,8 +377,8 @@ impl Combos{
     if super::rig_legendary::invulnerable(s.spec.code){self.protection.stop(h,o);}
     let roll=((s.owner as u64).wrapping_mul(1103515245)^now.wrapping_mul(2654435761))%100;
     if !rig_combo::dodge(s.spec.code)&&s.chain==NORMALS_PER_CHAIN&&in_reach(h,o,t,s.sig.style)
-      &&let Some(code)=evade_code(roll){
-       s.spec=rig_combo::by_code(code).unwrap();s.start=now;s.attempted=0;s.visual=0;s.slam_frames=0;s.forward=motion_direction(h,o,t);s.trail=[None;2];s.hit_targets=std::array::from_fn(|_|Vec::new());
+      &&let Some(code)=if rig_combo::null_role(&s.kind){null_evade_code(roll)}else{evade_code(roll)}{
+       s.spec=rig_combo::by_code(code).unwrap();s.start=now;s.attempted=0;s.visual=0;s.slam_frames=0;s.vertical_origin=None;s.forward=motion_direction(h,o,t);s.trail=[None;2];s.hit_targets=std::array::from_fn(|_|Vec::new());
        start_pose(h,o,t,s.spec);
     }else{s.active=false;s.last=now;}
    }
@@ -397,7 +401,7 @@ mod tests{
  }
 
  #[test]fn source_chain_is_three_attacks_with_real_contact_windows(){
-  let style=Style::Basic;let spec=rig_combo::next(style,0);let mut s=State{owner:1,target_id:2,target:3,kind:"test".into(),sig:Signature{main:"minecraft:iron_sword".into(),off:String::new(),style},spec,start:100,chain:1,next_index:1,attempted:0,visual:0,slam_frames:0,active:true,last:100,damage:5.,forward:[0.,1.],trail:[None;2],hit_targets:std::array::from_fn(|_|Vec::new()),last_ult:0};
+  let style=Style::Basic;let spec=rig_combo::next(style,0);let mut s=State{owner:1,target_id:2,target:3,kind:"test".into(),sig:Signature{main:"minecraft:iron_sword".into(),off:String::new(),style},spec,start:100,chain:1,next_index:1,attempted:0,visual:0,slam_frames:0,active:true,last:100,damage:5.,forward:[0.,1.],vertical_origin:None,trail:[None;2],hit_targets:std::array::from_fn(|_|Vec::new()),last_ult:0};
   assert!(!s.window_open(0,102));assert!(s.window_open(0,103));assert!(s.window_open(0,107));assert!(!s.window_open(0,108));
   s.attempted=1;assert!(!s.window_open(0,104));
   assert!(!s.chain_ready(107));assert!(s.chain_ready(108));s.slam_frames=1;s.start_next(108);assert_eq!(s.slam_frames,0);
@@ -408,14 +412,14 @@ mod tests{
   let style=Style::Legendary;
   for (code,duration) in [(210,25),(211,53)]{
    let spec=rig_combo::by_code(code).unwrap();
-   let mut s=State{owner:1,target_id:2,target:3,kind:"test".into(),sig:Signature{main:"annoying_villagers_nclr:legendary_sword".into(),off:String::new(),style},spec,start:100,chain:1,next_index:0,attempted:0,visual:0,slam_frames:0,active:true,last:100,damage:5.,forward:[0.,1.],trail:[None;2],hit_targets:std::array::from_fn(|_|Vec::new()),last_ult:0};
+   let mut s=State{owner:1,target_id:2,target:3,kind:"test".into(),sig:Signature{main:"annoying_villagers_nclr:legendary_sword".into(),off:String::new(),style},spec,start:100,chain:1,next_index:0,attempted:0,visual:0,slam_frames:0,active:true,last:100,damage:5.,forward:[0.,1.],vertical_origin:None,trail:[None;2],hit_targets:std::array::from_fn(|_|Vec::new()),last_ult:0};
    assert!(!s.chain_ready(100+u64::from(spec.release())));assert!(!s.chain_ready(100+duration-1));assert!(s.chain_ready(100+duration));
    s.start_next(100+duration);assert!(!crate::rig_legendary::invulnerable(s.spec.code));
   }
  }
  #[test]fn native_damage_gate_preserves_only_authorized_contact(){
   assert!(supports_actor(crate::RAIDER));assert!(supports_actor("annoying_villagers_nclr:shadow_herobrine"));
-  assert!(!supports_actor(crate::IRON));assert!(!supports_actor("annoying_villagers_nclr:null"));assert!(!supports_actor("annoying_villagers_nclr:blue_demon"));
+  assert!(!supports_actor(crate::IRON));assert!(supports_actor("annoying_villagers_nclr:null"));assert!(!supports_actor("annoying_villagers_nclr:blue_demon"));
   assert!(native_duplicate(true,None,7,8));assert!(!native_duplicate(true,Some((7,8)),7,8));assert!(native_duplicate(true,Some((7,9)),7,8));assert!(!native_duplicate(false,None,7,8));
  }
  #[test]fn source_dash_and_jump_have_real_windows_and_bounds(){
@@ -481,7 +485,7 @@ mod tests{
  }
 }
 #[test]fn hammer_claims_all_three_real_ground_slam_frames_once(){
- let spec=rig_combo::by_code(111).unwrap();let mut s=State{owner:1,target_id:2,target:3,kind:"test".into(),sig:Signature{main:"annoying_villagers_nclr:obsidian_sledgehammer".into(),off:String::new(),style:Style::Greataxe},spec,start:0,chain:1,next_index:0,attempted:0,visual:0,slam_frames:0,active:true,last:0,damage:5.,forward:[0.,1.],trail:[None;2],hit_targets:std::array::from_fn(|_|Vec::new()),last_ult:0};
+ let spec=rig_combo::by_code(111).unwrap();let mut s=State{owner:1,target_id:2,target:3,kind:"test".into(),sig:Signature{main:"annoying_villagers_nclr:obsidian_sledgehammer".into(),off:String::new(),style:Style::Greataxe},spec,start:0,chain:1,next_index:0,attempted:0,visual:0,slam_frames:0,active:true,last:0,damage:5.,forward:[0.,1.],vertical_origin:None,trail:[None;2],hit_targets:std::array::from_fn(|_|Vec::new()),last_ult:0};
  let mut hits=Vec::new();
  for age in 0..51{if let Some(h)=s.claim_slam(age){hits.push(age);assert_eq!((h.count,h.fracture_radius),(35,2.));}assert!(s.claim_slam(age).is_none());}
  assert_eq!(hits,[10,17,28]);
@@ -586,4 +590,10 @@ mod tests{
  assert_eq!((rig_combo::damage_multiplier(147),rig_combo::critical_chance(147)),(1.2,0.3));
  assert_eq!((rig_combo::damage_multiplier(158),rig_combo::critical_chance(158)),(1.,0.3));
  for s in seq.iter().copied().chain([d,j,e]){assert!(rig_combo::reaper_code(s.code));assert_eq!(rig_combo::by_code(s.code).unwrap().duration,s.duration);}
+}
+#[test]fn null_actor_controller_uses_only_authored_normal_and_steps(){
+ assert!(supports_actor("annoying_villagers_nclr:null"));
+ assert!(!supports_actor("annoying_villagers_nclr:blue_demon"));
+ assert_eq!((0..100).filter(|r|null_evade_code(*r).is_some()).count(),15);
+ assert!((0..100).filter_map(null_evade_code).all(|v|(180..=183).contains(&v)));
 }

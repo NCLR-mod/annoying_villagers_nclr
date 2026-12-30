@@ -98,11 +98,18 @@ fn offset(code:u8)->Option<usize>{COMBAT.offset(code)}
 const NULL_HOLE:PoseTable=PoseTable(include_bytes!("rig_null_hole_data.bin"));
 const NULL_SUMMON:PoseTable=PoseTable(include_bytes!("rig_null_summon_data.bin"));
 const NULL_RELEASE:PoseTable=PoseTable(include_bytes!("rig_null_release_data.bin"));
-pub fn sample(code:u8,tick:f32)->Option<Frame>{
- if code==super::poses::NULL_CHARGE{return NULL_HOLE.sample(code,tick/20.,false)}
- if code==super::poses::NULL_SUMMON{return NULL_SUMMON.sample(code,tick/20.,false)}
- if code==super::poses::NULL_RELEASE{return NULL_RELEASE.sample(code,tick/20.,false)}
- COMBAT.sample(code,tick/20.,super::rig_combo::vertical(code))
+// Extended wire IDs map to independent local clip indices 1..6. Every
+// previous AVPOSE1 binary and u8 index is unchanged.
+const NULL_NORMAL:PoseTable=PoseTable(include_bytes!("rig_null_normal_data.bin"));
+fn combat_table(code:u16)->Option<(&'static PoseTable,u8)>{
+ if super::rig_combo::null_code(code){return Some((&NULL_NORMAL,u8::try_from(code-255).ok()?))}
+ Some((&COMBAT,u8::try_from(code).ok()?))
+}
+pub fn sample(code:u16,tick:f32)->Option<Frame>{
+ if code==super::poses::NULL_CHARGE{return NULL_HOLE.sample(u8::try_from(code).ok()?,tick/20.,false)}
+ if code==super::poses::NULL_SUMMON{return NULL_SUMMON.sample(u8::try_from(code).ok()?,tick/20.,false)}
+ if code==super::poses::NULL_RELEASE{return NULL_RELEASE.sample(u8::try_from(code).ok()?,tick/20.,false)}
+ let (table,local)=combat_table(code)?;table.sample(local,tick/20.,super::rig_combo::vertical(code))
 }
 #[test]fn authored_null_release_uses_original_hand_and_free_wire(){
  let code=super::poses::NULL_RELEASE;
@@ -141,7 +148,7 @@ pub fn sample_locomotion(code:u8,ticks:f32,run:bool)->Option<Frame>{
 // exactly the source ModelRig's LEFT_HAND, MAIN_HAND, UPPER_BODY and DEFAULT.
 // Bow aims hold the last authored frame after the original 14-tick draw pose,
 // while the real native arrow release gets its own two-tick follow-through.
-pub fn utility_choice(kind:&str,main:&str,off:&str,used:Option<mod_api::Hand>,action:u8)->Option<(u8,bool)>{
+pub fn utility_choice(kind:&str,main:&str,off:&str,used:Option<mod_api::Hand>,action:u16)->Option<(u8,bool)>{
  use super::poses::*;
  let k=kind.strip_prefix("annoying_villagers_nclr:")?;
  if k.starts_with("animation_")||k.starts_with("bedrock_")||k=="elite_herobrine_knocked"{return None}
@@ -248,7 +255,7 @@ fn rotate_source(mut p:[f64;3],r:[f32;3])->[f64;3]{
 }
 /// Original RigPoseSampler hierarchy (arm, hand, tool) and collider endpoints.
 /// Camera coordinates are never involved; these are world-space blade edges.
-pub fn weapon_point(code:u8,tick:f32,left:bool,at:[f64;3],forward:[f64;2],z:f64)->Option<[f64;3]>{
+pub fn weapon_point(code:u16,tick:f32,left:bool,at:[f64;3],forward:[f64;2],z:f64)->Option<[f64;3]>{
  weapon_point_frame(sample(code,tick)?,left,at,forward,z)
 }
 fn weapon_point_frame(frame:Frame,left:bool,at:[f64;3],forward:[f64;2],z:f64)->Option<[f64;3]>{
@@ -266,7 +273,7 @@ fn weapon_point_frame(frame:Frame,left:bool,at:[f64;3],forward:[f64;2],z:f64)->O
  let world=[at[0]+right[0]*local[0]+f[0]*local[2],at[1]+local[1],at[2]+right[1]*local[0]+f[1]*local[2]];
  world.iter().all(|v|v.is_finite()).then_some(world)
 }
-pub fn blade_edge(code:u8,tick:f32,left:bool,style:super::rig_combo::Style,at:[f64;3],forward:[f64;2])->Option<Edge>{
+pub fn blade_edge(code:u16,tick:f32,left:bool,style:super::rig_combo::Style,at:[f64;3],forward:[f64;2])->Option<Edge>{
  let (length,center)=match code{81|87|135|141|147|152|153|158=>(1.82,-0.82),69|74|75|79|80|93|105|117=>(1.55,-0.72),19|24..=29|111=>(1.45,-0.63),12..=18|129=>(2.05,-0.95),_=>blade_shape(style)};let frame=sample(code,tick)?;
  Some([weapon_point_frame(frame,left,at,forward,center+length*0.5)?,weapon_point_frame(frame,left,at,forward,center-length*0.5)?])
 }
@@ -282,7 +289,7 @@ fn render_point(frame:Frame,a:Anchor,top:bool,pivot:[f64;3],point:[f64;3])->[f64
  let r=rotate_source(from,[p.rot[0],-p.rot[1],-p.rot[2]]);
  std::array::from_fn(|i|r[i]+pivot[i]+f64::from(delta[i].clamp(-6.,6.)))
 }
-pub fn ghost_cubes(code:u8,tick:f32,at:[f64;3],yaw:f64,scale:f64,slim:bool)->Option<Vec<Cube>>{
+pub fn ghost_cubes(code:u16,tick:f32,at:[f64;3],yaw:f64,scale:f64,slim:bool)->Option<Vec<Cube>>{
  if !super::rig_legendary::invulnerable(code)||!yaw.is_finite()||!scale.is_finite()||!(0.3..=4.).contains(&scale)||at.iter().any(|v|!v.is_finite()){return None}
  let frame=sample(code,tick)?;let mut cubes=Vec::with_capacity(10);
  let mut cuboid=|lo:[f64;3],hi:[f64;3],a,pivot,child:Option<(Anchor,[f64;3])>|{
@@ -329,32 +336,38 @@ pub fn ghost_cubes(code:u8,tick:f32,at:[f64;3],yaw:f64,scale:f64,slim:bool)->Opt
 }
 // Preserve the source attack's non-reversing forward root movement: the
 // recovery frames must not drag an attacker backwards to its starting point.
-fn root(code:u8,tick:f32)->Option<[f32;3]>{
- let clip=offset(code)?;let p=read32(clip)? as usize;
+fn root(code:u16,tick:f32)->Option<[f32;3]>{
+ let (table,local)=combat_table(code)?;let clip=table.offset(local)?;let p=table.read32(clip)? as usize;
  if p==0{return Some([0.;3])}
- let n=read16(p)? as usize;let at=p+4;if n==0{return Some([0.;3])}
- let time=tick.max(0.)/20.;let (_,start)=key(at,0)?;
+ let n=table.read16(p)? as usize;let at=p+4;if n==0{return Some([0.;3])}
+ let time=tick.max(0.)/20.;let (_,start)=table.key(at,0)?;
  let(mut min,mut max)=(start[2],start[2]);
- for i in 0..n{let(_,v)=key(at,i)?;min=min.min(v[2]);max=max.max(v[2]);}
+ for i in 0..n{let(_,v)=table.key(at,i)?;min=min.min(v[2]);max=max.max(v[2]);}
  let forward=start[2]-min>=max-start[2];
  let mut z=start[2];
- for i in 0..n{let(t,v)=key(at,i)?;if t>time{break}z=if forward{z.min(v[2])}else{z.max(v[2])};}
- let mut v=track(at,n,time)?;if !super::rig_combo::dodge(code)&&!super::poses::authored_reaction(code){v[2]=if forward{z.min(v[2])}else{z.max(v[2])};}Some(v)
+ for i in 0..n{let(t,v)=table.key(at,i)?;if t>time{break}z=if forward{z.min(v[2])}else{z.max(v[2])};}
+ let mut v=table.track(at,n,time)?;if !super::rig_combo::dodge(code)&&!super::poses::authored_reaction(code){v[2]=if forward{z.min(v[2])}else{z.max(v[2])};}Some(v)
 }
-pub fn root_delta(code:u8,previous:f32,current:f32,forward:[f64;2])->Option<[f64;3]>{
+pub fn root_delta(code:u16,previous:f32,current:f32,forward:[f64;2])->Option<[f64;3]>{
  if !previous.is_finite()||!current.is_finite()||current<previous{return None}
  let a=root(code,previous)?;let b=root(code,current)?;
  let length=forward[0].hypot(forward[1]);if !length.is_finite()||length<0.001{return None}
  let f=[forward[0]/length,forward[1]/length];
  let side=f64::from(a[0]-b[0])/16.;let front=f64::from(a[2]-b[2])/16.;
  let y=if super::rig_combo::vertical(code){f64::from(b[1]-a[1])/16.}else{0.};
- let mut d=[-f[1]*side+f[0]*front,y.clamp(-0.5,0.5),f[0]*side+f[1]*front];
+ let mut d=[-f[1]*side+f[0]*front,y.clamp(-3.,3.),f[0]*side+f[1]*front];
  let n=d[0].hypot(d[2]);if n>0.55{d[0]*=0.55/n;d[2]*=0.55/n;}
  if d[0].hypot(d[2]).hypot(d[1])<0.0001{return None}Some(d)
 }
+/// Real vertical source root position relative to the launch frame.
+pub fn vertical_offset(code:u16,tick:f32)->Option<f64>{
+ if !super::rig_combo::vertical(code)||!tick.is_finite(){return None}
+ let a=root(code,0.)?;let b=root(code,tick)?;
+ Some((f64::from(b[1]-a[1])/16.).max(0.))
+}
 // Closing range available before the last authored damage window closes.
 // Cap it to prevent huge aggro lurches due to a source clip's extreme points.
-pub fn closing_distance(code:u8,end:u8)->f64{
+pub fn closing_distance(code:u16,end:u8)->f64{
  let (Some(a),Some(b))=(root(code,0.),root(code,f32::from(end)))else{return 0.};
  (f64::from(a[2]-b[2])/16.).clamp(0.,3.)
 }
@@ -452,4 +465,15 @@ pub fn closing_distance(code:u8,end:u8)->f64{
  assert!(sample(159,22.).is_some()); // original summon wire untouched
  assert_ne!(sample_locomotion(23,5.,false).unwrap().get(Anchor::RightArm).rot,
             sample_locomotion(1,5.,false).unwrap().get(Anchor::RightArm).rot);
+}
+
+#[test]fn source_null_clips_use_extended_table_and_vertical_root(){
+ for code in 256..=261{
+  let spec=super::rig_combo::by_code(code).unwrap();
+  let a=sample(code,0.).unwrap();let b=sample(code,spec.release()as f32).unwrap();
+  assert!(a.get(Anchor::RightArm).rot!=b.get(Anchor::RightArm).rot||a.get(Anchor::LeftArm).rot!=b.get(Anchor::LeftArm).rot,"{code}");
+ }
+ assert!(sample(262,1.).is_none());assert!(sample(u16::MAX,1.).is_none());
+ assert!(vertical_offset(261,7.).unwrap()>4.0);assert_eq!(vertical_offset(261,10.),Some(0.));
+ assert!(vertical_offset(260,7.).is_none());
 }

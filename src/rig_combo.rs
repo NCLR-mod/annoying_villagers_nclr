@@ -5,14 +5,14 @@
 #[derive(Clone,Copy,Debug,PartialEq,Eq)]
 pub enum Style{Fist,Basic,DualBasic,Axe,Sword,DualSword,Greatsword,Greataxe,Longsword,DualLongsword,Spear,Dagger,Tachi,Legendary,Obsidian,DualObsidian,Aegis,Blue}
 #[derive(Clone,Copy,Debug)]pub struct Window{pub start:u8,pub end:u8,pub hands:u8}
-#[derive(Clone,Copy,Debug)]pub struct Spec{pub code:u8,pub style:Style,pub index:u8,pub duration:u8,pub windows:&'static[Window]}
+#[derive(Clone,Copy,Debug)]pub struct Spec{pub code:u16,pub style:Style,pub index:u8,pub duration:u8,pub windows:&'static[Window]}
 impl Spec{
  pub fn start(self)->u8{self.windows.iter().map(|w|w.start).min().unwrap_or(0)}
  pub fn release(self)->u8{self.windows.iter().map(|w|w.end).max().unwrap_or(self.duration)}
 }
 pub const RIGHT:u8=1;pub const LEFT:u8=2;pub const RIGHT_FOOT:u8=4;pub const LEFT_FOOT:u8=8;
 const fn w(start:u8,end:u8,hands:u8)->Window{Window{start,end,hands}}
-const fn spec(code:u8,style:Style,index:u8,duration:u8,windows:&'static[Window])->Spec{Spec{code,style,index,duration,windows}}
+const fn spec(code:u16,style:Style,index:u8,duration:u8,windows:&'static[Window])->Spec{Spec{code,style,index,duration,windows}}
 const FIST:&[Spec]=&[
  spec(64,Style::Fist,0,17,&[w(3,8,2)]), // FIST_ATTACK1
  spec(65,Style::Fist,1,17,&[w(3,8,1)]), // FIST_ATTACK2
@@ -297,17 +297,37 @@ pub const REAPER_SUMMON:Spec=spec(159,Style::Spear,0,58,&[]); // REAPER_HEROBRIN
 pub fn reaper_role(kind:&str,main:&str,style:Style)->bool{
  kind=="annoying_villagers_nclr:reaper_herobrine"&&main=="annoying_villagers_nclr:ender_slayer_scythe"&&style==Style::Spear
 }
-pub fn reaper_code(code:u8)->bool{matches!(code,81|87|135|141|147|152|153|158)}
+pub fn reaper_code(code:u16)->bool{matches!(code,81|87|135|141|147|152|153|158)}
+// New wire IDs live above the complete legacy u8 table. The source Null
+// combat profile uses four elbow combos, two approaches and only its own
+// dedicated hole/release specials, not generic fist finishers.
+pub const NULL_ATTACK1:u16=256;
+pub const NULL_ATTACK2:u16=257;
+pub const NULL_ATTACK3:u16=258;
+pub const NULL_ATTACK4:u16=259;
+pub const NULL_DASH:u16=260;
+pub const NULL_JUMP:u16=261;
+const NULL_NORMAL:&[Spec]=&[
+ spec(NULL_ATTACK1,Style::Fist,0,20,&[w(6,15,LEFT)]),
+ spec(NULL_ATTACK2,Style::Fist,1,22,&[w(6,11,RIGHT),w(12,20,LEFT)]),
+ spec(NULL_ATTACK3,Style::Fist,2,34,&[w(4,7,LEFT),w(8,13,RIGHT),w(14,20,RIGHT|LEFT)]),
+ spec(NULL_ATTACK4,Style::Fist,3,40,&[w(2,10,RIGHT|LEFT),w(18,20,RIGHT|LEFT),w(20,22,RIGHT|LEFT),w(22,24,RIGHT|LEFT),w(24,32,RIGHT|LEFT)]),
+];
+const NULL_DASH_SPEC:Spec=spec(NULL_DASH,Style::Fist,0,34,&[w(5,9,RIGHT),w(9,16,LEFT)]);
+const NULL_JUMP_SPEC:Spec=spec(NULL_JUMP,Style::Fist,1,30,&[w(10,18,RIGHT|LEFT)]);
+pub fn null_role(kind:&str)->bool{kind==super::null_weapons::NULL}
+pub fn null_code(code:u16)->bool{(NULL_ATTACK1..=NULL_JUMP).contains(&code)}
 pub fn role_sequence(kind:&str,main:&str,style:Style)->&'static[Spec]{
- if swordsman_role(kind,main,style){SWORDSMAN_HIM}
+ if null_role(kind){NULL_NORMAL}
+ else if swordsman_role(kind,main,style){SWORDSMAN_HIM}
  else if glaive_role(kind,main,style){GLAIVE_HIM}else if sledge_role(kind,main,style){SLEDGE_HIM}else if reaper_role(kind,main,style){REAPER_HIM}else{sequence(style)}
 }
 /// Original Glaive jump hook at frame 8: accelerate descent, but only airborne.
-pub fn descent_hook(code:u8,age:u64)->Option<f64>{(code==18&&age==8).then_some(-0.6)}
+pub fn descent_hook(code:u16,age:u64)->Option<f64>{(code==18&&age==8).then_some(-0.6)}
 
 const SLEDGEHAMMER_HIM_EXTRA:Spec=spec(111,Style::Greataxe,0,51,&[w(9,14,RIGHT),w(16,25,RIGHT),w(27,36,RIGHT)]); // SLEDGEHAMMER_HEROBRINE_EXTRA_ATTACK
 const GLAIVE_HIM_EXTRA:Spec=spec(129,Style::Spear,0,31,&[w(1,8,RIGHT)]); // GLAIVE_HEROBRINE_EXTRA_ATTACK
-pub fn special(code:u8)->bool{matches!(code,62|93|99|111|123|129|158)||code>=220}
+pub fn special(code:u16)->bool{matches!(code,62|93|99|111|123|129|158)||(220..=255).contains(&code)}
 pub fn role_extra(kind:&str,main:&str,style:Style)->Option<Spec>{
  match (kind,main,style){
   ("annoying_villagers_nclr:swordsman_herobrine","annoying_villagers_nclr:demoniac_voltage_reaver",Style::Sword)=>Some(SWORDSMAN_HIM_EXTRA),
@@ -324,26 +344,27 @@ pub fn extra_spec(style:Style)->Option<Spec>{
  by_code(match style{Style::Greatsword|Style::Greataxe=>250,Style::Sword=>251,Style::Longsword=>252,Style::Spear=>253,Style::Dagger=>254,Style::Tachi=>255,Style::Aegis=>62,Style::DualSword=>99,Style::DualLongsword=>123,_=>return None})
 }
 pub fn heavy_spec(style:Style)->Option<Spec>{(style as usize<=12).then(||SPECIAL[style as usize])}
-pub fn approach(code:u8)->bool{matches!(code,17|18|19|29|105|117|152|153)||(184..=219).contains(&code)}
+pub fn approach(code:u16)->bool{matches!(code,17|18|19|29|105|117|152|153|NULL_DASH|NULL_JUMP)||(184..=219).contains(&code)}
 pub fn approach_spec(style:Style,jump:bool)->Spec{APPROACH[style as usize*2+usize::from(jump)]}
 pub fn role_approach(kind:&str,main:&str,style:Style,jump:bool)->Spec{
- if swordsman_role(kind,main,style){if jump{SWORDSMAN_HIM_JUMP}else{SWORDSMAN_HIM_DASH}}
+ if null_role(kind){if jump{NULL_JUMP_SPEC}else{NULL_DASH_SPEC}}
+ else if swordsman_role(kind,main,style){if jump{SWORDSMAN_HIM_JUMP}else{SWORDSMAN_HIM_DASH}}
  else if glaive_role(kind,main,style){if jump{GLAIVE_HIM_JUMP}else{GLAIVE_HIM_DASH}}
  else if sledge_role(kind,main,style){if jump{SLEDGE_HIM_JUMP}else{SLEDGE_HIM_DASH}}
  else if reaper_role(kind,main,style){if jump{REAPER_HIM_JUMP}else{REAPER_HIM_DASH}}
  else{approach_spec(style,jump)}
 }
-pub fn jump_on_start(code:u8)->bool{matches!(code,18|19|117|153|185|187|189|191|193|195|197|199|201|205|207|209|211|213|215|217|219|244)}
-pub fn vertical(_code:u8)->bool{false} // source attack factory defaults moveVertical=false
-pub fn kick(code:u8)->bool{(172..=177).contains(&code)}
-pub fn dodge(code:u8)->bool{(178..=183).contains(&code)}
+pub fn jump_on_start(code:u16)->bool{matches!(code,18|19|117|153|185|187|189|191|193|195|197|199|201|205|207|209|211|213|215|217|219|244)}
+pub fn vertical(code:u16)->bool{code==NULL_JUMP} // NULL_JUMP_ATTACK explicitly enables source moveVertical
+pub fn kick(code:u16)->bool{(172..=177).contains(&code)}
+pub fn dodge(code:u16)->bool{(178..=183).contains(&code)}
 // RigAnimationSpecs LEGENDARY_SWORD_ATTACK4 and AEGIS_HEROBRINE_ATTACK5:
 // only these normal animation contacts raise the target's current Y velocity.
-pub fn source_launch(code:u8)->Option<f64>{match code{145=>Some(2.85),164=>Some(1.85),_=>None}}
-pub fn damage_multiplier(code:u8)->f32{match code{15|16|24|25|62|69|74|75|79|80|141|147=>1.2,18|19|28|111|117=>1.5,220=>1.5,221=>2.,222=>2.,223=>1.5,224=>2.5,225=>2.5,226=>2.5,227=>2.5,228=>1.5,229=>2.5,230=>2.5,231=>2.5,232=>2.5,234=>1.5,92=>1.2,98=>1.2,104=>1.5,116=>1.2,122=>1.2,128=>1.2,140=>1.2,163=>2.,164=>2.,176=>1.5,177=>2.5,184=>1.2,185=>1.5,186=>1.2,187=>1.5,188=>1.2,189=>1.5,190=>1.2,191=>2.5,193=>1.2,195=>1.2,196=>1.2,197=>1.8,198=>1.5,199=>2.5,200=>1.5,202=>1.5,205=>1.5,206=>1.2,207=>1.5,209=>1.5,214=>1.2,_=>1.}}
-pub fn critical_chance(code:u8)->f32{match code{141=>0.2,15|16|28|62|111|117|147|158=>0.3,19=>0.4,18=>0.5,220=>0.3,221=>0.5,222=>0.5,223=>0.4,224=>0.5,225=>0.5,226=>0.2,227=>1.,228=>0.5,229=>0.5,230=>0.5,231=>0.5,232=>0.5,234=>0.3,104=>0.3,134=>0.5,140=>0.3,163=>0.5,164=>0.5,176=>0.3,177=>0.8,185=>0.2,187=>0.2,189=>0.2,190=>0.2,191=>0.8,192=>0.3,193=>0.3,194=>0.3,195=>0.3,197=>0.3,198=>0.3,199=>0.4,201=>0.3,203=>0.8,204=>0.3,205=>0.3,207=>0.3,208=>0.3,209=>0.3,214=>0.1,_=>if dodge(code){0.}else{0.1}}}
+pub fn source_launch(code:u16)->Option<f64>{match code{145=>Some(2.85),164=>Some(1.85),_=>None}}
+pub fn damage_multiplier(code:u16)->f32{match code{NULL_JUMP=>2.5,15|16|24|25|62|69|74|75|79|80|141|147=>1.2,18|19|28|111|117=>1.5,220=>1.5,221=>2.,222=>2.,223=>1.5,224=>2.5,225=>2.5,226=>2.5,227=>2.5,228=>1.5,229=>2.5,230=>2.5,231=>2.5,232=>2.5,234=>1.5,92=>1.2,98=>1.2,104=>1.5,116=>1.2,122=>1.2,128=>1.2,140=>1.2,163=>2.,164=>2.,176=>1.5,177=>2.5,184=>1.2,185=>1.5,186=>1.2,187=>1.5,188=>1.2,189=>1.5,190=>1.2,191=>2.5,193=>1.2,195=>1.2,196=>1.2,197=>1.8,198=>1.5,199=>2.5,200=>1.5,202=>1.5,205=>1.5,206=>1.2,207=>1.5,209=>1.5,214=>1.2,_=>1.}}
+pub fn critical_chance(code:u16)->f32{match code{NULL_ATTACK4=>0.2,NULL_JUMP=>0.8,141=>0.2,15|16|28|62|111|117|147|158=>0.3,19=>0.4,18=>0.5,220=>0.3,221=>0.5,222=>0.5,223=>0.4,224=>0.5,225=>0.5,226=>0.2,227=>1.,228=>0.5,229=>0.5,230=>0.5,231=>0.5,232=>0.5,234=>0.3,104=>0.3,134=>0.5,140=>0.3,163=>0.5,164=>0.5,176=>0.3,177=>0.8,185=>0.2,187=>0.2,189=>0.2,190=>0.2,191=>0.8,192=>0.3,193=>0.3,194=>0.3,195=>0.3,197=>0.3,198=>0.3,199=>0.4,201=>0.3,203=>0.8,204=>0.3,205=>0.3,207=>0.3,208=>0.3,209=>0.3,214=>0.1,_=>if dodge(code){0.}else{0.1}}}
 pub fn sequence(style:Style)->&'static[Spec]{match style{Style::Fist=>FIST,Style::Basic=>BASIC,Style::DualBasic=>DUAL_BASIC,Style::Axe=>AXE,Style::Sword=>SWORD,Style::DualSword=>DUAL_SWORD,Style::Greatsword=>GREATSWORD,Style::Greataxe=>GREATAXE,Style::Longsword=>LONGSWORD,Style::DualLongsword=>DUAL_LONGSWORD,Style::Spear=>SPEAR,Style::Dagger=>DAGGER,Style::Tachi=>TACHI,Style::Legendary=>LEGENDARY_SWORD,Style::Obsidian=>OBSIDIAN_SWORD,Style::DualObsidian=>DUAL_OBSIDIAN_SWORD,Style::Aegis=>AEGIS_HEROBRINE,Style::Blue=>BLUE_DEMON}}
-pub fn by_code(code:u8)->Option<Spec>{match code{81=>return Some(REAPER_HIM[0]),87=>return Some(REAPER_HIM[1]),135=>return Some(REAPER_HIM[2]),141=>return Some(REAPER_HIM[3]),147=>return Some(REAPER_HIM[4]),152=>return Some(REAPER_HIM_DASH),153=>return Some(REAPER_HIM_JUMP),158=>return Some(REAPER_HIM_EXTRA),159=>return Some(REAPER_SUMMON),12..=16=>return Some(GLAIVE_HIM[(code-12)as usize]),17=>return Some(GLAIVE_HIM_DASH),18=>return Some(GLAIVE_HIM_JUMP),19=>return Some(SLEDGE_HIM_JUMP),24..=28=>return Some(SLEDGE_HIM[(code-24)as usize]),29=>return Some(SLEDGE_HIM_DASH),62=>return Some(AEGIS_EXTRA),69=>return Some(SWORDSMAN_HIM[0]),74=>return Some(SWORDSMAN_HIM[1]),75=>return Some(SWORDSMAN_HIM[2]),79=>return Some(SWORDSMAN_HIM[3]),80=>return Some(SWORDSMAN_HIM[4]),93=>return Some(SWORDSMAN_HIM_EXTRA),99=>return Some(DUAL_SWORD_EXTRA),105=>return Some(SWORDSMAN_HIM_DASH),111=>return Some(SLEDGEHAMMER_HIM_EXTRA),117=>return Some(SWORDSMAN_HIM_JUMP),123=>return Some(DUAL_LONGSWORD_EXTRA),129=>return Some(GLAIVE_HIM_EXTRA),_=>{}}if special(code){return SPECIAL.get((code-220)as usize).copied()}if approach(code){return APPROACH.get((code-184)as usize).copied()}if kick(code){return KICKS.get((code-172)as usize).copied()}if dodge(code){return DODGES.get((code-178)as usize).copied()}let n=code.checked_sub(64)?;let style=match n/6{0=>Style::Fist,1=>Style::Basic,2=>Style::DualBasic,3=>Style::Axe,4=>Style::Sword,5=>Style::DualSword,6=>Style::Greatsword,7=>Style::Greataxe,8=>Style::Longsword,9=>Style::DualLongsword,10=>Style::Spear,11=>Style::Dagger,12=>Style::Tachi,13=>Style::Legendary,14=>Style::Obsidian,15=>Style::DualObsidian,16=>Style::Aegis,17=>Style::Blue,_=>return None};sequence(style).get((n%6)as usize).copied()}
+pub fn by_code(code:u16)->Option<Spec>{match code{NULL_ATTACK1..=NULL_ATTACK4=>return NULL_NORMAL.get((code-NULL_ATTACK1) as usize).copied(),NULL_DASH=>return Some(NULL_DASH_SPEC),NULL_JUMP=>return Some(NULL_JUMP_SPEC),_ if code>255=>return None,_=>{}}match code{81=>return Some(REAPER_HIM[0]),87=>return Some(REAPER_HIM[1]),135=>return Some(REAPER_HIM[2]),141=>return Some(REAPER_HIM[3]),147=>return Some(REAPER_HIM[4]),152=>return Some(REAPER_HIM_DASH),153=>return Some(REAPER_HIM_JUMP),158=>return Some(REAPER_HIM_EXTRA),159=>return Some(REAPER_SUMMON),12..=16=>return Some(GLAIVE_HIM[(code-12)as usize]),17=>return Some(GLAIVE_HIM_DASH),18=>return Some(GLAIVE_HIM_JUMP),19=>return Some(SLEDGE_HIM_JUMP),24..=28=>return Some(SLEDGE_HIM[(code-24)as usize]),29=>return Some(SLEDGE_HIM_DASH),62=>return Some(AEGIS_EXTRA),69=>return Some(SWORDSMAN_HIM[0]),74=>return Some(SWORDSMAN_HIM[1]),75=>return Some(SWORDSMAN_HIM[2]),79=>return Some(SWORDSMAN_HIM[3]),80=>return Some(SWORDSMAN_HIM[4]),93=>return Some(SWORDSMAN_HIM_EXTRA),99=>return Some(DUAL_SWORD_EXTRA),105=>return Some(SWORDSMAN_HIM_DASH),111=>return Some(SLEDGEHAMMER_HIM_EXTRA),117=>return Some(SWORDSMAN_HIM_JUMP),123=>return Some(DUAL_LONGSWORD_EXTRA),129=>return Some(GLAIVE_HIM_EXTRA),_=>{}}if special(code){return SPECIAL.get((code-220)as usize).copied()}if approach(code){return APPROACH.get((code-184)as usize).copied()}if kick(code){return KICKS.get((code-172)as usize).copied()}if dodge(code){return DODGES.get((code-178)as usize).copied()}let n=code.checked_sub(64)?;let style=match n/6{0=>Style::Fist,1=>Style::Basic,2=>Style::DualBasic,3=>Style::Axe,4=>Style::Sword,5=>Style::DualSword,6=>Style::Greatsword,7=>Style::Greataxe,8=>Style::Longsword,9=>Style::DualLongsword,10=>Style::Spear,11=>Style::Dagger,12=>Style::Tachi,13=>Style::Legendary,14=>Style::Obsidian,15=>Style::DualObsidian,16=>Style::Aegis,17=>Style::Blue,_=>return None};sequence(style).get((n%6)as usize).copied()}
 pub fn next(style:Style,index:u8)->Spec{let seq=sequence(style);seq[index as usize%seq.len()]}
 
 fn base(id:&str)->Style{
@@ -368,6 +389,7 @@ fn base(id:&str)->Style{
  }
 }
 pub fn classify(main:&str,off:&str,kind:&str)->Style{
+ if null_role(kind){return Style::Fist}
  if kind=="annoying_villagers_nclr:blue_demon"{return if base(main)==Style::Legendary{Style::Legendary}else{Style::Blue}}
  if kind=="annoying_villagers_nclr:aegis_herobrine"{return Style::Aegis}
  let a=base(main);let b=base(off);
@@ -533,4 +555,15 @@ pub fn locomotion_code(style:u8,limb:f32,speed:Option<f64>,movement_attr:f64,fla
  assert_eq!(locomotion_code(r,0.5,Some(0.15),0.3,2,false),Some((23,false)));
  assert_eq!(locomotion_code(r,0.5,Some(0.15),0.3,4,false),Some((27,false)));
  assert_eq!(locomotion_code(r,0.5,Some(0.15),0.3,16,false),None);
+}
+
+#[test]fn original_null_combat_profile_uses_extended_ids_and_exact_windows(){
+ let n=role_sequence(super::null_weapons::NULL,"",Style::Fist);
+ assert_eq!(n.iter().map(|s|(s.code,s.duration,s.windows.len())).collect::<Vec<_>>(),vec![(256,20,1),(257,22,2),(258,34,3),(259,40,5)]);
+ assert_eq!(n[0].windows[0].hands,LEFT);assert_eq!((n[3].windows[4].start,n[3].windows[4].end),(24,32));
+ assert_eq!(role_approach(super::null_weapons::NULL,"",Style::Fist,false).code,NULL_DASH);
+ assert_eq!(role_approach(super::null_weapons::NULL,"",Style::Fist,true).code,NULL_JUMP);
+ assert!(vertical(NULL_JUMP));assert!(!jump_on_start(NULL_JUMP));assert!(!special(NULL_ATTACK4));
+ assert_eq!(damage_multiplier(NULL_JUMP),2.5);assert_eq!(critical_chance(NULL_JUMP),0.8);assert_eq!(critical_chance(NULL_ATTACK4),0.2);
+ assert!(by_code(262).is_none());assert!(by_code(u16::MAX).is_none());
 }

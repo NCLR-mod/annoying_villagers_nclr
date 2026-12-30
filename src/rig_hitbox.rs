@@ -30,7 +30,7 @@ fn parent(a:Anchor)->(Option<Anchor>,V){
  RightLowerLeg=>(Some(RightLeg),[0.,6.,0.]),LeftLowerLeg=>(Some(LeftLeg),[0.,6.,0.])
  }
 }
-fn point(frame:Frame,code:u8,mut a:Anchor,local:V,at:V,dir:[f64;2],scale:f64)->V{
+fn point(frame:Frame,code:u16,mut a:Anchor,local:V,at:V,dir:[f64;2],scale:f64)->V{
  let body=frame.get(Anchor::Body);let mut p=mul(local,16.);
  loop{
   let (par,pivot)=parent(a);let pose=frame.get(a);p=rotate(p,pose.rot);
@@ -42,7 +42,7 @@ fn point(frame:Frame,code:u8,mut a:Anchor,local:V,at:V,dir:[f64;2],scale:f64)->V
  let v=mul([-p[0]/16.,1.5-p[1]/16.,-p[2]/16.],scale);
  [at[0]-dir[1]*v[0]+dir[0]*v[2],at[1]+v[1],at[2]+dir[0]*v[0]+dir[1]*v[2]]
 }
-fn world_box(code:u8,frame:Frame,c:&Collider,at:V,dir:[f64;2],scale:f64)->WorldBox{
+fn world_box(code:u16,frame:Frame,c:&Collider,at:V,dir:[f64;2],scale:f64)->WorldBox{
  let p=|v|point(frame,code,c.anchor,v,at,dir,scale);
  let center=p(c.center);
  let axes=std::array::from_fn(|i|{let mut v=c.center;v[i]+=1.;norm(sub(p(v),center))});
@@ -66,7 +66,7 @@ fn intersects(b:WorldBox,bounds:Bounds)->bool{
 }
 /// Exact source volumes, sampled at both half-tick edges of the live attack
 /// interval. The target box is inflated only a tiny amount for host interpolation.
-pub fn contact(code:u8,window:usize,age:f32,at:V,previous:V,forward:[f64;2],scale:f64,bounds:Bounds)->bool{
+pub fn contact(code:u16,window:usize,age:f32,at:V,previous:V,forward:[f64;2],scale:f64,bounds:Bounds)->bool{
  let n=forward[0].hypot(forward[1]);if !n.is_finite()||n<0.001||!scale.is_finite(){return false}
  let dir=[forward[0]/n,forward[1]/n];let scale=scale.clamp(0.3,4.);
  let mut bb=bounds;bb[0]=bb[0].map(|x|x-0.12);bb[1]=bb[1].map(|x|x+0.12);
@@ -170,9 +170,10 @@ pub fn predicts(spec:super::rig_combo::Spec,at:V,target:V,forward:[f64;2],scale:
     }
     pos=add(pos,d);pos[1]=pos[1].max(at[1]);
    }
+   if let Some(y)=rig_pose::vertical_offset(spec.code,age as f32){pos[1]=at[1]+y;}
    if super::rig_combo::jump_on_start(spec.code){pos[1]=(pos[1]+vy).max(at[1]);vy=(vy-0.08)*0.98;if pos[1]==at[1]&&vy<0.{vy=0.;}else if pos[1]>at[1]&&let Some(n)=super::rig_combo::descent_hook(spec.code,u64::from(age)){vy=vy.min(n);}}
   }
-  for (i,w) in spec.windows.iter().enumerate(){if (w.start..w.end).contains(&age)&&(super::rig_combo::reaper_code(spec.code)||matches!(spec.code,12..=19|24..=29|69|74|75|79|80|93|99|105|111|117|123|129)||w.end-w.start<=4||age==w.start||age==w.end-1||age==(w.start+w.end)/2)&&contact(spec.code,i,age as f32,pos,prev,forward,scale,bounds){return true}}
+  for (i,w) in spec.windows.iter().enumerate(){if (w.start..w.end).contains(&age)&&(super::rig_combo::null_code(spec.code)||super::rig_combo::reaper_code(spec.code)||matches!(spec.code,12..=19|24..=29|69|74|75|79|80|93|99|105|111|117|123|129)||w.end-w.start<=4||age==w.start||age==w.end-1||age==(w.start+w.end)/2)&&contact(spec.code,i,age as f32,pos,prev,forward,scale,bounds){return true}}
  }
  false
 }
@@ -185,7 +186,7 @@ pub fn predicts(spec:super::rig_combo::Spec,at:V,target:V,forward:[f64;2],scale:
  assert!(!intersects(b,[[0.6,0.9,-0.8],[0.8,1.1,-0.6]]));
 }
 #[test]fn every_authorized_damage_window_has_source_geometry(){
- for code in 1..=255{if let Some(s)=super::rig_combo::by_code(code){for i in 0..s.windows.len(){assert!(!data::colliders(code,i).is_empty(),"{code}/{i}");}}}
+ for code in 1..=261{if let Some(s)=super::rig_combo::by_code(code){for i in 0..s.windows.len(){assert!(!data::colliders(code,i).is_empty(),"{code}/{i}");}}}
  // No colliders for evasive animation.
  assert!(data::colliders(178,0).is_empty());
 }
@@ -249,5 +250,24 @@ pub fn predicts(spec:super::rig_combo::Spec,at:V,target:V,forward:[f64;2],scale:
    assert_eq!(c[0].anchor,Anchor::RightTool);assert_eq!(c[0].half,[0.29,0.21,0.91]);assert_eq!(c[0].center,[0.,0.,-0.82]);
    assert!(!contact(code,i,f32::from(w.end),[0.;3],[0.;3],[0.,1.],1.,[[-10.;3],[10.;3]]));
   }
+ }
+}
+
+#[test]fn source_null_elbows_have_every_contact_window(){
+ for code in 256..=261{
+  let s=super::rig_combo::by_code(code).unwrap();
+  let wide=[[-20.,-20.,-20.],[20.,20.,20.]];
+  for (i,w) in s.windows.iter().enumerate(){
+   assert!(!contact(code,i,f32::from(w.start)-1.,[0.;3],[0.;3],[0.,1.],1.,wide));
+   assert!(contact(code,i,f32::from(w.start),[0.;3],[0.;3],[0.,1.],1.,wide),"{code}/{i}");
+   assert!(!contact(code,i,f32::from(w.end),[0.;3],[0.;3],[0.,1.],1.,wide));
+   assert!(!contact(code,i,f32::from(w.start),[0.;3],[0.;3],[0.,1.],1.,[[40.;3],[42.;3]]));
+  }
+ }
+}
+#[test]fn null_attacks_can_contact_real_humanoid_bounds(){
+ for code in 256..=261{
+  let s=super::rig_combo::by_code(code).unwrap();
+  assert!([0.65,0.8,1.,1.25,1.5,1.8,2.1,2.4,2.7,3.].into_iter().any(|d|predicts(s,[0.;3],[0.,0.,d],[0.,1.],1.,[[-0.31,0.,d-0.31],[0.31,1.8,d+0.31]],0.65)),"{code}");
  }
 }

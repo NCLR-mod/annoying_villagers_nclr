@@ -17,9 +17,9 @@ impl Move{
   Self::Basic(0)=>&[(5,15)],Self::Basic(1)=>&[(10,13),(14,25)],Self::Basic(2)=>&[(10,20)],Self::Basic(3)=>&[(5,15)],Self::Basic(4)=>&[(15,25)],Self::Basic(5)=>&[(6,8),(8,10),(10,12),(12,14),(14,16),(16,18),(25,35)],
   Self::Sword(0)=>&[(12,20)],Self::Sword(1)=>&[(10,18)],Self::Sword(2)=>&[(9,19)],Self::Sword(3)=>&[(5,15)],Self::Sword(4)=>&[(3,15)],Self::SwordSpecial(0)=>&[(3,16)],Self::SwordSpecial(1)=>&[(2,6),(16,18),(19,25)],Self::SwordSpecial(2)=>&[(10,20)],Self::SwordUlt(0)=>&[(10,20)],Self::SwordUlt(1)=>&[(11,15)],
   Self::Throw(0)=>&[(4,6)],Self::Throw(1)|Self::LegendThrow=>&[(10,13),(14,16)],Self::Throw(2)=>&[(6,10),(10,14)],Self::Throw(3)=>&[(11,24)],Self::Throw(4)=>&[(15,25)],Self::Throw(5)=>&[(7,27)],Self::Throw(6)=>&[(7,9),(9,12)],Self::Dash=>&[(7,20)],Self::Jump=>&[(5,15),(18,25),(28,35)],Self::Spin=>&[],_=>&[]}}
- fn pose(self)->u8{match self{
-  Self::Basic(n)=>166+n,Self::Sword(n)=>142+n,Self::SwordSpecial(0)=>210,Self::SwordSpecial(1)=>211,Self::SwordSpecial(_)=>248,
-  Self::SwordUlt(0)=>233,Self::SwordUlt(_)=>249,Self::Throw(n)=>238+n,Self::Dash=>218,Self::Jump=>219,Self::Spin=>246,
+ fn pose(self)->u16{match self{
+  Self::Basic(n)=>166+u16::from(n),Self::Sword(n)=>142+u16::from(n),Self::SwordSpecial(0)=>210,Self::SwordSpecial(1)=>211,Self::SwordSpecial(_)=>248,
+  Self::SwordUlt(0)=>233,Self::SwordUlt(_)=>249,Self::Throw(n)=>238+u16::from(n),Self::Dash=>218,Self::Jump=>219,Self::Spin=>246,
   Self::Field=>237,Self::Thunder=>245,Self::LegendThrow=>247
  }}
  fn invulnerable(self)->bool{matches!(self,Self::Field|Self::Thunder|Self::SwordUlt(_)|Self::SwordSpecial(0|1))}

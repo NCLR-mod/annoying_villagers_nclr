@@ -7,16 +7,16 @@ const NS:&str="annoying_villagers_nclr";
 const PAYLOAD:&str="annoying_villagers_nclr:legendary_afterimage_v1";
 const LIMIT:usize=64;
 const LIFE:i64=20;
-pub fn invulnerable(code:u8)->bool{matches!(code,62|159|210|211|233|249)}
-pub fn ghost_frame(code:u8,age:u64)->bool{
+pub fn invulnerable(code:u16)->bool{matches!(code,62|159|210|211|233|249|super::rig_combo::NULL_JUMP)}
+pub fn ghost_frame(code:u16,age:u64)->bool{
  match code{210=>matches!(age,3|5|7|9|11),211=>matches!(age,3|5|7|9|11|13|15|17),_=>false}
 }
-pub fn slam_frame(code:u8,age:u64)->bool{code==211&&age==18}
+pub fn slam_frame(code:u16,age:u64)->bool{code==211&&age==18}
 // Authored heavy weapon ground-slam hooks, including the original extra
 // greatsword attack. Particle geometry remains the existing SDK adaptation.
 #[derive(Clone,Copy,Debug,PartialEq)]
 pub struct HeavySlam{pub offset:f64,pub particle_radius:f64,pub count:i32,pub spread:f64,pub fracture_radius:f64}
-pub fn heavy_slam_frame(code:u8,age:u64)->Option<HeavySlam>{
+pub fn heavy_slam_frame(code:u16,age:u64)->Option<HeavySlam>{
  match (code,age){
   (28,11)|(80,16)|(93,7)|(105,9)|(104,18)|(197,12)|(198,18)|(199,18)|(250,23)|(111,10)|(111,17)|(111,28)=>Some(HeavySlam{offset:1.4,particle_radius:0.7,count:35,spread:0.7,fracture_radius:2.0}),
   (26,15)=>Some(HeavySlam{offset:1.4,particle_radius:0.7,count:35,spread:0.7,fracture_radius:1.2}),
@@ -27,18 +27,18 @@ pub fn heavy_slam_frame(code:u8,age:u64)->Option<HeavySlam>{
  }
 }
 
-pub fn ult_ring_frame(code:u8,age:u64)->bool{code==233&&age==10}
-pub fn ult_awaken_frame(code:u8,age:u64)->bool{code==249&&age==11}
+pub fn ult_ring_frame(code:u16,age:u64)->bool{code==233&&age==10}
+pub fn ult_awaken_frame(code:u16,age:u64)->bool{code==249&&age==11}
 fn normal_damage(kind:&str)->bool{!matches!(kind,"minecraft:generic_kill"|"minecraft:out_of_world")}
 #[derive(Clone,Copy,PartialEq,Eq,Debug)]
-struct Identity{owner:u128,start:u64,code:u8}
+struct Identity{owner:u128,start:u64,code:u16}
 fn encode(v:&Identity)->Result<Compound,AttachmentError>{
- Ok(Compound::from([("owner".into(),Tag::String(format!("{:032x}",v.owner).as_str().into())),("start".into(),Tag::Long(v.start as i64)),("code".into(),Tag::Byte(v.code as i8))]))
+ Ok(Compound::from([("owner".into(),Tag::String(format!("{:032x}",v.owner).as_str().into())),("start".into(),Tag::Long(v.start as i64)),("code".into(),if v.code<=255{Tag::Byte(v.code as i8)}else{Tag::Int(i32::from(v.code))})]))
 }
 fn decode(v:&Compound)->Result<Identity,AttachmentError>{
  let owner=match v.get(&"owner".into()){Some(Tag::String(s))=>u128::from_str_radix(&s.to_string_lossy(),16).ok().filter(|u|*u!=0),_=>None}.ok_or(AttachmentError::Decode)?;
  let start=match v.get(&"start".into()){Some(Tag::Long(n)) if *n>=0=>*n as u64,_=>return Err(AttachmentError::Decode)};
- let code=match v.get(&"code".into()){Some(Tag::Byte(n)) if invulnerable(*n as u8)=>*n as u8,_=>return Err(AttachmentError::Decode)};
+ let code=match v.get(&"code".into()){Some(Tag::Byte(n))=>u16::from(*n as u8),Some(Tag::Int(n))=>u16::try_from(*n).map_err(|_|AttachmentError::Decode)?,_=>return Err(AttachmentError::Decode)};if !invulnerable(code){return Err(AttachmentError::Decode)}
  Ok(Identity{owner,start,code})
 }
 // A borrowed damage host cannot resolve arbitrary entity handles in WASM,
@@ -60,15 +60,15 @@ impl Protection{
  pub fn forget(&self,id:u32){if let Ok(mut b)=self.0.lock(){b.active.remove(&id);}}
  // A separate summon controller may stop only its own permit. A late
  // cancellation cannot remove another animation's immunity.
- pub fn owns(&self,h:&mut dyn ServerHost,o:EntityRef,owner:u128,start:u64,code:u8)->bool{
+ pub fn owns(&self,h:&mut dyn ServerHost,o:EntityRef,owner:u128,start:u64,code:u16)->bool{
   let identity=Identity{owner,start,code};
   if !self.0.lock().is_ok_and(|b|b.active.get(&o.id()).is_some_and(|p|p.identity==identity&&b.now>=start&&b.now<p.end)){return false}
   o.known_uuid(h)==Some(owner)&&MARK.get_existing(h,Holder::Entity(o.id())).ok().flatten()==Some(identity)
  }
- pub fn forget_matching(&self,id:u32,owner:u128,start:u64,code:u8){
+ pub fn forget_matching(&self,id:u32,owner:u128,start:u64,code:u16){
   if let Ok(mut b)=self.0.lock(){if b.active.get(&id).is_some_and(|p|p.identity==Identity{owner,start,code}){b.active.remove(&id);}}
  }
- pub fn stop_matching(&self,h:&mut dyn ServerHost,o:EntityRef,owner:u128,start:u64,code:u8){
+ pub fn stop_matching(&self,h:&mut dyn ServerHost,o:EntityRef,owner:u128,start:u64,code:u16){
   self.forget_matching(o.id(),owner,start,code);
   if o.known_uuid(h)!=Some(owner){return}
   let holder=Holder::Entity(o.id());let identity=Identity{owner,start,code};
@@ -86,7 +86,7 @@ impl Protection{
   let holder=Holder::Entity(o.id());
   if MARK.get_existing(h,holder).ok().flatten().is_some_and(|v|v.owner==owner){let _=MARK.remove(h,holder);}
  }
- pub fn begin(&self,h:&mut dyn ServerHost,o:EntityRef,kind:&str,code:u8,now:u64){
+ pub fn begin(&self,h:&mut dyn ServerHost,o:EntityRef,kind:&str,code:u16,now:u64){
   if !invulnerable(code){return}
   let Some(owner)=o.known_uuid(h).filter(|u|*u!=0)else{return};let Some(spec)=super::rig_combo::by_code(code)else{return};
   let identity=Identity{owner,start:now,code};let holder=Holder::Entity(o.id());
@@ -115,7 +115,7 @@ impl Ghost{
   for v in self.at{out.extend(v.to_le_bytes());}out.extend(self.yaw.to_le_bytes());out.extend(self.scale.to_le_bytes());out
  }
  fn decode(b:&[u8])->Option<Self>{
-  if b.len()!=71||b[2]>1||!ghost_frame(b[0],u64::from(b[1])){return None}
+  if b.len()!=71||b[2]>1||!ghost_frame(u16::from(b[0]),u64::from(b[1])){return None}
   let g=Self{code:b[0],frame:b[1],slim:b[2]==1,id:u32::from_le_bytes(b[3..7].try_into().ok()?),uuid:u128::from_le_bytes(b[7..23].try_into().ok()?),dim:u64::from_le_bytes(b[23..31].try_into().ok()?),tick:i64::from_le_bytes(b[31..39].try_into().ok()?),at:std::array::from_fn(|i|f64::from_le_bytes(b[39+i*8..47+i*8].try_into().unwrap())),yaw:f32::from_le_bytes(b[63..67].try_into().ok()?),scale:f32::from_le_bytes(b[67..71].try_into().ok()?)};
   if g.id==0||g.uuid==0||g.tick<0||g.at.iter().any(|v|!v.is_finite()||v.abs()>30_000_100.)||g.at[1].abs()>4096.||!g.yaw.is_finite()||!(0.3..=4.).contains(&g.scale){return None}
   Some(g)
@@ -130,7 +130,7 @@ impl Ghost{
 }
 #[derive(Clone,Copy)]struct Snapshot{ghost:Ghost,start:i64}
 impl Snapshot{fn alive(self,now:i64,dim:u64)->bool{self.ghost.dim==dim&&now>=self.start&&now-self.start<LIFE}}
-#[derive(Default)]pub struct Fx{ghosts:Mutex<Vec<Snapshot>>,dust:Mutex<Option<ParticleKey>>,totem:Mutex<Option<ParticleKey>>}
+#[derive(Default)]pub struct Fx{ghosts:Mutex<Vec<Snapshot>>,dust:Mutex<Option<ParticleKey>>,totem:Mutex<Option<ParticleKey>>,smoke:Mutex<Option<ParticleKey>>}
 impl IPayloadHandler for Fx{
  fn handle(&self,bytes:PayloadBytes,ctx:&mut dyn IPayloadContext)->Result<(),PayloadHandleError>{
   let Some(g)=Ghost::decode(&bytes.0)else{return Ok(())};
@@ -151,13 +151,22 @@ impl Fx{
   r.payload_handlers().registrar("1").optional().play_to_client(PayloadId(PAYLOAD.into()),Some(self.clone()));
   if let Ok(mut d)=self.dust.lock(){*d=Some(r.particle_key("minecraft:cloud"));}
   if let Ok(mut t)=self.totem.lock(){*t=Some(r.particle_key("minecraft:totem_of_undying"));}
+  if let Ok(mut s)=self.smoke.lock(){*s=Some(r.particle_key("minecraft:large_smoke"));}
+ }
+ pub fn null_jump_hook(&self,h:&mut dyn ServerHost,o:EntityRef,age:u64){
+  if matches!(age,7|10|11){let _=o.reset_fall_distance(h);}
+  if matches!(age,1|9){let _=o.play_sound(h,"minecraft:entity.firework_rocket.blast",1.,1.);let _=o.play_sound(h,"minecraft:entity.player.attack.sweep",0.8,1.);}
+  if age==11{let _=o.play_sound(h,"minecraft:entity.wither.shoot",1.,1.);let _=o.play_sound(h,"minecraft:entity.player.attack.strong",1.,1.);}
+  let (Some(l),Some(at),Some(key))=(o.level(h),o.position(h),self.smoke.lock().ok().and_then(|s|*s))else{return};
+  if age==9{let eye=o.eye_position(h).unwrap_or([at[0],at[1]+2.2,at[2]]);let _=l.send_particles(h,&ParticleOptions::simple(key),None,[eye[0],eye[1]+0.3,eye[2]],[0.35,0.25,0.35],0.12,24);}
+  if age==11{for i in 0..16{let a=i as f64*std::f64::consts::TAU/16.;let _=l.send_particles(h,&ParticleOptions::simple(key),None,[at[0]+a.cos()*0.65,at[1]+0.15,at[2]+a.sin()*0.65],[0.18,0.1,0.18],0.12,5);}}
  }
  pub fn clear(&self){if let Ok(mut v)=self.ghosts.lock(){v.clear();}}
- pub fn ghost(&self,h:&mut dyn ServerHost,o:EntityRef,kind:&str,code:u8,age:u64,scale:f64){
+ pub fn ghost(&self,h:&mut dyn ServerHost,o:EntityRef,kind:&str,code:u16,age:u64,scale:f64){
   if !ghost_frame(code,age){return}
   let (Some(uuid),Some(l),Some(at),Some(yaw))=(o.known_uuid(h),o.level(h),o.position(h),o.body_yaw(h))else{return};
   let Some(tick)=l.game_time(h)else{return};
-  let g=Ghost{code,frame:age as u8,id:o.id(),uuid,dim:dim_hash(l.dimension_id()),tick,at,yaw,scale:scale as f32,slim:matches!(kind,"annoying_villagers_nclr:alex"|"annoying_villagers_nclr:jev")};
+  let Ok(code)=u8::try_from(code)else{return};let g=Ghost{code,frame:age as u8,id:o.id(),uuid,dim:dim_hash(l.dimension_id()),tick,at,yaw,scale:scale as f32,slim:matches!(kind,"annoying_villagers_nclr:alex"|"annoying_villagers_nclr:jev")};
   let data=g.encode();if Ghost::decode(&data).is_none(){return}
   let id=PayloadId(PAYLOAD.into());for p in h.players().server_players().into_iter().take(16){
    if p.level(h)==Some(l)&&p.entity().position(h).is_some_and(|p|super::dist2(p,at)<=48.*48.){let _=p.send_payload(h,&id,PayloadBytes(data.clone()));}
@@ -186,7 +195,7 @@ impl Fx{
  pub fn reaper_slam(&self,h:&mut dyn ServerHost,o:EntityRef,at:V){
   self.impact_params(h,o,at,60,0.1,1.25,5.0);
  }
- pub fn heavy_slam(&self,h:&mut dyn ServerHost,o:EntityRef,code:u8,age:u64,at:V,facing:[f64;2],scale:f64,hook:HeavySlam){
+ pub fn heavy_slam(&self,h:&mut dyn ServerHost,o:EntityRef,code:u16,age:u64,at:V,facing:[f64;2],scale:f64,hook:HeavySlam){
    let Some(impact)=super::rig_pose::weapon_point(code,age as f32,false,at,facing,-hook.offset)else{return};
    let impact=std::array::from_fn(|i|at[i]+(impact[i]-at[i])*scale);
    // Source custom particle interprets spread as a parameter; native cloud
@@ -223,7 +232,7 @@ impl Fx{
     if capacity.saturating_sub(q.len())<60{break}
     let fade=(1.-((now-snapshot.start)as f64+f64::from(e.view.partial_tick))/LIFE as f64).clamp(0.,1.);
     let color=((fade*255.)as u32)<<24|0xffffff;
-    if let Some(cubes)=super::rig_pose::ghost_cubes(g.code,f32::from(g.frame),g.at,f64::from(g.yaw),f64::from(g.scale),g.slim){
+    if let Some(cubes)=super::rig_pose::ghost_cubes(u16::from(g.code),f32::from(g.frame),g.at,f64::from(g.yaw),f64::from(g.scale),g.slim){
      for c in cubes{for indices in [[0,1,3,2],[4,6,7,5],[0,4,5,1],[2,3,7,6],[0,2,6,4],[1,5,7,3]]{
       q.push(WorldQuad::new(indices.map(|i|c[i]),color,WorldDepth::Tested));
      }}
@@ -325,4 +334,14 @@ mod tests{
  assert!(invulnerable(62));let identity=Identity{owner:42,start:100,code:62};assert_eq!(decode(&encode(&identity).unwrap()),Ok(identity));
  let p=Permit{identity,kind:"aegis".into(),end:133};assert!(p.active(132,"aegis","minecraft:mob_attack",Some(identity)));assert!(!p.active(133,"aegis","minecraft:mob_attack",Some(identity)));assert!(!p.active(110,"aegis","minecraft:generic_kill",Some(identity)));
  assert_eq!((0..70).filter(|t|heavy_slam_frame(217,*t).is_some()).collect::<Vec<_>>(),[18]);let h=heavy_slam_frame(217,18).unwrap();assert_eq!((h.count,h.fracture_radius),(50,3.5));
+}
+#[test]fn extended_null_jump_immunity_attachment_preserves_legacy_bytes(){
+ let old=Identity{owner:42,start:100,code:62};let extended=Identity{code:261,..old};
+ let a=encode(&old).unwrap();let b=encode(&extended).unwrap();
+ assert_eq!(a.get(&"code".into()),Some(&Tag::Byte(62)));
+ assert_eq!(b.get(&"code".into()),Some(&Tag::Int(261)));
+ assert_eq!(decode(&a),Ok(old));assert_eq!(decode(&b),Ok(extended));
+ let p=Permit{identity:extended,kind:super::null_weapons::NULL.into(),end:130};
+ assert!(p.active(129,super::null_weapons::NULL,"minecraft:mob_attack",Some(extended)));
+ assert!(!p.active(130,super::null_weapons::NULL,"minecraft:mob_attack",Some(extended)));
 }

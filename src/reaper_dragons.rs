@@ -65,7 +65,7 @@ struct Slot{uuid:Option<u128>,entity_id:Option<u32>,missing:i64,rise:i64,beam:i6
 // until the entire animation ends, independently of the 5-tick dragon AI.
 #[derive(Clone,Copy,Debug,PartialEq)]
 struct Summon{role:usize,start:u64,pose_start:i64,level:LevelRef,fired:bool,forward:[f64;2]}
-const SUMMON_CODE:u8=159;
+const SUMMON_CODE:u16=159;
 const SUMMON_HOOK:u64=22;
 const SUMMON_DURATION:u64=58;
 fn summon_hook(start:u64,now:u64,fired:bool)->bool{!fired&&now.checked_sub(start)==Some(SUMMON_HOOK)}

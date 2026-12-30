@@ -89,7 +89,7 @@ impl BlueSauces{
         if tick%5!=0{return;}
         let (owners,actors)=self.state.lock().map(|s|(s.owners.clone(),s.actors.clone())).unwrap_or_default();let mut keep=HashMap::new();let mut live_actors=HashMap::new();let mut creates=0;
         for (id,l) in actors{let Some(a)=resolve(h,l)else{continue;};let Some((r,u))=member(h,a)else{continue;};
-            if escaping(h,a){if tick%40==0{super::poses::send(h,a,super::poses::SAUCE_BBQ+r as u8);}if let (Some(level),Some(at),Some(m))=(a.level(h),a.position(h),h.mob(a)){
+            if escaping(h,a){if tick%40==0{super::poses::send(h,a,super::poses::SAUCE_BBQ+r as u16);}if let (Some(level),Some(at),Some(m))=(a.level(h),a.position(h),h.mob(a)){
                     let nearest=h.players().server_players().into_iter().filter(|p|p.level(h)==Some(level)&&matches!(p.game_mode(h),Some(GameMode::Survival|GameMode::Adventure))).filter_map(|p|p.entity().position(h)).min_by(|p,q|super::dist2(at,*p).total_cmp(&super::dist2(at,*q)));
                     if let Some(p)=nearest.filter(|p|super::dist2(at,*p)<=576.){let dx=at[0]-p[0];let dz=at[2]-p[2];let n=dx.hypot(dz).max(0.1);let q=[at[0]+dx/n*10.,at[1],at[2]+dz/n*10.];let _=m.move_to(h,q,1.55);}else{let _=m.stop(h);}
                 }}else if super::null_weapons::retired(h,u)||h.entity_by_uuid(EntityUuid(u)).is_some_and(|e|claims(h,e)[r]!=Some(id)){let _=a.discard(h);continue;}live_actors.insert(id,l);
@@ -104,7 +104,7 @@ impl BlueSauces{
                 let allow=(r==0&&form<=1)||full;
                 if a.is_none()&&allow&&!owner_has(h,e,&flag)&&creates<2&&(cs[r].is_none()||now>=slot.missing){if let Some(id)=spawn(h,e,u,r,full){let _=e.add_tag(h,&flag);a=known(h,u,r,Some(id));creates+=1;}}
                 let Some(a)=a else{continue;};slot.missing=now+200;if allow&&!owner_has(h,e,&flag){if e.add_tag(h,&flag)&&full&&r==0{let _=e.remove_tag(h,"av_saved_by_bbq");}}
-                if tick%40==0{super::poses::send(h,a,super::poses::SAUCE_BBQ+r as u8);}
+                if tick%40==0{super::poses::send(h,a,super::poses::SAUCE_BBQ+r as u16);}
                 let (Some(m),Some(p))=(h.mob(a),a.position(h))else{continue;};
                 if a.level(h)!=Some(l){let _=a.discard(h);continue;}
                 if form==2||form==4||b.leave-now<40{

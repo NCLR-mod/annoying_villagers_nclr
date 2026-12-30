@@ -8,62 +8,64 @@ use std::{
 };
 const ID: &str = "annoying_villagers_nclr:combat_pose";
 const ID_V2:&str="annoying_villagers_nclr:combat_pose_v2";
-pub const CLEAR:u8=0;
-pub const BOW_RELEASE_MAIN:u8=6;
-pub const BOW_RELEASE_OFF:u8=7;
-pub const BOW_MAIN:u8=8;
-pub const BOW_OFF:u8=9;
-pub const NULL_SPIN:u8=10;
-pub const NULL_STRIKE:u8=11;
-pub const SAUCE_BBQ:u8=20;
-pub const SAUCE_HONEY:u8=21;
-pub const SAUCE_SOY:u8=22;
-pub const SAUCE_ONION:u8=23;
-pub const BLUE_THROW_MAIN:u8=30;
-pub const BLUE_THROW_OFF:u8=31;
-pub const BLUE_THROW_BOTH:u8=32;
-pub const BLUE_BEAM:u8=33;
-pub const BLUE_ULT:u8=34;
-pub const BLUE_TRANSFORM:u8=35;
-pub const BLUE_DEATH:u8=36;
-pub const KNOCKED:u8=37;
-pub const WARDEN_BITE:u8=38;
-pub const WARDEN_BURROW:u8=39;
-pub const ARMS_ONE:u8=40;
-pub const ARMS_TWO:u8=41;
-pub const ARMS_THREE:u8=42;
-pub const ARMS_RUN:u8=43;
-pub const ARMS_AIR:u8=44;
-pub const ARMS_GUARD_START:u8=45;
-pub const ARMS_GUARD:u8=46;
-pub const ARMS_FINISH:u8=47;
-pub const STUN_BACK:u8=48;
-pub const STUN_LEFT:u8=49;
-pub const STUN_RIGHT:u8=50;
-pub const STUN_DOWN:u8=51;
-pub const NULL_CHARGE:u8=52;
-pub const NULL_SUMMON:u8=63; // previously unused action code, source NULL_EXTRA_ULT
-pub const NULL_RELEASE:u8=165; // last unused action code, source NULL_EXTRA_ATTACK
-pub const STUN_FLINCH:u8=53;
-pub const ROD_CAST:u8=54;
+const ID_V3:&str="annoying_villagers_nclr:combat_pose_v3";
+pub const CLEAR:u16=0;
+pub const BOW_RELEASE_MAIN:u16=6;
+pub const BOW_RELEASE_OFF:u16=7;
+pub const BOW_MAIN:u16=8;
+pub const BOW_OFF:u16=9;
+pub const NULL_SPIN:u16=10;
+pub const NULL_STRIKE:u16=11;
+pub const SAUCE_BBQ:u16=20;
+pub const SAUCE_HONEY:u16=21;
+pub const SAUCE_SOY:u16=22;
+pub const SAUCE_ONION:u16=23;
+pub const BLUE_THROW_MAIN:u16=30;
+pub const BLUE_THROW_OFF:u16=31;
+pub const BLUE_THROW_BOTH:u16=32;
+pub const BLUE_BEAM:u16=33;
+pub const BLUE_ULT:u16=34;
+pub const BLUE_TRANSFORM:u16=35;
+pub const BLUE_DEATH:u16=36;
+pub const KNOCKED:u16=37;
+pub const WARDEN_BITE:u16=38;
+pub const WARDEN_BURROW:u16=39;
+pub const ARMS_ONE:u16=40;
+pub const ARMS_TWO:u16=41;
+pub const ARMS_THREE:u16=42;
+pub const ARMS_RUN:u16=43;
+pub const ARMS_AIR:u16=44;
+pub const ARMS_GUARD_START:u16=45;
+pub const ARMS_GUARD:u16=46;
+pub const ARMS_FINISH:u16=47;
+pub const STUN_BACK:u16=48;
+pub const STUN_LEFT:u16=49;
+pub const STUN_RIGHT:u16=50;
+pub const STUN_DOWN:u16=51;
+pub const NULL_CHARGE:u16=52;
+pub const NULL_SUMMON:u16=63; // previously unused action code, source NULL_EXTRA_ULT
+pub const NULL_RELEASE:u16=165; // last unused action code, source NULL_EXTRA_ATTACK
+pub const STUN_FLINCH:u16=53;
+pub const ROD_CAST:u16=54;
 // Authored hit/knockdown/landing clips; free wire codes below combo range.
-pub const STUN_DOWN_BACK:u8=55;
-pub const STUN_DOWN_LEFT:u8=56;
-pub const STUN_DOWN_RIGHT:u8=57;
-pub const STUN_SUPER:u8=58;
-pub const STUN_LANDING:u8=59;
-pub const STUN_WAKE_LEFT:u8=60;
-pub const STUN_WAKE_RIGHT:u8=61;
-pub fn authored_reaction(code:u8)->bool{matches!(code,STUN_BACK|STUN_LEFT|STUN_RIGHT|STUN_DOWN|STUN_DOWN_BACK|STUN_DOWN_LEFT|STUN_DOWN_RIGHT|STUN_SUPER|STUN_LANDING|STUN_WAKE_LEFT|STUN_WAKE_RIGHT)}
-pub const EAT: u8 = 3;
-pub const PARRY: u8 = 4;
-pub const PEARL: u8 = 5;
-pub const BLOCK: u8 = 1;
-pub const STRIKE: u8 = 2;
+pub const STUN_DOWN_BACK:u16=55;
+pub const STUN_DOWN_LEFT:u16=56;
+pub const STUN_DOWN_RIGHT:u16=57;
+pub const STUN_SUPER:u16=58;
+pub const STUN_LANDING:u16=59;
+pub const STUN_WAKE_LEFT:u16=60;
+pub const STUN_WAKE_RIGHT:u16=61;
+pub fn authored_reaction(code:u16)->bool{matches!(code,STUN_BACK|STUN_LEFT|STUN_RIGHT|STUN_DOWN|STUN_DOWN_BACK|STUN_DOWN_LEFT|STUN_DOWN_RIGHT|STUN_SUPER|STUN_LANDING|STUN_WAKE_LEFT|STUN_WAKE_RIGHT)}
+pub const EAT: u16 = 3;
+pub const PARRY: u16 = 4;
+pub const PEARL: u16 = 5;
+pub const BLOCK: u16 = 1;
+pub const STRIKE: u16 = 2;
 // The old five-byte packet remains readable. V2 identifies the actual actor
 // and dimension and carries a monotonically ordered action plus its elapsed
 // server frame. A correction never restarts the same action at frame zero.
-const FRAME_LEN:usize=39;
+const FRAME_LEN_V2:usize=39;
+const FRAME_LEN_V3:usize=40;
 const MAX_POSES:usize=128;
 const VIEWERS:usize=32;
 const SYNC_ACTORS:usize=16;
@@ -74,13 +76,15 @@ const CLIENT_RETENTION:i64=160;
 #[derive(Clone,Copy,Debug,PartialEq,Eq)]
 struct Stamp{uuid:u128,dimension:u64,seq:u64,elapsed:u16}
 #[derive(Clone,Copy,Debug,PartialEq,Eq)]
-struct Packet{id:u32,action:u8,stamp:Option<Stamp>}
+struct Packet{id:u32,action:u16,stamp:Option<Stamp>,wire:Wire}
+#[derive(Clone,Copy,Debug,PartialEq,Eq)]
+enum Wire{Legacy,V2,V3}
 #[derive(Clone,Copy,Debug)]
-struct ClientFrame{stamp:Option<Stamp>,dimension:u64,action:u8,start:i64,received:i64}
+struct ClientFrame{stamp:Option<Stamp>,dimension:u64,action:u16,start:i64,received:i64,wire:Wire}
 #[derive(Default)]
 pub struct Poses(Mutex<HashMap<u32,ClientFrame>>);
 
-fn duration(action:u8)->Option<i64>{
+fn duration(action:u16)->Option<i64>{
     if let Some(spec)=super::rig_combo::by_code(action){return Some(i64::from(spec.duration));}
     Some(match action{
         EAT=>32,BOW_RELEASE_MAIN|BOW_RELEASE_OFF=>2,BOW_MAIN|BOW_OFF=>22,NULL_SPIN=>100,NULL_STRIKE=>14,
@@ -93,42 +97,59 @@ fn duration(action:u8)->Option<i64>{
         ROD_CAST=>10,CLEAR=>0,BLOCK|PARRY=>10,STRIKE|PEARL=>7,_=>return None,
     })
 }
-fn active(start:i64,now:i64,action:u8)->Option<(u8,i32)>{
+fn active(start:i64,now:i64,action:u16)->Option<(u16,i32)>{
     let elapsed=now.checked_sub(start)?;
     (0..duration(action)?).contains(&elapsed).then_some((action,elapsed as i32))
 }
-fn guard(action:u8)->bool{matches!(action,BLOCK|PARRY)}
-fn guard_may_replace(old:u8,old_active:bool,new:u8)->bool{
+fn guard(action:u16)->bool{matches!(action,BLOCK|PARRY)}
+fn guard_may_replace(old:u16,old_active:bool,new:u16)->bool{
     !guard(new)||!old_active||guard(old)
 }
 fn dimension_hash(s:&str)->u64{
     s.bytes().fold(14695981039346656037u64,|h,b|(h^u64::from(b)).wrapping_mul(1099511628211))
 }
 fn decode(bytes:&[u8])->Option<Packet>{
-    if bytes.len()!=5&&bytes.len()!=FRAME_LEN{return None}
-    let id=u32::from_le_bytes(bytes[..4].try_into().ok()?);let action=bytes[4];
+    let (wire,offset)=match bytes.len(){5=>(Wire::Legacy,5),FRAME_LEN_V2=>(Wire::V2,5),FRAME_LEN_V3=>(Wire::V3,6),_=>return None};
+    let id=u32::from_le_bytes(bytes[..4].try_into().ok()?);
+    let action=if wire==Wire::V3{u16::from_le_bytes(bytes[4..6].try_into().ok()?)}else{u16::from(bytes[4])};
     let total=duration(action)?;
     if id==0{return None}
-    let stamp=if bytes.len()==FRAME_LEN{
+    let stamp=if wire!=Wire::Legacy{
         let stamp=Stamp{
-            uuid:u128::from_le_bytes(bytes[5..21].try_into().ok()?),
-            dimension:u64::from_le_bytes(bytes[21..29].try_into().ok()?),
-            seq:u64::from_le_bytes(bytes[29..37].try_into().ok()?),
-            elapsed:u16::from_le_bytes(bytes[37..39].try_into().ok()?),
+            uuid:u128::from_le_bytes(bytes[offset..offset+16].try_into().ok()?),
+            dimension:u64::from_le_bytes(bytes[offset+16..offset+24].try_into().ok()?),
+            seq:u64::from_le_bytes(bytes[offset+24..offset+32].try_into().ok()?),
+            elapsed:u16::from_le_bytes(bytes[offset+32..offset+34].try_into().ok()?),
         };
         if stamp.uuid==0||stamp.seq==0||if action==CLEAR{stamp.elapsed!=0}else{i64::from(stamp.elapsed)>=total}{return None}
         Some(stamp)
     }else{None};
-    Some(Packet{id,action,stamp})
+    Some(Packet{id,action,stamp,wire})
 }
-fn encode(packet:Packet)->Vec<u8>{
-    let mut b=Vec::with_capacity(if packet.stamp.is_some(){FRAME_LEN}else{5});
-    b.extend_from_slice(&packet.id.to_le_bytes());b.push(packet.action);
+fn encode(packet:Packet)->Option<Vec<u8>>{
+    let len=match packet.wire{Wire::Legacy=>5,Wire::V2=>FRAME_LEN_V2,Wire::V3=>FRAME_LEN_V3};
+    if (packet.wire==Wire::Legacy)!=packet.stamp.is_none(){return None}
+    let mut b=Vec::with_capacity(len);
+    b.extend_from_slice(&packet.id.to_le_bytes());
+    if packet.wire==Wire::V3{b.extend_from_slice(&packet.action.to_le_bytes());}
+    else{b.push(u8::try_from(packet.action).ok()?);}
     if let Some(s)=packet.stamp{
         b.extend_from_slice(&s.uuid.to_le_bytes());b.extend_from_slice(&s.dimension.to_le_bytes());
         b.extend_from_slice(&s.seq.to_le_bytes());b.extend_from_slice(&s.elapsed.to_le_bytes());
     }
-    b
+    Some(b)
+}
+// V1/V2 cannot represent extended actions. Send a clear, never truncate,
+// alias, or misrepresent an old action. A later V3 frame may upgrade that
+// same-sequence compatibility clear if a transient send error recovers.
+fn old_wire(packet:Packet,wire:Wire)->Packet{
+    let mut old=Packet{wire,..packet};
+    if packet.action>u16::from(u8::MAX){
+        old.action=CLEAR;
+        old.stamp=old.stamp.map(|s|Stamp{elapsed:0,..s});
+    }
+    if wire==Wire::Legacy{old.stamp=None;}
+    old
 }
 fn accept_frame(old:Option<ClientFrame>,packet:Packet,now:i64,dim:u64)->Option<ClientFrame>{
     if packet.stamp.is_some_and(|s|s.dimension!=dim){return None}
@@ -138,11 +159,15 @@ fn accept_frame(old:Option<ClientFrame>,packet:Packet,now:i64,dim:u64)->Option<C
             (Some(a),Some(b))=>{
                 if b.seq<a.seq{return None}
                 if b.seq==a.seq{
-                    if a.uuid!=b.uuid||a.dimension!=b.dimension||previous.action!=packet.action{return None}
+                    if a.uuid!=b.uuid||a.dimension!=b.dimension{return None}
+                    if previous.action!=packet.action{
+                        let upgrade=previous.wire==Wire::V2&&packet.wire==Wire::V3&&previous.action==CLEAR&&packet.action>u16::from(u8::MAX);
+                        if !upgrade{return None}
+                    }
                     // A duplicate or a delayed correction cannot rewind the
                     // local animation or resurrect a completed clip.
                     return Some(ClientFrame{stamp:Some(b),dimension:dim,action:packet.action,
-                        start:previous.start.min(start),received:now});
+                        start:previous.start.min(start),received:now,wire:if previous.wire==Wire::V3{Wire::V3}else{packet.wire}});
                 }
             }
             (Some(_),None)=>return None, // no legacy overwrite of a V2 action or clear
@@ -150,7 +175,7 @@ fn accept_frame(old:Option<ClientFrame>,packet:Packet,now:i64,dim:u64)->Option<C
             (None,Some(_))=>{}
         }
     }
-    Some(ClientFrame{stamp:packet.stamp,dimension:dim,action:packet.action,start,received:now})
+    Some(ClientFrame{stamp:packet.stamp,dimension:dim,action:packet.action,start,received:now,wire:packet.wire})
 }
 impl IPayloadHandler for Poses{
     fn handle(&self,bytes:PayloadBytes,ctx:&mut dyn IPayloadContext)->Result<(),PayloadHandleError>{
@@ -180,9 +205,10 @@ impl Poses{
         // An older peer cannot acknowledge the separately negotiated V2 ID.
         r.payload_handlers().registrar("1").optional().play_to_client(PayloadId(ID.into()),Some(self.clone()));
         r.payload_handlers().registrar("1").optional().play_to_client(PayloadId(ID_V2.into()),Some(self.clone()));
+        r.payload_handlers().registrar("1").optional().play_to_client(PayloadId(ID_V3.into()),Some(self.clone()));
     }
     pub fn clear(&self){if let Ok(mut map)=self.0.lock(){map.clear();}}
-    pub fn read(&self,host:&dyn ClientHost,e:EntityRef)->Option<(u8,i32)>{
+    pub fn read(&self,host:&dyn ClientHost,e:EntityRef)->Option<(u16,i32)>{
         let frame=*self.0.lock().ok()?.get(&e.id())?;
         let level=e.level(host)?;
         if frame.dimension!=dimension_hash(level.dimension_id())
@@ -192,7 +218,7 @@ impl Poses{
 }
 #[derive(Clone)]
 struct ServerPose{
-    uuid:u128,level:LevelRef,action:u8,start:i64,seq:u64,seen:Vec<u128>,legacy:Vec<u128>,last_sync:i64,view_cursor:usize,
+    uuid:u128,level:LevelRef,action:u16,start:i64,seq:u64,seen:Vec<u128>,legacy:Vec<u128>,last_sync:i64,view_cursor:usize,
 }
 #[derive(Default)]
 struct ServerPoses{
@@ -200,33 +226,37 @@ struct ServerPoses{
 }
 static SERVER:LazyLock<Mutex<ServerPoses>>=LazyLock::new(||Mutex::new(ServerPoses::default()));
 // Read the current authoritative pose, including its actual start time.
-pub fn server_pose(host:&dyn ServerHost,e:EntityRef)->Option<(u8,i64)>{
+pub fn server_pose(host:&dyn ServerHost,e:EntityRef)->Option<(u16,i64)>{
  let level=e.level(host)?;let now=level.game_time(host)?;let uuid=e.known_uuid(host)?;
  let state=SERVER.lock().ok()?;let p=state.frames.get(&e.id())?;
  (p.uuid==uuid&&p.level==level&&active(p.start,now,p.action).is_some()).then_some((p.action,p.start))
 }
 pub fn reset_server(){if let Ok(mut state)=SERVER.lock(){*state=ServerPoses::default();}}
 fn packet_for(id:u32,pose:&ServerPose,elapsed:u16)->Packet{
-    Packet{id,action:pose.action,stamp:Some(Stamp{uuid:pose.uuid,dimension:dimension_hash(pose.level.dimension_id()),seq:pose.seq,elapsed})}
+    Packet{id,action:pose.action,stamp:Some(Stamp{uuid:pose.uuid,dimension:dimension_hash(pose.level.dimension_id()),seq:pose.seq,elapsed}),wire:Wire::V3}
 }
 fn nearby(at:[f64;3],other:[f64;3])->bool{super::dist2(at,other)<=48.*48.}
 fn viewers(host:&dyn ServerHost)->Vec<(PlayerRef,u128,LevelRef,[f64;3])>{
     host.players().server_players().into_iter().take(VIEWERS).filter_map(|p|Some((p,p.uuid(),p.level(host)?,p.entity().position(host)?))).collect()
 }
-fn publish_v2(host:&mut dyn ServerHost,p:PlayerRef,packet:Packet)->bool{
-    p.send_payload(host,&PayloadId(ID_V2.into()),PayloadBytes(encode(packet))).is_ok()
+fn publish_stamped(host:&mut dyn ServerHost,p:PlayerRef,packet:Packet)->bool{
+    if let Some(bytes)=encode(Packet{wire:Wire::V3,..packet}){
+        if p.send_payload(host,&PayloadId(ID_V3.into()),PayloadBytes(bytes)).is_ok(){return true}
+    }
+    let old=old_wire(packet,Wire::V2);
+    encode(old).is_some_and(|b|p.send_payload(host,&PayloadId(ID_V2.into()),PayloadBytes(b)).is_ok())
 }
 fn publish_initial(host:&mut dyn ServerHost,p:PlayerRef,packet:Packet)->Option<bool>{
-    if publish_v2(host,p,packet){return Some(true)}
-    // Compatibility fallback only at the initial action/clear. Sending a
-    // five-byte resync halfway through would restart an old client's clip.
-    let legacy=Packet{stamp:None,..packet};
-    p.send_payload(host,&PayloadId(ID.into()),PayloadBytes(encode(legacy))).is_ok().then_some(false)
+    if publish_stamped(host,p,packet){return Some(true)}
+    // A legacy-only peer receives the initial action or clear; no mid-clip
+    // correction can restart its pose clock.
+    let old=old_wire(packet,Wire::Legacy);
+    encode(old).is_some_and(|b|p.send_payload(host,&PayloadId(ID.into()),PayloadBytes(b)).is_ok()).then_some(false)
 }
 /// A guard impact still plays the real clash sound and particles. Its
 /// cosmetic guard pose is low priority: it must not hide a source attack,
 /// rod cast, stun, transformation or other authored move mid-contact.
-pub fn send(host:&mut dyn ServerHost,e:EntityRef,action:u8){
+pub fn send(host:&mut dyn ServerHost,e:EntityRef,action:u16){
     if duration(action).is_none(){return}
     let (Some(level),Some(at))=(e.level(host),e.position(host))else{return};
     let Some(now)=level.game_time(host)else{return};
@@ -302,7 +332,7 @@ pub fn sync_server(host:&mut dyn ServerHost,tick:u64){
                 if new_only==already{continue}
                 allowance-=1;budget-=1;
                 if !new_only{attempted_correction=true;}
-                if publish_v2(host,p,packet)&&!seen.contains(&u){seen.push(u);}
+                if publish_stamped(host,p,packet)&&!seen.contains(&u){seen.push(u);}
             }
         }
         // Peers that negotiated only the legacy channel are not sent mid-clip
@@ -318,15 +348,15 @@ pub fn sync_server(host:&mut dyn ServerHost,tick:u64){
 }
 #[cfg(test)]mod tests{
     use super::*;
-    fn packet(action:u8,seq:u64,elapsed:u16)->Packet{Packet{id:12,action,stamp:Some(Stamp{uuid:7,dimension:9,seq,elapsed})}}
+    fn packet(action:u16,seq:u64,elapsed:u16)->Packet{Packet{id:12,action,stamp:Some(Stamp{uuid:7,dimension:9,seq,elapsed}),wire:if action>255{Wire::V3}else{Wire::V2}}}
     #[test]fn bounded_legacy_and_v2_packets(){
-        let old=decode(&[1,1,0,0,BLOCK]).unwrap();
+        let old=decode(&[1,1,0,0,BLOCK as u8]).unwrap();
         assert_eq!((old.id,old.action,old.stamp),(257,BLOCK,None));
-        assert_eq!(decode(&encode(packet(70,1,3))),Some(packet(70,1,3)));
-        assert_eq!(decode(&encode(packet(CLEAR,2,0))),Some(packet(CLEAR,2,0)));
-        assert!(decode(&encode(packet(CLEAR,2,1))).is_none());
-        assert!(decode(&encode(packet(70,0,1))).is_none());
-        assert!(decode(&encode(packet(70,1,999))).is_none());
+        assert_eq!(decode(&encode(packet(70,1,3)).unwrap()),Some(packet(70,1,3)));
+        assert_eq!(decode(&encode(packet(CLEAR,2,0)).unwrap()),Some(packet(CLEAR,2,0)));
+        assert!(decode(&encode(packet(CLEAR,2,1)).unwrap()).is_none());
+        assert!(decode(&encode(packet(70,0,1)).unwrap()).is_none());
+        assert!(decode(&encode(packet(70,1,999)).unwrap()).is_none());
         assert!(decode(&[0;4]).is_none());assert!(decode(&[0;5]).is_none());
         assert!(active(10,11,BOW_RELEASE_OFF).is_some());assert!(active(10,12,BOW_RELEASE_OFF).is_none());
         assert!(active(10,31,BOW_OFF).is_some());assert!(active(10,32,BOW_OFF).is_none());
@@ -353,7 +383,7 @@ pub fn sync_server(host:&mut dyn ServerHost,tick:u64){
         let empty=accept_frame(Some(frame),packet(CLEAR,2,0),108,9).unwrap();
         assert!(active(empty.start,108,empty.action).is_none());
         assert!(accept_frame(Some(empty),packet(70,1,5),109,9).is_none());
-        assert!(accept_frame(Some(empty),Packet{id:12,action:PARRY,stamp:None},109,9).is_none());
+        assert!(accept_frame(Some(empty),Packet{id:12,action:PARRY,stamp:None,wire:Wire::Legacy},109,9).is_none());
         assert!(accept_frame(Some(empty),packet(71,3,0),109,9).is_some());
     }
     #[test]fn same_sequence_must_keep_uuid_dimension_and_action(){
@@ -372,9 +402,31 @@ pub fn sync_server(host:&mut dyn ServerHost,tick:u64){
  for (code,ticks) in [(STUN_BACK,21),(STUN_LEFT,19),(STUN_RIGHT,17),(STUN_DOWN,78),(STUN_DOWN_BACK,47),(STUN_DOWN_LEFT,78),(STUN_DOWN_RIGHT,78),(STUN_SUPER,50),(STUN_LANDING,17),(STUN_WAKE_LEFT,12),(STUN_WAKE_RIGHT,12)]{
   assert!(authored_reaction(code));assert_eq!(duration(code),Some(ticks));
   let stamp=Stamp{uuid:10,dimension:20,seq:30,elapsed:(ticks-1)as u16};
-  let packet=Packet{id:1,action:code,stamp:Some(stamp)};
-  assert_eq!(decode(&encode(packet)),Some(packet));
+  let packet=Packet{id:1,action:code,stamp:Some(stamp),wire:Wire::V2};
+  assert_eq!(decode(&encode(packet).unwrap()),Some(packet));
   let too_late=Packet{stamp:Some(Stamp{elapsed:ticks as u16,..stamp}),..packet};
-  assert!(decode(&encode(too_late)).is_none());
+  assert!(decode(&encode(too_late).unwrap()).is_none());
  }
+}
+
+#[test]fn v3_extended_action_is_not_truncated_and_v1_v2_remain_exact(){
+ let stamp=Stamp{uuid:7,dimension:9,seq:5,elapsed:3};
+ let p=Packet{id:12,action:super::rig_combo::NULL_ATTACK1,stamp:Some(stamp),wire:Wire::V3};
+ let bytes=encode(p).unwrap();assert_eq!(bytes.len(),40);assert_eq!(&bytes[4..6],&[0,1]);
+ assert_eq!(decode(&bytes),Some(p));
+ assert!(encode(Packet{wire:Wire::V2,..p}).is_none());
+ let fallback=old_wire(p,Wire::V2);assert_eq!(fallback.action,CLEAR);assert_eq!(fallback.stamp.unwrap().elapsed,0);
+ assert_eq!(encode(fallback).unwrap().len(),39);
+ assert_eq!(encode(old_wire(p,Wire::Legacy)).unwrap(),vec![12,0,0,0,0]);
+ let old=Packet{action:70,wire:Wire::V2,..p};let data=encode(old).unwrap();
+ assert_eq!(data.len(),39);assert_eq!(data[4],70);assert_eq!(&data[5..21],&7u128.to_le_bytes());assert_eq!(decode(&data),Some(old));
+ assert_eq!(encode(old_wire(old,Wire::Legacy)).unwrap(),vec![12,0,0,0,70]);
+ let empty=accept_frame(None,fallback,100,9).unwrap();
+ let frame=accept_frame(Some(empty),p,103,9).unwrap();
+ assert_eq!(active(frame.start,103,frame.action),Some((256,3)));
+ assert!(accept_frame(Some(frame),fallback,104,9).is_none());
+ let stale=Packet{stamp:Some(Stamp{seq:4,..stamp}),..p};
+ assert!(accept_frame(Some(frame),stale,104,9).is_none());
+ let invalid=Packet{action:262,..p};
+ assert!(decode(&encode(invalid).unwrap()).is_none());
 }

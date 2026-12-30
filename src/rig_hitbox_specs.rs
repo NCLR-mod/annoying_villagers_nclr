@@ -9,6 +9,7 @@ const LEFT_SWORD:Collider=Collider{anchor:Anchor::LeftTool,half:[0.15,0.15,0.58]
 const RIGHT_AXE:Collider=Collider{anchor:Anchor::RightTool,half:[0.26,0.27,0.55],center:[0.,0.,-0.48]};
 const RIGHT_DAGGER:Collider=Collider{anchor:Anchor::RightTool,half:[0.13,0.13,0.36],center:[0.,0.,-0.31]};
 pub(super) const RIGHT_ELBOW:Collider=Collider{anchor:Anchor::RightArm,half:[0.45,0.625,0.31],center:[0.,0.38,0.]};
+const LEFT_ELBOW:Collider=Collider{anchor:Anchor::LeftArm,..RIGHT_ELBOW};
 const RIGHT_FIST:Collider=Collider{anchor:Anchor::RightHand,half:[0.21,0.21,0.24],center:[0.,0.,-0.12]};
 const RIGHT_FOOT:Collider=Collider{anchor:Anchor::RightLowerLeg,half:[0.22,0.18,0.28],center:[0.,0.,-0.16]};
 const RIGHT_GREATSWORD:Collider=Collider{anchor:Anchor::RightTool,half:[0.19,0.21,0.775],center:[0.,0.,-0.72]};
@@ -20,7 +21,10 @@ const RIGHT_SCYTHE:Collider=Collider{anchor:Anchor::RightTool,half:[0.29,0.21,0.
 const RIGHT_GLAIVE:Collider=Collider{anchor:Anchor::RightTool,half:[0.17,0.17,1.025],center:[0.,0.,-0.95]};
 const RIGHT_SLEDGEHAMMER:Collider=Collider{anchor:Anchor::RightTool,half:[0.31,0.31,0.725],center:[0.,0.,-0.63]};
 const RIGHT_TACHI:Collider=Collider{anchor:Anchor::RightTool,half:[0.15,0.15,0.68],center:[0.,0.,-0.62]};
-pub fn colliders(code:u8,index:usize)->&'static[Collider]{match(code,index){
+pub fn colliders(code:u16,index:usize)->&'static[Collider]{match(code,index){
+ (256,0)|(257,1)|(258,0)|(260,1)=>&[LEFT_ELBOW],
+ (257,0)|(258,1)|(260,0)=>&[RIGHT_ELBOW],
+ (258,2)|(259,0..=4)|(261,0)=>&[RIGHT_ELBOW,LEFT_ELBOW], // original NULL_HEROBRINE elbow volumes
  (81|87|141|147|152|153,0)|(135,0|1)|(158,0..=4)=>&[RIGHT_SCYTHE], // original REAPER_HEROBRINE attacks
  (19|24..=27|29,0)|(28,0|1)=>&[RIGHT_SLEDGEHAMMER], // SLEDGEHAMMER_HEROBRINE normal and approaches
  (12|14|15,0|1)|(13,0)|(16|17|18,0..=2)=>&[RIGHT_GLAIVE], // authored GLAIVE_HEROBRINE normal and approach

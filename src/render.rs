@@ -569,7 +569,7 @@ impl EntityRenderer for SkinRenderer {
         };
         use super::rig_pose::{self,Anchor};
         let attack_rig=match(e.values.get("av_rig_combo"),e.values.get("av_rig_combo_tick")){
-            (Some(Tag::Int(id)),Some(Tag::Int(t))) if l.death_time<=0. =>rig_pose::sample(*id as u8,*t as f32+e.age.fract()),
+            (Some(Tag::Int(id)),Some(Tag::Int(t))) if l.death_time<=0. =>rig_pose::sample(u16::try_from(*id).unwrap_or(0),*t as f32+e.age.fract()),
             _=>None
         };
         let val=|k:&str|match e.values.get(k){Some(Tag::Int(v))=>Some(*v),_=>None};
@@ -595,10 +595,10 @@ impl EntityRenderer for SkinRenderer {
         let death_rig=rig_pose::sample_death(self.death_style,l.death_time);
         let rig=death_rig.or(attack_rig).or(utility).or(locomotion);
         let combo=match(e.values.get("av_rig_combo"),e.values.get("av_rig_combo_tick")){
-            (Some(Tag::Int(id)),Some(Tag::Int(t))) if l.death_time<=0. && rig.is_none() =>super::rig_combo::by_code(*id as u8).map(|spec|super::rig_combo::motion(spec,*t as f32+e.age.fract())),
+            (Some(Tag::Int(id)),Some(Tag::Int(t))) if l.death_time<=0. && rig.is_none() =>super::rig_combo::by_code(u16::try_from(*id).unwrap_or(0)).map(|spec|super::rig_combo::motion(spec,*t as f32+e.age.fract())),
             _=>None
         };
-        let blue=if death_rig.is_some(){0}else{match e.values.get("av_blue_pose"){Some(Tag::Int(v))=>*v as u8,_=>0}};
+        let blue=if death_rig.is_some(){0}else{match e.values.get("av_blue_pose"){Some(Tag::Int(v))=>u16::try_from(*v).unwrap_or(0),_=>0}};
         let bt=match e.values.get("av_blue_pose_tick"){Some(Tag::Int(v))=>*v as f32,_=>0.};
         draw.rotate_about([0., 1., 0.], -l.body_rot, [0.; 3]);
         if blue==super::poses::STUN_FLINCH{draw.rotate_about([1.,0.,0.],-18.*(1.-bt/8.).max(0.),[0.,0.8,0.]);}
@@ -981,7 +981,7 @@ mod armor_uv_tests {
 struct AvWardenRenderer;
 impl EntityRenderer for AvWardenRenderer{
  fn submit(&self,e:&EntityRenderState,d:&mut dyn BlockEntityDrawContext)->Result<(),String>{
-  let Some(l)=e.living else{return Ok(())};let blue=match e.values.get("av_blue_pose"){Some(Tag::Int(v))=>*v as u8,_=>0};let t=match e.values.get("av_blue_pose_tick"){Some(Tag::Int(v))=>*v as f32,_=>0.};let size=(l.scale*l.age_scale).clamp(0.1,5.);
+  let Some(l)=e.living else{return Ok(())};let blue=match e.values.get("av_blue_pose"){Some(Tag::Int(v))=>u16::try_from(*v).unwrap_or(0),_=>0};let t=match e.values.get("av_blue_pose_tick"){Some(Tag::Int(v))=>*v as f32,_=>0.};let size=(l.scale*l.age_scale).clamp(0.1,5.);
   let tint=if l.has_red_overlay{0xff7777}else{0xffffff};
   let cube=|d:&mut dyn BlockEntityDrawContext,a:[f32;3],b:[f32;3],tex:&str,color:u32|d.cube(a,b,std::array::from_fn(|_|Some(CubeFace::new(tex))),color);
   let dark="minecraft:block/sculk";let rib="minecraft:block/sculk_catalyst_side";let pale="minecraft:block/sculk_sensor_top";
@@ -1182,7 +1182,7 @@ impl EntityRenderer for Companion {
 struct GolemArmsRenderer;
 impl EntityRenderer for GolemArmsRenderer{
  fn submit(&self,e:&EntityRenderState,d:&mut dyn BlockEntityDrawContext)->Result<(),String>{
-  let Some(l)=e.living else{return Ok(())};let pose=match e.values.get("av_blue_pose"){Some(Tag::Int(v))=>*v as u8,_=>0};let time=match e.values.get("av_blue_pose_tick"){Some(Tag::Int(v))=>*v as f32,_=>0.};
+  let Some(l)=e.living else{return Ok(())};let pose=match e.values.get("av_blue_pose"){Some(Tag::Int(v))=>u16::try_from(*v).unwrap_or(0),_=>0};let time=match e.values.get("av_blue_pose_tick"){Some(Tag::Int(v))=>*v as f32,_=>0.};
   let cube=|d:&mut dyn BlockEntityDrawContext,a:[f32;3],b:[f32;3],tex:&str,tint:u32|d.cube(a,b,std::array::from_fn(|_|Some(CubeFace::new(tex))),tint);
   let open=if pose==super::poses::ARMS_GUARD_START{(time/10.).clamp(0.,1.)}else if pose==super::poses::ARMS_GUARD{1.}else if pose==super::poses::ARMS_FINISH{1.-(time/10.).clamp(0.,1.)}else{0.};
   d.push();d.rotate_about([0.,1.,0.],-l.body_rot,[0.;3]);let rock="minecraft:block/iron_block";let joint="minecraft:block/polished_andesite";let vein="minecraft:block/moss_block";

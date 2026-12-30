@@ -10,7 +10,7 @@ const MAX:usize=8;
 #[derive(Clone,Copy,PartialEq,Eq)]enum Attack{One,Two,Three,Run,Air}
 impl Attack{
  fn spec(self)->(u64,&'static [(u64,u64)]){match self{Self::One=>(40,&[(10,15),(18,23)]),Self::Two=>(43,&[(10,15),(15,20)]),Self::Three=>(37,&[(10,15)]),Self::Run=>(40,&[(8,13)]),Self::Air=>(33,&[(7,12)])}}
- fn pose(self)->u8{super::poses::ARMS_ONE+match self{Self::One=>0,Self::Two=>1,Self::Three=>2,Self::Run=>3,Self::Air=>4}}
+ fn pose(self)->u16{super::poses::ARMS_ONE+match self{Self::One=>0,Self::Two=>1,Self::Three=>2,Self::Run=>3,Self::Air=>4}}
 }
 #[derive(Clone,Copy)]struct Strike{kind:Attack,start:u64,target:u32,uuid:u128,hit:u8}
 #[derive(Clone,Copy)]struct Arms{body:u32,uuid:u128,owner:u32,level:LevelRef,guard:bool,release:u8,guard_start:u64,finish:u64,index:u8,strike:Option<Strike>}

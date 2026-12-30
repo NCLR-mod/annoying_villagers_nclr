@@ -11,7 +11,7 @@ const MAX_ESCAPE_CHARGES:usize=192;
 const ESCAPE_CHECK_RETRY:i64=5;
 #[derive(Clone,Copy,Debug,PartialEq,Eq)]enum Reaction{Backward,Left,Right,Down,DownBack,DownLeft,DownRight,Super,Landing,Flinch,WakeLeft,WakeRight}
 impl Reaction{
- fn spec(self)->(u64,u8,bool){match self{Self::Backward=>(21,super::poses::STUN_BACK,false),Self::Left=>(19,super::poses::STUN_LEFT,false),Self::Right=>(17,super::poses::STUN_RIGHT,false),Self::Down=>(78,super::poses::STUN_DOWN,true),Self::DownBack=>(47,super::poses::STUN_DOWN_BACK,true),Self::DownLeft=>(78,super::poses::STUN_DOWN_LEFT,true),Self::DownRight=>(78,super::poses::STUN_DOWN_RIGHT,true),Self::Super=>(50,super::poses::STUN_SUPER,true),Self::Landing=>(17,super::poses::STUN_LANDING,false),Self::Flinch=>(FLINCH_TICKS,super::poses::STUN_FLINCH,false),Self::WakeLeft=>(12,super::poses::STUN_WAKE_LEFT,false),Self::WakeRight=>(12,super::poses::STUN_WAKE_RIGHT,false)}}
+ fn spec(self)->(u64,u16,bool){match self{Self::Backward=>(21,super::poses::STUN_BACK,false),Self::Left=>(19,super::poses::STUN_LEFT,false),Self::Right=>(17,super::poses::STUN_RIGHT,false),Self::Down=>(78,super::poses::STUN_DOWN,true),Self::DownBack=>(47,super::poses::STUN_DOWN_BACK,true),Self::DownLeft=>(78,super::poses::STUN_DOWN_LEFT,true),Self::DownRight=>(78,super::poses::STUN_DOWN_RIGHT,true),Self::Super=>(50,super::poses::STUN_SUPER,true),Self::Landing=>(17,super::poses::STUN_LANDING,false),Self::Flinch=>(FLINCH_TICKS,super::poses::STUN_FLINCH,false),Self::WakeLeft=>(12,super::poses::STUN_WAKE_LEFT,false),Self::WakeRight=>(12,super::poses::STUN_WAKE_RIGHT,false)}}
  fn recovering(self)->bool{matches!(self,Self::WakeLeft|Self::WakeRight)}
 }
 #[derive(Clone,Copy)]struct Motion{level:LevelRef,forward:[f64;2],last:i64}

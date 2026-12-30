@@ -265,11 +265,18 @@ impl EntityRenderStateModifier for EquipmentCapture {
         }
         // The synchronized equipment gives distinct ready poses without a Java animation engine.
         let action = self.1.read(host, entity);
-        if action.is_none(){
-            let kind=entity.kind(host).map(|k|k.id(host)).unwrap_or_default();
-            let main=hands[0].as_ref().map(|s|s.item().id(host)).unwrap_or_default();
-            let off=hands[1].as_ref().map(|s|s.item().id(host)).unwrap_or_default();
-            if let Some(style)=super::rig_combo::locomotion_style(&kind,&main,&off){
+        let kind=entity.kind(host).map(|k|k.id(host)).unwrap_or_default();
+        let main=hands[0].as_ref().map(|s|s.item().id(host)).unwrap_or_default();
+        let off=hands[1].as_ref().map(|s|s.item().id(host)).unwrap_or_default();
+        let used=host.living(entity).and_then(|l|l.used_item_hand(host));
+        let utility=action.and_then(|(id,t)|super::rig_pose::utility_choice(&kind,&main,&off,used,id).map(|(clip,mirror)|(clip,mirror,t)));
+        if let Some((clip,mirror,t))=utility{
+            values.set("av_utility",Tag::Int(i32::from(clip)));
+            values.set("av_utility_tick",Tag::Int(t));
+            values.set("av_utility_mirror",Tag::Int(i32::from(mirror)));
+        }
+        if action.is_none()||utility.is_some(){
+            if let Some(style)=super::rig_combo::locomotion_style(&kind,&main,&off).or_else(||utility.map(|_|super::rig_combo::Locomotion::Unarmed)){
                 let flags=i32::from(entity.is_passenger(host)==Some(true))|
                   (i32::from(host.mob(entity).is_some_and(|m|m.no_ai(host)==Some(true)))<<1)|
                   (i32::from(entity.is_shift_key_down(host)==Some(true))<<2)|
@@ -298,7 +305,7 @@ impl EntityRenderStateModifier for EquipmentCapture {
 
 
         if let Some((a, _)) = action {
-            if a == super::poses::EAT || a == super::poses::PEARL {
+            if (a == super::poses::EAT && !utility.is_some_and(|(clip,_,_)|clip==2)) || a == super::poses::PEARL {
                 let id = if a == super::poses::EAT {
                     "minecraft:golden_apple"
                 } else {
@@ -311,8 +318,8 @@ impl EntityRenderStateModifier for EquipmentCapture {
             }
         }
         let bow_pose=match action{
-            Some((super::poses::BOW_MAIN,_)) if hands[0].as_ref().is_some_and(|s|s.item().id(host)=="minecraft:bow")=>Some(0usize),
-            Some((super::poses::BOW_OFF,_)) if hands[1].as_ref().is_some_and(|s|s.item().id(host)=="minecraft:bow")=>Some(1usize),
+            Some((super::poses::BOW_MAIN|super::poses::BOW_RELEASE_MAIN,_)) if hands[0].as_ref().is_some_and(|s|s.item().id(host)=="minecraft:bow")=>Some(0usize),
+            Some((super::poses::BOW_OFF|super::poses::BOW_RELEASE_OFF,_)) if hands[1].as_ref().is_some_and(|s|s.item().id(host)=="minecraft:bow")=>Some(1usize),
             _=>None,
         };
         // Hide the other held item for this visual draw pose only.
@@ -564,15 +571,26 @@ impl EntityRenderer for SkinRenderer {
             _=>None
         };
         let val=|k:&str|match e.values.get(k){Some(Tag::Int(v))=>Some(*v),_=>None};
+        let utility_code=val("av_utility").and_then(|v|u8::try_from(v).ok());
         let locomotion=if attack_rig.is_none()&&l.death_time<=0.&&matches!(l.pose,mod_api::Pose::Standing|mod_api::Pose::Crouching){
             let flags=val("av_loco_flags").unwrap_or(0)|if l.pose==mod_api::Pose::Crouching{4}else{0};
             val("av_loco_style").and_then(|v|u8::try_from(v).ok())
-              .and_then(|s|super::rig_combo::locomotion_code(s,l.walk_animation_speed,
-                  val("av_loco_speed").filter(|v|*v>=0).map(|v|f64::from(v)/10000.),
-                  f64::from(val("av_loco_attr").unwrap_or(0))/10000.,flags,l.is_in_water))
+              .and_then(|s|{
+                  // Source ModelRig forces the authored walk base for bow layers,
+                  // but passenger and no-AI remain higher priority.
+                  if utility_code.is_some_and(rig_pose::bow_utility)&&flags&3==0{
+                      Some((match s{3|10=>6,4=>9,5=>12,6|9=>15,8=>19,_=>2},false))
+                  }else{super::rig_combo::locomotion_code(s,l.walk_animation_speed,
+                    val("av_loco_speed").filter(|v|*v>=0).map(|v|f64::from(v)/10000.),
+                    f64::from(val("av_loco_attr").unwrap_or(0))/10000.,flags,l.is_in_water)}
+              })
               .and_then(|(id,run)|rig_pose::sample_locomotion(id,e.age,run))
         }else{None};
-        let rig=attack_rig.or(locomotion);
+        let utility=if attack_rig.is_none()&&l.death_time<=0.{
+            utility_code.zip(val("av_utility_tick")).and_then(|(id,t)|rig_pose::layer_utility(
+                locomotion,id,t as f32+e.age.fract(),l.x_rot,val("av_utility_mirror")==Some(1)))
+        }else{None};
+        let rig=attack_rig.or(utility).or(locomotion);
         let combo=match(e.values.get("av_rig_combo"),e.values.get("av_rig_combo_tick")){
             (Some(Tag::Int(id)),Some(Tag::Int(t))) if l.death_time<=0. && rig.is_none() =>super::rig_combo::by_code(*id as u8).map(|spec|super::rig_combo::motion(spec,*t as f32+e.age.fract())),
             _=>None

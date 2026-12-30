@@ -47,6 +47,8 @@ impl PoseTable{
 }
 const COMBAT:PoseTable=PoseTable(DATA);
 const LOCOMOTION:PoseTable=PoseTable(LOCOMOTION_DATA);
+const UTILITY_DATA:&[u8]=include_bytes!("rig_utility_data.bin");
+const UTILITY:PoseTable=PoseTable(UTILITY_DATA);
 fn read32(at:usize)->Option<u32>{COMBAT.read32(at)}
 fn read16(at:usize)->Option<u16>{COMBAT.read16(at)}
 fn key(at:usize,i:usize)->Option<(f32,[f32;3])>{COMBAT.key(at,i)}
@@ -64,6 +66,84 @@ pub fn sample_locomotion(code:u8,ticks:f32,run:bool)->Option<Frame>{
  let t=if code>=25{elapsed.min(length)}else{elapsed.rem_euclid(length)};
  LOCOMOTION.sample(code,t/20.,false)
 }
+// Client-only utility clip IDs, independent of combat wire IDs. Masks are
+// exactly the source ModelRig's LEFT_HAND, MAIN_HAND, UPPER_BODY and DEFAULT.
+// Bow aims hold the last authored frame after the original 14-tick draw pose,
+// while the real native arrow release gets its own two-tick follow-through.
+pub fn utility_choice(kind:&str,main:&str,off:&str,used:Option<mod_api::Hand>,action:u8)->Option<(u8,bool)>{
+ use super::poses::*;
+ let k=kind.strip_prefix("annoying_villagers_nclr:")?;
+ if k.starts_with("animation_")||k.starts_with("bedrock_")||k=="elite_herobrine_knocked"{return None}
+ let shield=|id:&str|super::tactics::is_shield(id);
+ let which=match used{Some(mod_api::Hand::Main) if shield(main)=>Some(true),Some(mod_api::Hand::Off) if shield(off)=>Some(false),_=>None};
+ match action {
+  EAT=>Some((if used==Some(mod_api::Hand::Main)&&matches!(main,"minecraft:golden_apple"|"minecraft:enchanted_golden_apple"){2}else{1},false)),
+  BLOCK|PARRY if k=="aegis_herobrine"&&main=="annoying_villagers_nclr:ender_aegis"=>Some((7,false)),
+  BLOCK=>which.or_else(||if shield(off){Some(false)}else if shield(main){Some(true)}else{None}).map(|right|(if right{4}else{3},false)),
+  PARRY=>which.map(|right|(if right{6}else{5},false)),
+  BOW_MAIN if main=="minecraft:bow"=>Some((8,true)),
+  BOW_OFF if off=="minecraft:bow"=>Some((8,false)),
+  BOW_RELEASE_MAIN if main=="minecraft:bow"=>Some((11,true)),
+  BOW_RELEASE_OFF if off=="minecraft:bow"=>Some((11,false)),
+  _=>None,
+ }
+}
+pub fn bow_utility(code:u8)->bool{matches!(code,8|11)}
+fn utility_pitch(code:u8,pitch:f32)->u8{
+ if !bow_utility(code){return code}
+ code+if pitch>=18.{0}else if pitch<=-18.{2}else{1}
+}
+fn mirror_frame(mut frame:Frame)->Frame{
+ // The source bow clip holds the bow on the left. Main-hand equipment
+ // uses the mirrored rig, never a copied or fabricated offhand item.
+ for (a,b) in [(2,5),(3,6),(4,7),(8,10),(9,11)]{frame.parts.swap(a,b);}
+ for p in &mut frame.parts{p.pos[0] = -p.pos[0];p.rot[1] = -p.rot[1];p.rot[2] = -p.rot[2];}
+ frame
+}
+pub fn layer_utility(base:Option<Frame>,code:u8,tick:f32,pitch:f32,mirror:bool)->Option<Frame>{
+ if !tick.is_finite()||!pitch.is_finite(){return None}
+ let clip=utility_pitch(code,pitch);
+ let length=match clip{1|2=>25.,3|4=>48.,5|6=>1.,7=>50.,8..=10=>14.,11..=13=>2.,_=>return None};
+ let tick=tick.max(0.);
+ let t=if matches!(clip,5..=7){tick.rem_euclid(length)}else{tick.min(length)};
+ let a=UTILITY.sample(clip,t/20.,false)?;
+ let a=if mirror&&bow_utility(code){mirror_frame(a)}else{a};
+ let mut base=base.unwrap_or(Frame{parts:[Pose::default();12],vertical:false});
+ let weight=if matches!(clip,8..=10){(tick/2.).clamp(0.,1.)}else{1.};
+ for i in 0..12{
+  let mask=match clip{1=>matches!(i,5..=7),2=>matches!(i,2..=4),7=>true,_=>i<=7};
+  if !mask{continue}
+  let p=base.parts[i];let q=a.parts[i];
+  base.parts[i]=Pose{pos:std::array::from_fn(|j|p.pos[j]+(q.pos[j]-p.pos[j])*weight),rot:std::array::from_fn(|j|p.rot[j]+(q.rot[j]-p.rot[j])*weight)};
+ }
+ Some(base)
+}
+#[test]fn original_utility_masks_pitch_and_equipment(){
+ use super::poses::*;
+ for code in 1..=13{assert!(UTILITY.sample(code,0.,false).is_some());}
+ assert_eq!(utility_pitch(8,18.),8);assert_eq!(utility_pitch(8,17.9),9);assert_eq!(utility_pitch(8,-18.),10);
+ assert_eq!(utility_pitch(11,18.),11);assert_eq!(utility_pitch(11,0.),12);assert_eq!(utility_pitch(11,-18.),13);
+ let k="annoying_villagers_nclr:player_high";
+ assert_eq!(utility_choice(k,"minecraft:iron_sword","minecraft:shield",None,BLOCK),Some((3,false)));
+ assert_eq!(utility_choice(k,"minecraft:shield","",Some(mod_api::Hand::Main),PARRY),Some((6,false)));
+ assert_eq!(utility_choice(k,"minecraft:iron_sword","",None,PARRY),None);
+ assert_eq!(utility_choice(k,"minecraft:bow","",None,BOW_MAIN),Some((8,true)));
+ assert_eq!(utility_choice(k,"minecraft:bow","",None,BOW_RELEASE_MAIN),Some((11,true)));
+ assert_eq!(utility_choice(k,"minecraft:iron_sword","",None,BOW_MAIN),None);
+ assert_eq!(utility_choice(k,"minecraft:iron_sword","minecraft:bow",None,BOW_OFF),Some((8,false)));
+ assert_eq!(utility_choice("annoying_villagers_nclr:aegis_herobrine","annoying_villagers_nclr:ender_aegis","",None,BLOCK),Some((7,false)));
+ let base=sample_locomotion(2,5.,false).unwrap();
+ let eat=layer_utility(Some(base),1,12.,0.,false).unwrap();
+ for a in [Anchor::Body,Anchor::RightArm,Anchor::RightLeg,Anchor::LeftLeg]{assert_eq!(eat.get(a).rot,base.get(a).rot);}
+ assert_ne!(eat.get(Anchor::LeftArm).rot,base.get(Anchor::LeftArm).rot);
+ let aim=layer_utility(Some(base),8,14.,0.,false).unwrap();
+ assert_eq!(aim.get(Anchor::RightLeg).rot,base.get(Anchor::RightLeg).rot);
+ let mirrored=layer_utility(Some(base),8,14.,0.,true).unwrap();
+ assert_eq!(mirrored.get(Anchor::RightArm).pos[0],-aim.get(Anchor::LeftArm).pos[0]);
+ assert_eq!(mirrored.get(Anchor::RightArm).rot[1],-aim.get(Anchor::LeftArm).rot[1]);
+ assert!(layer_utility(Some(base),0,0.,0.,false).is_none());
+}
+
 /// Source model axes use pixels, Y-down and forward -Z. A 180 degree change
 /// of basis about X retargets them into the existing rendered skin geometry
 /// (right limb has negative X, Y-up). Z/Y/X order matches RigPoseSampler.

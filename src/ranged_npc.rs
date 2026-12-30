@@ -319,6 +319,7 @@ impl RangedNpc{
                         let _=l.release_using_item(h);super::poses::send(h,e,super::poses::CLEAR);
                         budget-=1;
                         if fire(h,e,t,a.hand,special){
+                            super::poses::send(h,e,if a.hand==Hand::Main{super::poses::BOW_RELEASE_MAIN}else{super::poses::BOW_RELEASE_OFF});
                             let _=l.hurt_and_break(h,hand_slot(a.hand),1);
                             if let Ok(mut s)=self.state.lock(){s.flight_until=tick.saturating_add(400);}
                             a.shots=a.shots.saturating_add(1);

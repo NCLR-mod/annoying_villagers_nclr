@@ -9,6 +9,8 @@ use std::{
 const ID: &str = "annoying_villagers_nclr:combat_pose";
 const ID_V2:&str="annoying_villagers_nclr:combat_pose_v2";
 pub const CLEAR:u8=0;
+pub const BOW_RELEASE_MAIN:u8=6;
+pub const BOW_RELEASE_OFF:u8=7;
 pub const BOW_MAIN:u8=8;
 pub const BOW_OFF:u8=9;
 pub const NULL_SPIN:u8=10;
@@ -79,7 +81,7 @@ pub struct Poses(Mutex<HashMap<u32,ClientFrame>>);
 fn duration(action:u8)->Option<i64>{
     if let Some(spec)=super::rig_combo::by_code(action){return Some(i64::from(spec.duration));}
     Some(match action{
-        EAT=>32,BOW_MAIN|BOW_OFF=>22,NULL_SPIN=>100,NULL_STRIKE=>14,
+        EAT=>32,BOW_RELEASE_MAIN|BOW_RELEASE_OFF=>2,BOW_MAIN|BOW_OFF=>22,NULL_SPIN=>100,NULL_STRIKE=>14,
         SAUCE_BBQ|SAUCE_HONEY|SAUCE_SOY|SAUCE_ONION=>70,
         BLUE_THROW_MAIN|BLUE_THROW_OFF|BLUE_THROW_BOTH=>16,BLUE_BEAM=>14,BLUE_ULT=>108,
         BLUE_TRANSFORM|BLUE_DEATH=>35,KNOCKED=>70,WARDEN_BITE=>24,WARDEN_BURROW=>110,
@@ -324,6 +326,7 @@ pub fn sync_server(host:&mut dyn ServerHost,tick:u64){
         assert!(decode(&encode(packet(70,0,1))).is_none());
         assert!(decode(&encode(packet(70,1,999))).is_none());
         assert!(decode(&[0;4]).is_none());assert!(decode(&[0;5]).is_none());
+        assert!(active(10,11,BOW_RELEASE_OFF).is_some());assert!(active(10,12,BOW_RELEASE_OFF).is_none());
         assert!(active(10,31,BOW_OFF).is_some());assert!(active(10,32,BOW_OFF).is_none());
         assert!(active(0,9,ROD_CAST).is_some());assert!(active(0,10,ROD_CAST).is_none());
         assert!(active(0,13,BLUE_BEAM).is_some());assert!(active(0,14,BLUE_BEAM).is_none());

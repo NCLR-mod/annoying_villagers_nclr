@@ -169,6 +169,8 @@ fn equipped_finisher(kind:&str,main:&str,off:&str,style:Style,roll:u64)->Option<
  if style==Style::Legendary&&rig_combo::woopie_dual(main,off){return if (10..25).contains(&(roll%100)){rig_combo::by_code(248)}else{None}}
  if rig_combo::earth_axe(main)&&style==Style::Axe{return ((10..25).contains(&(roll%100))&&(roll%100-10)%5==0).then(||rig_combo::by_code(rig_combo::EARTH_AXE_EXTRA).unwrap())}
  if rig_combo::red_axe(main)&&style==Style::Axe{return extra_finisher(Style::Sword,roll)}
+ // CRAFTING_TABLE uses greatsword extra while retaining the kick choices.
+ if rig_combo::crafting_table(main)&&style==Style::Tachi{return extra_finisher(Style::Greatsword,roll)}
  role_finisher(kind,main,style,roll)
 }
 fn legendary_ult_allowed(kind:&str,dual:bool,code:u16)->bool{
@@ -751,4 +753,14 @@ mod tests{
  for age in 0..=30{if s.claim_black_fire(age){frames.push(age);}assert!(!s.claim_black_fire(age));}
  assert_eq!(frames,[8]);assert!(!s.claim_black_fire(u64::MAX));assert!(s.finished(130));
  s.start_next(131);assert_eq!(s.slam_frames,0);assert!(!s.claim_black_fire(8));
+}
+
+#[test]fn crafting_table_special_slot_uses_original_greatsword_extra(){
+ let m="annoying_villagers_nclr:crafting_table";
+ let kind="annoying_villagers_nclr:steve";
+ let picks:Vec<_>=(0..100).filter_map(|r|equipped_finisher(kind,m,"",Style::Tachi,r).map(|s|s.code)).collect();
+ assert_eq!(picks,[250,250,250]);
+ assert!(rig_combo::supports_kicks(Style::Tachi));
+ assert_eq!(equipped_finisher(kind,"annoying_villagers_nclr:diamond_laevateinn","",Style::Tachi,10).unwrap().code,255);
+ assert!(equipped_finisher(kind,m,"",Style::Tachi,9).is_none());
 }

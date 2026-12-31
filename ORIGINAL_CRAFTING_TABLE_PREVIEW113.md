@@ -1,0 +1,3 @@
+# Crafting-table combat provider
+Source: GPL AnnoyingLib d9aadbfe012bc4f3387ffe63e817ea42ec28b598, CraftingTableItem bde633f6713b02dd8fec09f17e2924ffda392272, RigCombatProfiles 64d149f22d56578d46e9a8ea21af47f60e6a437a, AnimationUtil 94045ea51483827f5a4bf66b6a9dfe51864eb348.
+The real item ID is annoying_villagers_nclr:crafting_table. Reuse the already-authored TACHI 136–140 normals, GREATSWORD 196/197 approach and 250 extra (existing ground slam hooks), TACHI_ULT 232 and KICK_COMBO 176, CARRY idle 25 and default walk/run. No added wire IDs, assets, damage, button, or new inventory item. Existing NPC 15% special and 10% ultimate slot/reach/real collider/target checks remain unchanged. Device acceptance pending.

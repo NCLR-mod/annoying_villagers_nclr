@@ -199,7 +199,11 @@ pub fn diamond_attractor_hook(code:u16,age:u64)->bool{code==DIAMOND_ATTRACTOR_UL
 // Only the confirmed source SWORD-group item providers; do not infer
 // compatibility from an item suffix or the port's broad melee category.
 fn hook_sword_provider(id:&str)->bool{ordinary_hook(id)||flanker_hook(id)||dnax(id)}
+// Exact source provider: this is the registered custom item, not the
+// vanilla crafting block or the old unregistered "crafting_table_weapon".
+pub fn crafting_table(main:&str)->bool{main=="annoying_villagers_nclr:crafting_table"}
 pub fn specialized_ultimate_pool(main:&str,style:Style)->Option<&'static [u16]>{
+ if crafting_table(main)&&style==Style::Tachi{return Some(&[232,176])}
  if sickle(main)&&style==Style::Spear{return Some(&[SICKLE_ULT,176])}
  if black_fire(main)&&style==Style::Sword{return Some(&[BLACK_FIRE_ULT,176])}
  if hacker(main)&&style==Style::Sword{return Some(&[HACKER_ULT,176])}
@@ -471,6 +475,7 @@ pub fn role_approach(kind:&str,main:&str,style:Style,jump:bool)->Spec{
  else if glaive_role(kind,main,style){if jump{GLAIVE_HIM_JUMP}else{GLAIVE_HIM_DASH}}
  else if sledge_role(kind,main,style){if jump{SLEDGE_HIM_JUMP}else{SLEDGE_HIM_DASH}}
  else if reaper_role(kind,main,style){if jump{REAPER_HIM_JUMP}else{REAPER_HIM_DASH}}
+ else if crafting_table(main)&&style==Style::Tachi{approach_spec(Style::Greatsword,jump)}
  else{approach_spec(style,jump)}
 }
 pub fn jump_on_start(code:u16)->bool{matches!(code,18|19|117|153|185|187|189|191|193|195|197|199|201|205|207|209|211|213|215|217|219|244)}
@@ -498,7 +503,7 @@ fn base(id:&str)->Style{
   "shadow_obsidian_sword"=>Style::Obsidian,
   "diamond_armblade"|"diamond_moon_blade"=>Style::Dagger,
  "diamond_sickle"|"iron_sickle"=>Style::Spear,
-  "diamond_laevateinn"|"crafting_table_weapon"=>Style::Tachi,
+  "diamond_laevateinn"|"crafting_table"|"crafting_table_weapon"=>Style::Tachi,
   "diamond_spear"|"double_diamond_glaive"|"iron_twin_blade_katana"|"ender_glaive"|"ender_slayer_scythe"|"blue_demon_trident"|"red_steel_axe_spear_long"|"red_steel_axe_spear_middle"|"red_steel_axe_spear_short"=>Style::Spear,
   "centranos_sword"|"giant_netherite_axe"|"obsidian_sledgehammer"|"giant_red_axe" =>if n.contains("axe")||n.contains("hammer"){Style::Greataxe}else{Style::Greatsword},
   "red_axe"|"earth_axe"|"samantha_the_killer_axe"=>Style::Axe,
@@ -515,6 +520,7 @@ pub fn classify(main:&str,off:&str,kind:&str)->Style{
  if diamond_attractor(main)||diamond_blaster(main)||hacker(main)||black_fire(main){return Style::Sword}
  if red_axe(main)||earth_axe(main){return Style::Axe}
  if sickle(main){return Style::Spear}
+ if crafting_table(main){return Style::Tachi}
  if hook_sword_provider(main){return if hook_sword_provider(off){Style::DualSword}else{Style::Sword};}
  let a=base(main);let b=base(off);
  match(a,b){
@@ -633,7 +639,7 @@ pub fn locomotion_style(kind:&str,main:&str,off:&str)->Option<Locomotion>{
  if glaive_role(kind,main,s)||sledge_role(kind,main,s)||swordsman_role(kind,main,s){return Some(Locomotion::Elite)}
  if k=="null"&&main=="annoying_villagers_nclr:null_weapon"{return Some(Locomotion::Null)}
  if k=="aegis_herobrine"&&main=="annoying_villagers_nclr:ender_aegis"{return Some(Locomotion::Aegis)}
- if main=="annoying_villagers_nclr:crafting_table_weapon"{return Some(Locomotion::Carry)}
+ if crafting_table(main)||main=="annoying_villagers_nclr:crafting_table_weapon"{return Some(Locomotion::Carry)}
  if super::tactics::is_shield(main)||super::tactics::is_shield(off)||!melee_item(main){
   return None
  }
@@ -818,4 +824,28 @@ pub fn locomotion_code(style:u8,limb:f32,speed:Option<f64>,movement_attr:f64,fla
  let s=by_code(SICKLE_ULT).unwrap();assert!(special(s.code));assert_eq!(s.duration,53);
  assert_eq!(s.windows.iter().map(|w|(w.start,w.end,w.hands)).collect::<Vec<_>>(),[(13,16,RIGHT),(16,20,RIGHT),(21,28,RIGHT)]);
  assert_eq!(damage_multiplier(s.code),2.5);assert_eq!(critical_chance(s.code),0.5);
+}
+
+#[test]fn crafting_table_registered_provider_uses_source_profile(){
+ let m="annoying_villagers_nclr:crafting_table";
+ let kind="annoying_villagers_nclr:steve";
+ assert!(melee_item(m));assert!(crafting_table(m));assert!(!crafting_table("minecraft:crafting_table"));
+ for off in ["","minecraft:diamond_sword",m]{
+  assert_eq!(classify(m,off,kind),Style::Tachi);
+  assert_eq!(equipped_sequence(kind,m,off,Style::Tachi).iter().map(|v|v.code).collect::<Vec<_>>(),[136,137,138,139,140]);
+  assert_eq!(locomotion_style(kind,m,off),Some(Locomotion::Carry));
+ }
+ assert_eq!(role_approach(kind,m,Style::Tachi,false).code,196);
+ assert_eq!(role_approach(kind,m,Style::Tachi,true).code,197);
+ assert_eq!(specialized_ultimate_pool(m,Style::Tachi),Some(&[232,176][..]));
+ assert_eq!(specialized_ultimate_pool("annoying_villagers_nclr:diamond_laevateinn",Style::Tachi),None);
+ assert_eq!(classify("minecraft:crafting_table","",kind),Style::Fist);
+ assert_eq!(locomotion_code(Locomotion::Carry as u8,0.,Some(0.),0.3,0,false),Some((25,false)));
+ assert_eq!(locomotion_code(Locomotion::Carry as u8,0.5,Some(0.06),0.3,0,false),Some((2,false)));
+ assert_eq!(locomotion_code(Locomotion::Carry as u8,0.5,Some(0.2),0.3,0,false),Some((3,true)));
+ assert!(super::rig_pose::sample_locomotion(25,20.,false).is_some());
+ for code in [136,137,138,139,140,196,197,250,232,176]{
+  let s=by_code(code).unwrap();
+  assert!(super::rig_pose::sample(code,s.release() as f32).is_some(),"{code}");
+ }
 }

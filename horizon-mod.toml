@@ -1,7 +1,7 @@
 id = "annoying_villagers_nclr"
 name = "烦人的村民"
-version = "0.7.0-preview.109"
-description = "烦人的村民：钻石吸引剑与钻石爆破剑 NPC 原版大招、碰撞判定和吸引效果。"
+version = "0.7.0-preview.110"
+description = "烦人的村民黑客之剑 NPC 原版五段连斩与白色残影还原"
 authors = ["NCLR port project", "Based on gameplay concepts of Annoying Villagers by pla_is_me"]
 license = "GPL-3.0-only"
 api = "0.2"
@@ -10,5 +10,5 @@ capabilities = ["registries"]
 wasm_memory_mib = 64
 
 [wasm]
-sha512 = "52808915ba483fec61b2cd8ed0d78e1cbdb942c596d002380832bb0c3b55804d408b0ad04f6d4b8d818d3761c48a3de6a634a43ccfa7bac452ac328ed7db7bea"
+sha512 = "53df05132d4ea491503ba17f40faae7c5995d90fce1356e3a1b468ac43f3106845541ab6800a11301e20de22b6376f1107691c185c48d0cb1b4cce5c7169b46f"
 toolchain = "1.99.1 58cf8f9c35b355199727627d07ae34a4e2846d67"

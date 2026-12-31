@@ -362,3 +362,14 @@ pub fn predicts(spec:super::rig_combo::Spec,at:V,target:V,forward:[f64;2],scale:
   assert!(!contact(DIAMOND_ATTRACTOR_ULT,0,tick as f32,[0.;3],[0.;3],[0.,1.],1.,broad));
  }
 }
+
+#[test]fn hacker_ultimate_five_native_sword_windows(){
+ let code=super::rig_combo::HACKER_ULT;
+ let spec=super::rig_combo::by_code(code).unwrap();
+ let broad=[[-100.;3],[100.;3]];
+ for (i,w) in spec.windows.iter().enumerate(){
+  let c=data::colliders(code,i);assert_eq!(c.len(),1);assert_eq!(c[0].anchor,Anchor::RightTool);
+  for tick in 0..48{assert_eq!(contact(code,i,tick as f32,[0.;3],[0.;3],[0.,1.],1.,broad),(w.start..w.end).contains(&tick));}
+ }
+ assert!(data::colliders(code,5).is_empty());
+}

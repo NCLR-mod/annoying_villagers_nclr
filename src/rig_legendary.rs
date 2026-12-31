@@ -9,7 +9,7 @@ const LIMIT:usize=64;
 const LIFE:i64=20;
 pub fn invulnerable(code:u16)->bool{matches!(code,62|159|210|211|233|249|super::rig_combo::NULL_JUMP|super::rig_combo::WOOPIE_FLY)}
 pub fn ghost_frame(code:u16,age:u64)->bool{
- match code{210=>matches!(age,3|5|7|9|11),211=>matches!(age,3|5|7|9|11|13|15|17),_=>false}
+ match code{210=>matches!(age,3|5|7|9|11),211=>matches!(age,3|5|7|9|11|13|15|17),super::rig_combo::HACKER_ULT=>matches!(age,0|7|17|27|37),_=>false}
 }
 pub fn slam_frame(code:u16,age:u64)->bool{code==211&&age==18}
 // Authored heavy weapon ground-slam hooks, including the original extra
@@ -106,17 +106,18 @@ impl Protection{
 }
 type V=[f64;3];
 #[derive(Clone,Copy,Debug,PartialEq)]
-struct Ghost{code:u8,frame:u8,id:u32,uuid:u128,dim:u64,tick:i64,at:V,yaw:f32,scale:f32,slim:bool}
+struct Ghost{code:u16,frame:u8,id:u32,uuid:u128,dim:u64,tick:i64,at:V,yaw:f32,scale:f32,slim:bool}
 fn dim_hash(s:&str)->u64{s.bytes().fold(14695981039346656037u64,|h,b|(h^u64::from(b)).wrapping_mul(1099511628211))}
 impl Ghost{
  fn encode(self)->Vec<u8>{
-  let mut out=vec![self.code,self.frame,u8::from(self.slim)];
+  let mut out=vec![self.code as u8,self.frame,u8::from(self.slim)];
   out.extend(self.id.to_le_bytes());out.extend(self.uuid.to_le_bytes());out.extend(self.dim.to_le_bytes());out.extend(self.tick.to_le_bytes());
-  for v in self.at{out.extend(v.to_le_bytes());}out.extend(self.yaw.to_le_bytes());out.extend(self.scale.to_le_bytes());out
+  for v in self.at{out.extend(v.to_le_bytes());}out.extend(self.yaw.to_le_bytes());out.extend(self.scale.to_le_bytes());if self.code>255{out.push((self.code>>8) as u8);}out
  }
  fn decode(b:&[u8])->Option<Self>{
-  if b.len()!=71||b[2]>1||!ghost_frame(u16::from(b[0]),u64::from(b[1])){return None}
-  let g=Self{code:b[0],frame:b[1],slim:b[2]==1,id:u32::from_le_bytes(b[3..7].try_into().ok()?),uuid:u128::from_le_bytes(b[7..23].try_into().ok()?),dim:u64::from_le_bytes(b[23..31].try_into().ok()?),tick:i64::from_le_bytes(b[31..39].try_into().ok()?),at:std::array::from_fn(|i|f64::from_le_bytes(b[39+i*8..47+i*8].try_into().unwrap())),yaw:f32::from_le_bytes(b[63..67].try_into().ok()?),scale:f32::from_le_bytes(b[67..71].try_into().ok()?)};
+  let code=match b.len(){71=>u16::from(b[0]),72=>u16::from_le_bytes([b[0],b[71]]),_=>return None};
+  if b[2]>1||(b.len()==72&&code!=super::rig_combo::HACKER_ULT)||!ghost_frame(code,u64::from(b[1])){return None}
+  let g=Self{code,frame:b[1],slim:b[2]==1,id:u32::from_le_bytes(b[3..7].try_into().ok()?),uuid:u128::from_le_bytes(b[7..23].try_into().ok()?),dim:u64::from_le_bytes(b[23..31].try_into().ok()?),tick:i64::from_le_bytes(b[31..39].try_into().ok()?),at:std::array::from_fn(|i|f64::from_le_bytes(b[39+i*8..47+i*8].try_into().unwrap())),yaw:f32::from_le_bytes(b[63..67].try_into().ok()?),scale:f32::from_le_bytes(b[67..71].try_into().ok()?)};
   if g.id==0||g.uuid==0||g.tick<0||g.at.iter().any(|v|!v.is_finite()||v.abs()>30_000_100.)||g.at[1].abs()>4096.||!g.yaw.is_finite()||!(0.3..=4.).contains(&g.scale){return None}
   Some(g)
  }
@@ -166,7 +167,7 @@ impl Fx{
   if !ghost_frame(code,age){return}
   let (Some(uuid),Some(l),Some(at),Some(yaw))=(o.known_uuid(h),o.level(h),o.position(h),o.body_yaw(h))else{return};
   let Some(tick)=l.game_time(h)else{return};
-  let Ok(code)=u8::try_from(code)else{return};let g=Ghost{code,frame:age as u8,id:o.id(),uuid,dim:dim_hash(l.dimension_id()),tick,at,yaw,scale:scale as f32,slim:matches!(kind,"annoying_villagers_nclr:alex"|"annoying_villagers_nclr:jev")};
+  let g=Ghost{code,frame:age as u8,id:o.id(),uuid,dim:dim_hash(l.dimension_id()),tick,at,yaw,scale:scale as f32,slim:matches!(kind,"annoying_villagers_nclr:alex"|"annoying_villagers_nclr:jev")};
   let data=g.encode();if Ghost::decode(&data).is_none(){return}
   let id=PayloadId(PAYLOAD.into());for p in h.players().server_players().into_iter().take(16){
    if p.level(h)==Some(l)&&p.entity().position(h).is_some_and(|p|super::dist2(p,at)<=48.*48.){let _=p.send_payload(h,&id,PayloadBytes(data.clone()));}
@@ -232,7 +233,7 @@ impl Fx{
     if capacity.saturating_sub(q.len())<60{break}
     let fade=(1.-((now-snapshot.start)as f64+f64::from(e.view.partial_tick))/LIFE as f64).clamp(0.,1.);
     let color=((fade*255.)as u32)<<24|0xffffff;
-    if let Some(cubes)=super::rig_pose::ghost_cubes(u16::from(g.code),f32::from(g.frame),g.at,f64::from(g.yaw),f64::from(g.scale),g.slim){
+    if let Some(cubes)=super::rig_pose::ghost_cubes(g.code,f32::from(g.frame),g.at,f64::from(g.yaw),f64::from(g.scale),g.slim){
      for c in cubes{for indices in [[0,1,3,2],[4,6,7,5],[0,4,5,1],[2,3,7,6],[0,2,6,4],[1,5,7,3]]{
       q.push(WorldQuad::new(indices.map(|i|c[i]),color,WorldDepth::Tested));
      }}
@@ -344,4 +345,18 @@ mod tests{
  let p=Permit{identity:extended,kind:super::null_weapons::NULL.into(),end:130};
  assert!(p.active(129,super::null_weapons::NULL,"minecraft:mob_attack",Some(extended)));
  assert!(!p.active(130,super::null_weapons::NULL,"minecraft:mob_attack",Some(extended)));
+}
+
+#[test]fn hacker_ghost_wire_extended_and_original_unchanged(){
+ let code=super::rig_combo::HACKER_ULT;
+ assert_eq!((0..48).filter(|t|ghost_frame(code,*t)).collect::<Vec<_>>(),[0,7,17,27,37]);
+ let old=Ghost{code:210,frame:3,id:8,uuid:3,dim:5,tick:100,at:[0.,64.,0.],yaw:90.,scale:1.,slim:false};
+ assert_eq!(old.encode().len(),71);assert_eq!(Ghost::decode(&old.encode()),Some(old));
+ for frame in [0,7,17,27,37]{
+  let g=Ghost{code,frame,..old};let wire=g.encode();
+  assert_eq!(wire.len(),72);assert_eq!(wire[0],27);assert_eq!(wire[71],1);assert_eq!(Ghost::decode(&wire),Some(g));
+  assert!(Ghost::decode(&wire[..71]).is_none());
+ }
+ assert!(Ghost::decode(&Ghost{code,frame:8,..old}.encode()).is_none());
+ let mut bad=old.encode();bad.push(0);assert!(Ghost::decode(&bad).is_none());
 }

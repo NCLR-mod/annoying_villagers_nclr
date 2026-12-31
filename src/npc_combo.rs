@@ -299,7 +299,9 @@ impl Combos{
     }
    }
    if let Some(down)=rig_combo::descent_hook(s.spec.code,age){if o.on_ground(h)==Some(false){if let Some(v)=o.velocity(h){let _=o.set_velocity(h,[v[0],v[1].min(down),v[2]]);}}}
-   if super::rig_legendary::ghost_frame(s.spec.code,age){legendary_fx.ghost(h,o,&s.kind,s.spec.code,age,scale);}
+   if super::rig_legendary::ghost_frame(s.spec.code,age)&&s.slam_frames&(1u128<<age)==0{
+    s.slam_frames|=1u128<<age;legendary_fx.ghost(h,o,&s.kind,s.spec.code,age,scale);
+   }
    if super::rig_legendary::slam_frame(s.spec.code,age){legendary_fx.slam(h,o,at,facing,scale);}
     if let Some(hook)=s.claim_slam(age){
      legendary_fx.heavy_slam(h,o,s.spec.code,age,at,facing,scale,hook);
@@ -456,6 +458,11 @@ impl Combos{
      }
     }
     start_pose(h,o,t,s.spec);
+    // Source Hacker afterimage hook at frame zero would otherwise be missed
+    // because the next server tick is already frame one.
+    if s.spec.code==rig_combo::HACKER_ULT{
+     s.slam_frames|=1;let scale=actor_scale(h,o);legendary_fx.ghost(h,o,&s.kind,s.spec.code,0,scale);
+    }
     if rig_combo::woopie_single(&s.sig.main,s.sig.style)&&s.spec.code==rig_combo::WOOPIE_RUSH{
      start_woopie_wind(h,o,s.spec.code,s.forward);
     }

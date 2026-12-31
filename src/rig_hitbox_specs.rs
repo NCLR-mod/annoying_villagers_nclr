@@ -24,7 +24,7 @@ const RIGHT_TACHI:Collider=Collider{anchor:Anchor::RightTool,half:[0.15,0.15,0.6
 pub fn colliders(code:u16,index:usize)->&'static[Collider]{match(code,index){
  (268,0)|(269,1)|(270,0)=>&[RIGHT_GREATSWORD],
  (268,1)|(269,0)|(270,1)|(271,0)=>&[LEFT_SWORD],
- (272,0)=>&[RIGHT_SWORD],
+ (272,0)|(273,0)=>&[RIGHT_SWORD],
  (256,0)|(257,1)|(258,0)|(260,1)=>&[LEFT_ELBOW],
  (257,0)|(258,1)|(260,0)=>&[RIGHT_ELBOW],
  (258,2)|(259,0..=4)|(261,0)=>&[RIGHT_ELBOW,LEFT_ELBOW], // original NULL_HEROBRINE elbow volumes

@@ -302,3 +302,13 @@ pub fn predicts(spec:super::rig_combo::Spec,at:V,target:V,forward:[f64;2],scale:
   assert!(!contact(code,0,age,at,at,[0.,1.],1.,far));
  }
 }
+
+#[test]fn single_woopie_thrust_contact_and_recovery_are_separate(){
+ let code=super::rig_combo::WOOPIE_THRUST;
+ let c=data::colliders(code,0)[0];let at=[0.;3];
+ let b=world_box(code,rig_pose::sample(code,12.).unwrap(),&c,at,[0.,1.],1.);
+ let bounds=[b.center.map(|p|p-0.08),b.center.map(|p|p+0.08)];
+ assert!(contact(code,0,12.,at,at,[0.,1.],1.,bounds));
+ assert!(!contact(code,0,8.,at,at,[0.,1.],1.,bounds));
+ assert!(!contact(code,0,20.,at,at,[0.,1.],1.,bounds));
+}

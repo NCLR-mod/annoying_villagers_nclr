@@ -170,8 +170,12 @@ fn legendary_ult_allowed(kind:&str,dual:bool,code:u16)->bool{
  else{kind==super::legendary_awaken::NPC&&matches!(code,233|249)}
 }
 fn start_woopie_wind(h:&mut dyn ServerHost,o:EntityRef,code:u16,forward:[f64;2]){
+ // Source woopieRushStartHook chooses the actual equipped Woopie hand.
+ let left=super::skills::stack_is(h,o,EquipmentSlot::OffHand,super::woopie::ITEM);
+ if !left&&!super::skills::stack_is(h,o,EquipmentSlot::MainHand,super::woopie::ITEM){return}
+
  let Some(at)=o.position(h)else{return};
- let Some(p)=super::rig_pose::weapon_point(code,0.,true,at,forward,0.)else{return};
+ let Some(p)=super::rig_pose::weapon_point(code,0.,left,at,forward,0.)else{return};
  let scale=actor_scale(h,o);
  let mut p=std::array::from_fn(|i|at[i]+(p[i]-at[i])*scale);
  if code==rig_combo::WOOPIE_FLY{let _=o.set_velocity(h,[0.;3]);p[1]=at[1]+0.05;}
@@ -289,6 +293,15 @@ impl Combos{
     }
    if super::rig_legendary::ult_ring_frame(s.spec.code,age){if let Some(center)=legendary_fx.ult_slam(h,o,at,facing,scale){legendary.npc_ring_at_hook(h,o,center,earth);}}
    if super::rig_legendary::ult_awaken_frame(s.spec.code,age){legendary.awaken_at_hook(h,o);}
+   // Original RigPoseUtil: sample the right weapon at frame 4, transform
+   // local (0,0,-4.3), then add +0.5 world Y. Only fire on frame 15.
+   if rig_combo::woopie_thrust_wind(s.spec.code,age)&&s.slam_frames&(1<<15)==0{
+    s.slam_frames|=1<<15;
+    if let Some(p)=super::rig_pose::weapon_point(s.spec.code,4.,false,at,facing,-4.3){
+     let mut p=std::array::from_fn(|i|at[i]+(p[i]-at[i])*scale);p[1]+=0.5;
+     super::woopie::wind(h,o,p);
+    }
+   }
    if let Some(at)=o.position(h){
     for i in 0..2{
      let hand=if i==0{rig_combo::RIGHT}else{rig_combo::LEFT};
@@ -321,7 +334,7 @@ impl Combos{
 
     }
     if age>=u64::from(window.start)&&age<u64::from(window.end){
-     let finisher=s.chain==NORMALS_PER_CHAIN&&s.kind=="annoying_villagers_nclr:steve";
+     let finisher=s.chain==NORMALS_PER_CHAIN&&s.kind=="annoying_villagers_nclr:steve"&&!rig_combo::woopie_single(&s.sig.main,s.sig.style);
      // Keep the established per-combo damage budget while allowing distinct
      // source windows to contact each victim separately. Critical is source 1.5x.
      // Manual attributed damage does not read the attacker's native Strength modifier.
@@ -391,7 +404,15 @@ impl Combos{
      // their own controllers.
      let mut heavy=false;
      if roll<10&&(s.last_ult==0||now.saturating_sub(s.last_ult)>=120){
-      if let Some(ult)=rig_combo::heavy_spec(s.sig.style).filter(|v|predict(h,o,t,*v)){
+      let single=rig_combo::woopie_single(&s.sig.main,s.sig.style);
+      let candidate=if single{
+       let pick=o.level(h).and_then(|l|l.with_random(h,|r|r.next_int_bound(5).unwrap_or(0))).unwrap_or((roll%5)as i32);
+       Some(rig_combo::woopie_single_ultimate(pick as u32))
+      }else{rig_combo::heavy_spec(s.sig.style)};
+      // Wind and dash have their own source motion/explosion, so generic
+      // static reach prediction cannot rule them out. Entry already checked
+      // in_reach, line of sight, target identity and actual equipment.
+      if let Some(ult)=candidate.filter(|v|(single&&matches!(v.code,rig_combo::WOOPIE_THRUST|rig_combo::WOOPIE_RUSH))||predict(h,o,t,*v)){
        s.spec=ult;s.last_ult=now;heavy=true;
       }
      }
@@ -412,6 +433,9 @@ impl Combos{
      }
     }
     start_pose(h,o,t,s.spec);
+    if rig_combo::woopie_single(&s.sig.main,s.sig.style)&&s.spec.code==rig_combo::WOOPIE_RUSH{
+     start_woopie_wind(h,o,s.spec.code,s.forward);
+    }
    }else if s.finished(now){
     if super::rig_legendary::invulnerable(s.spec.code){self.protection.stop(h,o);}
     let roll=((s.owner as u64).wrapping_mul(1103515245)^now.wrapping_mul(2654435761))%100;

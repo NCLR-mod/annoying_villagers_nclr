@@ -168,7 +168,7 @@ fn role_finisher(kind:&str,main:&str,style:Style,roll:u64)->Option<Spec>{
 fn equipped_finisher(kind:&str,main:&str,off:&str,style:Style,roll:u64)->Option<Spec>{
  if style==Style::Legendary&&rig_combo::woopie_dual(main,off){return if (10..25).contains(&(roll%100)){rig_combo::by_code(248)}else{None}}
  if rig_combo::earth_axe(main)&&style==Style::Axe{return ((10..25).contains(&(roll%100))&&(roll%100-10)%5==0).then(||rig_combo::by_code(rig_combo::EARTH_AXE_EXTRA).unwrap())}
- if rig_combo::red_axe(main)&&style==Style::Axe{return extra_finisher(Style::Sword,roll)}
+ if (rig_combo::red_axe(main)||rig_combo::source_axe(main))&&style==Style::Axe{return extra_finisher(Style::Sword,roll)}
  // CRAFTING_TABLE uses greatsword extra while retaining the kick choices.
  if rig_combo::crafting_table(main)&&style==Style::Tachi{return extra_finisher(Style::Greatsword,roll)}
  role_finisher(kind,main,style,roll)

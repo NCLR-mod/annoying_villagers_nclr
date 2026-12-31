@@ -388,3 +388,14 @@ pub fn predicts(spec:super::rig_combo::Spec,at:V,target:V,forward:[f64;2],scale:
   assert_eq!(c[0].half,[0.12,0.12,1.025]);assert_eq!(c[0].center,[0.,0.,-0.96]);}
  assert!(data::colliders(code,3).is_empty());
 }
+
+#[test]fn staff_uses_two_source_spear_colliders(){
+ let code=super::rig_combo::STAFF_ULT;
+ for i in 0..2{let c=data::colliders(code,i);assert_eq!(c.len(),1);
+  assert_eq!(c[0].anchor,super::rig_pose::Anchor::RightTool);
+  assert_eq!(c[0].half,[0.12,0.12,1.025]);assert_eq!(c[0].center,[0.,0.,-0.96]);}
+ assert!(data::colliders(code,2).is_empty());
+}
+
+#[cfg(test)]
+pub(crate) fn has_source_colliders(code:u16,i:usize)->bool{!data::colliders(code,i).is_empty()}

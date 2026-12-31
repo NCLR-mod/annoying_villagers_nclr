@@ -28,6 +28,7 @@ pub fn colliders(code:u16,index:usize)->&'static[Collider]{match(code,index){
  (279,0)=>&[RIGHT_AXE],
  (282,0)|(283,0..=4)=>&[RIGHT_SWORD],
  (285,0..=2)=>&[RIGHT_SPEAR],
+ (286,0..=1)=>&[RIGHT_SPEAR],
  (274,0|3|6|8|10|12|14)=>&[RIGHT_AXE],
  (274,1|2|4|5|7|9|11|13|15)=>&[LEFT_AXE],
  (268,0)|(269,1)|(270,0)=>&[RIGHT_GREATSWORD],

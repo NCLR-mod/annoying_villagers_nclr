@@ -110,8 +110,10 @@ const EARTH_AXE:PoseTable=PoseTable(include_bytes!("rig_earth_axe_data.bin"));
 const DIAMOND_ULT:PoseTable=PoseTable(include_bytes!("rig_diamond_ult_data.bin"));
 const HACKER_ULT:PoseTable=PoseTable(include_bytes!("rig_hacker_ult_data.bin"));
 const BLACK_FIRE_ULT:PoseTable=PoseTable(include_bytes!("rig_black_fire_ult_data.bin"));
+const STAFF_ULT:PoseTable=PoseTable(include_bytes!("rig_staff_ult_data.bin"));
 const SICKLE_ULT:PoseTable=PoseTable(include_bytes!("rig_sickle_ult_data.bin"));
 fn combat_table(code:u16)->Option<(&'static PoseTable,u8)>{
+ if code==super::rig_combo::STAFF_ULT{return Some((&STAFF_ULT,1))}
  if code==super::rig_combo::SICKLE_ULT{return Some((&SICKLE_ULT,1))}
  if code==super::rig_combo::BLACK_FIRE_ULT{return Some((&BLACK_FIRE_ULT,1))}
  if code==super::rig_combo::HACKER_ULT{return Some((&HACKER_ULT,1))}
@@ -499,7 +501,7 @@ pub fn closing_distance(code:u16,end:u8)->f64{
   let a=sample(code,0.).unwrap();let b=sample(code,spec.release()as f32).unwrap();
   assert!(a.get(Anchor::RightArm).rot!=b.get(Anchor::RightArm).rot||a.get(Anchor::LeftArm).rot!=b.get(Anchor::LeftArm).rot,"{code}");
  }
- assert!(sample(286,1.).is_none());assert!(sample(u16::MAX,1.).is_none());
+ assert!(sample(287,1.).is_none());assert!(sample(u16::MAX,1.).is_none());
  assert!(vertical_offset(261,7.).unwrap()>4.0);assert_eq!(vertical_offset(261,10.),Some(0.));
  assert!(vertical_offset(260,7.).is_none());
 }
@@ -586,7 +588,7 @@ pub fn closing_distance(code:u16,end:u8)->f64{
   }}
   assert!(changed);assert!(sample(code,f32::NAN).is_none());
  }
- assert!(sample(286,0.).is_none());
+ assert!(sample(287,0.).is_none());
 }
 
 #[test]fn hacker_source_pose_and_afterimage_all_five_frames(){
@@ -620,6 +622,15 @@ pub fn closing_distance(code:u16,end:u8)->f64{
  let code=super::rig_combo::SICKLE_ULT;
  let first=sample(code,0.).unwrap();let mut moved=false;
  for tick in 0..=53{let f=sample(code,tick as f32).unwrap();for k in ANCHORS{
+  let a=f.get(k);assert!(a.pos.iter().chain(a.rot.iter()).all(|v|v.is_finite()));
+  moved|=a.pos!=first.get(k).pos||a.rot!=first.get(k).rot;
+ }}assert!(moved);assert!(sample(code,f32::NAN).is_none());
+}
+
+#[test]fn staff_authored_51_tick_pose(){
+ let code=super::rig_combo::STAFF_ULT;
+ let first=sample(code,0.).unwrap();let mut moved=false;
+ for tick in 0..=51{let f=sample(code,tick as f32).unwrap();for k in ANCHORS{
   let a=f.get(k);assert!(a.pos.iter().chain(a.rot.iter()).all(|v|v.is_finite()));
   moved|=a.pos!=first.get(k).pos||a.rot!=first.get(k).rot;
  }}assert!(moved);assert!(sample(code,f32::NAN).is_none());

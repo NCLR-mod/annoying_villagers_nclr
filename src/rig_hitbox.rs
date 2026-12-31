@@ -328,3 +328,16 @@ pub fn predicts(spec:super::rig_combo::Spec,at:V,target:V,forward:[f64;2],scale:
  }
  assert!(data::colliders(code,16).is_empty());
 }
+
+#[test]fn hooked_contacts_use_original_hand_and_exact_windows(){
+ for code in 275..=278{
+  let spec=super::rig_combo::by_code(code).unwrap();
+  for (i,w) in spec.windows.iter().enumerate(){
+   let c=data::colliders(code,i);assert_eq!(c.len(),1);assert_eq!(c[0].anchor,if w.hands==super::rig_combo::LEFT{Anchor::LeftTool}else{Anchor::RightTool});
+   let at=[0.;3];let dir=[0.,1.];let t=w.start as f32;let center=world_box(code,rig_pose::sample(code,t).unwrap(),&c[0],at,dir,1.).center;
+   let bounds=[center.map(|v|v-0.08),center.map(|v|v+0.08)];
+   assert!(contact(code,i,t,at,at,dir,1.,bounds));
+   assert!(!contact(code,i,w.end as f32,at,at,dir,1.,bounds));
+  }
+ }
+}

@@ -23,6 +23,8 @@ const RIGHT_GLAIVE:Collider=Collider{anchor:Anchor::RightTool,half:[0.17,0.17,1.
 const RIGHT_SLEDGEHAMMER:Collider=Collider{anchor:Anchor::RightTool,half:[0.31,0.31,0.725],center:[0.,0.,-0.63]};
 const RIGHT_TACHI:Collider=Collider{anchor:Anchor::RightTool,half:[0.15,0.15,0.68],center:[0.,0.,-0.62]};
 pub fn colliders(code:u16,index:usize)->&'static[Collider]{match(code,index){
+ (275|276|278,0)|(277,0|2)=>&[RIGHT_SWORD],
+ (277,1)=>&[LEFT_SWORD],
  (274,0|3|6|8|10|12|14)=>&[RIGHT_AXE],
  (274,1|2|4|5|7|9|11|13|15)=>&[LEFT_AXE],
  (268,0)|(269,1)|(270,0)=>&[RIGHT_GREATSWORD],

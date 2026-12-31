@@ -163,6 +163,7 @@ fn role_finisher(kind:&str,main:&str,style:Style,roll:u64)->Option<Spec>{
 }
 fn equipped_finisher(kind:&str,main:&str,off:&str,style:Style,roll:u64)->Option<Spec>{
  if style==Style::Legendary&&rig_combo::woopie_dual(main,off){return if (10..25).contains(&(roll%100)){rig_combo::by_code(248)}else{None}}
+ if rig_combo::red_axe(main)&&style==Style::Axe{return extra_finisher(Style::Sword,roll)}
  role_finisher(kind,main,style,roll)
 }
 fn legendary_ult_allowed(kind:&str,dual:bool,code:u16)->bool{
@@ -334,7 +335,7 @@ impl Combos{
 
     }
     if age>=u64::from(window.start)&&age<u64::from(window.end){
-     let finisher=s.chain==NORMALS_PER_CHAIN&&s.kind=="annoying_villagers_nclr:steve"&&!rig_combo::woopie_single(&s.sig.main,s.sig.style)&&s.spec.code!=rig_combo::DUAL_AXE_ULT;
+     let finisher=s.chain==NORMALS_PER_CHAIN&&s.kind=="annoying_villagers_nclr:steve"&&!rig_combo::woopie_single(&s.sig.main,s.sig.style)&&s.spec.code!=rig_combo::DUAL_AXE_ULT&&!(rig_combo::specialized_ultimate_pool(&s.sig.main,s.sig.style).is_some()&&(rig_combo::special(s.spec.code)||rig_combo::kick(s.spec.code)));
      // Keep the established per-combo damage budget while allowing distinct
      // source windows to contact each victim separately. Critical is source 1.5x.
      // Manual attributed damage does not read the attacker's native Strength modifier.
@@ -408,6 +409,10 @@ impl Combos{
       let candidate=if single{
        let pick=o.level(h).and_then(|l|l.with_random(h,|r|r.next_int_bound(5).unwrap_or(0))).unwrap_or((roll%5)as i32);
        Some(rig_combo::woopie_single_ultimate(pick as u32))
+      }else if let Some(pool)=rig_combo::specialized_ultimate_pool(&s.sig.main,s.sig.style){
+       let count=pool.len() as i32;
+       let pick=o.level(h).and_then(|l|l.with_random(h,|r|r.next_int_bound(count).unwrap_or(0))).unwrap_or((roll%count as u64)as i32);
+       pool.get(pick as usize).and_then(|code|rig_combo::by_code(*code))
       }else if rig_combo::dual_axe(&s.sig.main,&s.sig.off,s.sig.style){
        let pick=o.level(h).and_then(|l|l.with_random(h,|r|r.next_int_bound(2).unwrap_or(0))).unwrap_or((roll%2)as i32);
        Some(rig_combo::dual_axe_ultimate(pick as u32))
@@ -680,4 +685,10 @@ mod tests{
  assert!(legendary_ult_allowed(npc,false,233));
  assert!(legendary_ult_allowed("annoying_villagers_nclr:steve",true,rig_combo::WOOPIE_RUSH));
  assert!(!legendary_ult_allowed("annoying_villagers_nclr:steve",true,249));
+}
+
+#[test]fn red_axe_uses_source_sword_extra_only_in_special_slot(){
+ let m="annoying_villagers_nclr:red_axe";
+ assert_eq!((0..100).filter_map(|r|equipped_finisher("x",m,"",Style::Axe,r).map(|s|s.code)).collect::<Vec<_>>(),vec![251;3]);
+ assert!((0..100).all(|r|equipped_finisher("x","minecraft:diamond_axe","",Style::Axe,r).is_none()));
 }

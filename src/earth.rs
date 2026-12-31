@@ -48,11 +48,24 @@ fn safe_place(h:&dyn ServerHost,p:PlayerRef,l:LevelRef,q:[i32;3],stack:&ItemStac
  let a=q.map(f64::from);let lo=[a[0],a[1]-if pillar{1.}else{0.},a[2]];let hi=[a[0]+1.,a[1]+if pillar{2.}else{1.},a[2]+1.];
  l.entities_in(h,lo,hi).is_some_and(|es|es.into_iter().all(|e|h.living(e).is_none()||e.is_alive(h)!=Some(true)||super::kind_of(h,e).is_some_and(|k|super::hazards::controlled(&k))))
 }
+/// NPC-wall cells use the same loaded/air/occupied constraints as player
+/// walls but honor the world's mobGriefing rule instead of impersonating a player.
+fn border_contains_block(border:[f64;4],q:[i32;3])->bool{let x=f64::from(q[0]);let z=f64::from(q[2]);border.iter().all(|v|v.is_finite())&&x>=border[0]&&z>=border[1]&&x+1.<=border[2]&&z+1.<=border[3]}
+fn npc_wall_cell(h:&dyn ServerHost,l:LevelRef,q:[i32;3])->bool{
+ if !matches!(l.game_rule(h,"minecraft:mob_griefing"),Ok(Some(GameRuleValue::Bool(true))))||!l.world_border(h).is_some_and(|b|border_contains_block(b,q))||!air(h,l,q){return false}
+ let a=q.map(f64::from);let hi=a.map(|v|v+1.);
+ l.entities_in(h,a,hi).is_some_and(|es|es.into_iter().all(|e|h.living(e).is_none()||e.is_alive(h)!=Some(true)||super::kind_of(h,e).is_some_and(|k|super::hazards::controlled(&k))))
+}
+fn npc_wall_place(h:&mut dyn ServerHost,l:LevelRef,q:[i32;3],material:usize)->bool{
+ if !npc_wall_cell(h,l,q){return false}let Some(name)=BLOCKS.get(material)else{return false};let Some(key)=h.block_key(name)else{return false};
+ let Ok(state)=BlockState::of(&h.block_states(),key,&[])else{return false};
+ l.set_block(h,q,state,BlockUpdateFlags::NEIGHBORS|BlockUpdateFlags::CLIENTS).ok()==Some(true)
+}
 fn place(h:&mut dyn ServerHost,p:PlayerRef,l:LevelRef,q:[i32;3],stack:&ItemStack,kind:&str,pillar:bool)->bool{
  if !safe_place(h,p,l,q,stack,pillar){return false}let Some(key)=h.block_key(kind)else{return false};let Ok(state)=BlockState::of(&h.block_states(),key,&[])else{return false};
  p.place_block(h,l,q,state,true).is_ok()
 }
-#[derive(Clone)]enum Mode{Wall{pos:[i32;3],delay:i64,stack:ItemStack},Float{pos:[i32;3]},Shot{v:V,shadow:bool,stack:Option<ItemStack>},Shock{pos:[i32;3],y:f64,vy:f64,seen:std::collections::HashSet<u128>}}
+#[derive(Clone)]enum Mode{Wall{pos:[i32;3],delay:i64,stack:ItemStack},NpcWall{pos:[i32;3],delay:i64},Float{pos:[i32;3]},Shot{v:V,shadow:bool,stack:Option<ItemStack>},Shock{pos:[i32;3],y:f64,vy:f64,seen:std::collections::HashSet<u128>}}
 #[derive(Clone)]struct Body{uuid:u128,owner:u128,level:LevelRef,start:i64,material:usize,mode:Mode}
 #[derive(Clone)]struct Ult{owner:u128,level:LevelRef,start:i64,shot:bool,mask:u8,stack:ItemStack}
 #[derive(Default)]struct State{bodies:HashMap<u32,Body>,queue:VecDeque<u32>,ults:Vec<Ult>}
@@ -80,6 +93,33 @@ impl Earth{
    if !safe_place(h,p,l,pos,stack,false){continue}
    let at=add(centre(pos),[0.,-1.15,0.]);if self.spawn(h,o,WALL,at,mat,Mode::Wall{pos,delay,stack:stack.clone()}){ok=true}
   }ok
+ }
+ /// Source Earth Axe's 4th-frame wall. Resolve the same 5x4 set from
+ /// loaded terrain, preserve the staggered rise, and never overwrite blocks.
+ fn npc_wall_plan(&self,h:&dyn ServerHost,o:EntityRef)->Option<(LevelRef,usize,Vec<([i32;3],i64)>)>{
+  if o.is_in_water(h)==Some(true)||h.mob(o).is_none()||!super::skills::stack_is(h,o,EquipmentSlot::MainHand,ITEM){return None}
+  let (l,at,[yaw,_])=(o.level(h)?,o.position(h)?,o.rotation(h)?);
+  let (ground,material)=find_ground(h,l,add(at,[0.,0.1,0.]),3,0)?;
+  let cells=wall_cells(ground,face(yaw)).into_iter().filter(|(q,_)|npc_wall_cell(h,l,*q)).collect::<Vec<_>>();
+  (!cells.is_empty()).then_some((l,wall_material(material),cells))
+ }
+ pub fn npc_wall_ready(&self,h:&dyn ServerHost,o:EntityRef)->bool{
+  self.state.lock().is_ok_and(|s|s.bodies.len()<MAX)&&self.npc_wall_plan(h,o).is_some()
+ }
+ pub fn npc_wall(&self,h:&mut dyn ServerHost,o:EntityRef){
+  let Some((_,mat,cells))=self.npc_wall_plan(h,o)else{return};for (pos,delay) in cells{
+   let at=add(centre(pos),[0.,-1.15,0.]);let _=self.spawn(h,o,WALL,at,mat,Mode::NpcWall{pos,delay});
+  }
+ }
+ /// Frame-20 source blade anchor uses radius 1 and down-search 6.
+ /// Like the player port, use a non-harvestable floating body rather than
+ /// removing the source block without a crash-safe restoration transaction.
+ pub fn npc_lift(&self,h:&mut dyn ServerHost,o:EntityRef,anchor:V){
+  if h.mob(o).is_none()||!super::skills::stack_is(h,o,EquipmentSlot::MainHand,ITEM)||!anchor.iter().all(|v|v.is_finite()){return}
+  let (Some(l),Some(uuid))=(o.level(h),o.uuid(h))else{return};
+  if !matches!(l.game_rule(h,"minecraft:mob_griefing"),Ok(Some(GameRuleValue::Bool(true))))||self.state.lock().is_ok_and(|s|s.bodies.values().any(|b|b.owner==uuid&&matches!(b.mode,Mode::Float{..}))){return}
+  let Some((pos,mat))=find_ground(h,l,anchor,6,1)else{return};if !l.world_border(h).is_some_and(|b|border_contains_block(b,pos)){return}
+  let _=self.spawn(h,o,FLOAT,add(centre(pos),[0.,0.1,0.]),mat,Mode::Float{pos});
  }
  fn lift(&self,h:&mut dyn ServerHost,p:PlayerRef)->bool{
   let o=p.entity();let (Some(l),Some(at),Some(dir))=(o.level(h),o.eye_position(h),o.view_vector(h))else{return false};
@@ -158,6 +198,10 @@ impl Earth{
      Mode::Wall{pos,delay,stack}=>{let at=add(centre(*pos),[0.,-1.15*(1.-ease((age-*delay)as f64/RISE as f64)),0.]);if !e.teleport_to(h,at,None){return None}
       if age>=*delay+RISE{if let Some(p)=h.players().server_players().into_iter().find(|p|p.uuid()==b.owner){if place(h,p,b.level,*pos,stack,BLOCKS[b.material],false){self.emit(h,b.level,centre(*pos),8);}}return None}
      },
+     Mode::NpcWall{pos,delay}=>{
+      let at=add(centre(*pos),[0.,-1.15*(1.-ease((age-*delay)as f64/RISE as f64)),0.]);if !b.level.is_loaded(h,at.map(|v|v.floor()as i32))||!e.teleport_to(h,at,None){return None}
+      if age>=*delay+RISE{if npc_wall_place(h,b.level,*pos,b.material){self.emit(h,b.level,centre(*pos),8);}return None}
+     },
      Mode::Float{pos}=>{let y=if age<=FLOAT_RISE{2.25*ease(age as f64/FLOAT_RISE as f64)}else if age<FLOAT_RISE+LIFT{2.25+(age as f64*0.18).sin()*0.08}else{(2.25-(age-FLOAT_RISE-LIFT)as f64*0.09).max(0.)};
       if age>=FLOAT_RISE+LIFT&&y<=0.01{return None}let at=add(centre(*pos),[0.,y,0.]);if !b.level.is_loaded(h,at.map(|x|x.floor()as i32))||!e.teleport_to(h,at,None){return None}
      },
@@ -188,3 +232,5 @@ impl Earth{
  }
 }
 #[test]fn source_lift_and_wall_geometry(){assert_eq!((RISE,FLOAT_RISE,LIFT,HARD),(10,16,200,600));let cells=wall_cells([0,63,0],[0,0,1]);assert_eq!(cells.len(),20);assert!(cells.contains(&([0,64,2],0)));assert!(cells.contains(&([2,67,2],13)));assert_eq!(wall_material(material("minecraft:stone").unwrap()),2);assert!(material("minecraft:chest").is_none());assert_eq!(ease(0.),0.);assert_eq!(ease(1.),1.);}
+
+#[test]fn npc_earth_cells_stay_inside_border(){let b=[-10.,-10.,10.,10.];assert!(border_contains_block(b,[9,65,-10]));assert!(!border_contains_block(b,[10,65,0]));assert!(!border_contains_block(b,[-11,65,0]));assert!(!border_contains_block([f64::NAN,0.,10.,10.],[0,65,0]));}

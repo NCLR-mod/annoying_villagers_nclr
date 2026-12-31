@@ -341,3 +341,12 @@ pub fn predicts(spec:super::rig_combo::Spec,at:V,target:V,forward:[f64;2],scale:
   }
  }
 }
+
+#[test]fn earth_axe_contact_uses_source_single_axe_and_no_ult_damage(){
+ let extra=super::rig_combo::EARTH_AXE_EXTRA;let ult=super::rig_combo::EARTH_AXE_ULT;
+ let c=data::colliders(extra,0);assert_eq!(c.len(),1);assert_eq!(c[0].anchor,Anchor::RightTool);assert_eq!(c[0].half,[0.26,0.27,0.55]);
+ let at=[0.;3];let dir=[0.,1.];let center=world_box(extra,rig_pose::sample(extra,6.).unwrap(),&c[0],at,dir,1.).center;
+ let bounds=[center.map(|v|v-0.08),center.map(|v|v+0.08)];
+ assert!(contact(extra,0,6.,at,at,dir,1.,bounds));assert!(!contact(extra,0,8.,at,at,dir,1.,bounds));
+ assert!(data::colliders(ult,0).is_empty());assert!(!contact(ult,0,4.,at,at,dir,1.,bounds));
+}

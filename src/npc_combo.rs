@@ -163,6 +163,7 @@ fn role_finisher(kind:&str,main:&str,style:Style,roll:u64)->Option<Spec>{
 }
 fn equipped_finisher(kind:&str,main:&str,off:&str,style:Style,roll:u64)->Option<Spec>{
  if style==Style::Legendary&&rig_combo::woopie_dual(main,off){return if (10..25).contains(&(roll%100)){rig_combo::by_code(248)}else{None}}
+ if rig_combo::earth_axe(main)&&style==Style::Axe{return ((10..25).contains(&(roll%100))&&(roll%100-10)%5==0).then(||rig_combo::by_code(rig_combo::EARTH_AXE_EXTRA).unwrap())}
  if rig_combo::red_axe(main)&&style==Style::Axe{return extra_finisher(Style::Sword,roll)}
  role_finisher(kind,main,style,roll)
 }
@@ -286,6 +287,14 @@ impl Combos{
    // per-tick budget; dual weapons have independent ribbons.
    let age=s.age(now);
    if s.spec.code==rig_combo::NULL_JUMP&&matches!(age,1|7|9|10|11){let bit=1u128<<age;if s.slam_frames&bit==0{s.slam_frames|=bit;legendary_fx.null_jump_hook(h,o,age);}}
+   if rig_combo::earth_axe_hook(s.spec.code,age)&&s.slam_frames&(1u128<<age)==0{
+    s.slam_frames|=1u128<<age;
+    if s.spec.code==rig_combo::EARTH_AXE_ULT{earth.npc_wall(h,o);}
+    else if let Some(p)=super::rig_pose::weapon_point(s.spec.code,20.,false,at,facing,0.){
+     let mut anchor=std::array::from_fn(|i|at[i]+(p[i]-at[i])*scale);anchor[1]+=0.5;
+     earth.npc_lift(h,o,anchor);
+    }
+   }
    if let Some(down)=rig_combo::descent_hook(s.spec.code,age){if o.on_ground(h)==Some(false){if let Some(v)=o.velocity(h){let _=o.set_velocity(h,[v[0],v[1].min(down),v[2]]);}}}
    if super::rig_legendary::ghost_frame(s.spec.code,age){legendary_fx.ghost(h,o,&s.kind,s.spec.code,age,scale);}
    if super::rig_legendary::slam_frame(s.spec.code,age){legendary_fx.slam(h,o,at,facing,scale);}
@@ -420,7 +429,7 @@ impl Combos{
       // Wind and dash have their own source motion/explosion, so generic
       // static reach prediction cannot rule them out. Entry already checked
       // in_reach, line of sight, target identity and actual equipment.
-      if let Some(ult)=candidate.filter(|v|(single&&matches!(v.code,rig_combo::WOOPIE_THRUST|rig_combo::WOOPIE_RUSH))||predict(h,o,t,*v)){
+      if let Some(ult)=candidate.filter(|v|if v.code==rig_combo::EARTH_AXE_ULT{earth.npc_wall_ready(h,o)}else{(single&&matches!(v.code,rig_combo::WOOPIE_THRUST|rig_combo::WOOPIE_RUSH))||predict(h,o,t,*v)}){
        s.spec=ult;s.last_ult=now;heavy=true;
       }
      }
@@ -691,4 +700,18 @@ mod tests{
  let m="annoying_villagers_nclr:red_axe";
  assert_eq!((0..100).filter_map(|r|equipped_finisher("x",m,"",Style::Axe,r).map(|s|s.code)).collect::<Vec<_>>(),vec![251;3]);
  assert!((0..100).all(|r|equipped_finisher("x","minecraft:diamond_axe","",Style::Axe,r).is_none()));
+}
+
+#[test]fn earth_axe_source_slots_and_timed_hooks(){
+ let m="annoying_villagers_nclr:earth_axe";
+ assert_eq!(rig_combo::classify(m,"minecraft:diamond_axe","x"),Style::Axe);
+ assert_eq!(rig_combo::specialized_ultimate_pool(m,Style::Axe),Some(&[rig_combo::EARTH_AXE_ULT,176][..]));
+ assert_eq!(equipped_finisher("x",m,"",Style::Axe,10).unwrap().code,rig_combo::EARTH_AXE_EXTRA);
+ assert!(equipped_finisher("x",m,"",Style::Axe,11).is_none());
+ let a=rig_combo::by_code(rig_combo::EARTH_AXE_EXTRA).unwrap();
+ assert_eq!((a.duration,a.windows[0].start,a.windows[0].end,a.windows[0].hands),(33,6,8,rig_combo::RIGHT));
+ assert!(rig_combo::by_code(rig_combo::EARTH_AXE_ULT).unwrap().windows.is_empty());
+ for age in 0..33 {assert_eq!(rig_combo::earth_axe_hook(a.code,age),age==20);assert_eq!(rig_combo::earth_axe_hook(rig_combo::EARTH_AXE_ULT,age),age==4);}
+ assert!(super::rig_pose::weapon_point(a.code,20.,false,[0.;3],[0.,1.],0.).is_some());
+ assert!(super::rig_pose::sample(rig_combo::EARTH_AXE_ULT,4.).is_some());
 }

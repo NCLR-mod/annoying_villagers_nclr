@@ -334,7 +334,7 @@ impl Combos{
 
     }
     if age>=u64::from(window.start)&&age<u64::from(window.end){
-     let finisher=s.chain==NORMALS_PER_CHAIN&&s.kind=="annoying_villagers_nclr:steve"&&!rig_combo::woopie_single(&s.sig.main,s.sig.style);
+     let finisher=s.chain==NORMALS_PER_CHAIN&&s.kind=="annoying_villagers_nclr:steve"&&!rig_combo::woopie_single(&s.sig.main,s.sig.style)&&s.spec.code!=rig_combo::DUAL_AXE_ULT;
      // Keep the established per-combo damage budget while allowing distinct
      // source windows to contact each victim separately. Critical is source 1.5x.
      // Manual attributed damage does not read the attacker's native Strength modifier.
@@ -408,6 +408,9 @@ impl Combos{
       let candidate=if single{
        let pick=o.level(h).and_then(|l|l.with_random(h,|r|r.next_int_bound(5).unwrap_or(0))).unwrap_or((roll%5)as i32);
        Some(rig_combo::woopie_single_ultimate(pick as u32))
+      }else if rig_combo::dual_axe(&s.sig.main,&s.sig.off,s.sig.style){
+       let pick=o.level(h).and_then(|l|l.with_random(h,|r|r.next_int_bound(2).unwrap_or(0))).unwrap_or((roll%2)as i32);
+       Some(rig_combo::dual_axe_ultimate(pick as u32))
       }else{rig_combo::heavy_spec(s.sig.style)};
       // Wind and dash have their own source motion/explosion, so generic
       // static reach prediction cannot rule them out. Entry already checked

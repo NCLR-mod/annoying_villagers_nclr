@@ -7,6 +7,7 @@ const LEFT_LONGSWORD:Collider=Collider{anchor:Anchor::LeftTool,half:[0.16,0.17,0
 const LEFT_SPEAR:Collider=Collider{anchor:Anchor::LeftTool,half:[0.12,0.12,1.025],center:[0.,0.,-0.96]};
 const LEFT_SWORD:Collider=Collider{anchor:Anchor::LeftTool,half:[0.15,0.15,0.58],center:[0.,0.,-0.53]};
 const RIGHT_AXE:Collider=Collider{anchor:Anchor::RightTool,half:[0.26,0.27,0.55],center:[0.,0.,-0.48]};
+const LEFT_AXE:Collider=Collider{anchor:Anchor::LeftTool,..RIGHT_AXE};
 const RIGHT_DAGGER:Collider=Collider{anchor:Anchor::RightTool,half:[0.13,0.13,0.36],center:[0.,0.,-0.31]};
 pub(super) const RIGHT_ELBOW:Collider=Collider{anchor:Anchor::RightArm,half:[0.45,0.625,0.31],center:[0.,0.38,0.]};
 const LEFT_ELBOW:Collider=Collider{anchor:Anchor::LeftArm,..RIGHT_ELBOW};
@@ -22,6 +23,8 @@ const RIGHT_GLAIVE:Collider=Collider{anchor:Anchor::RightTool,half:[0.17,0.17,1.
 const RIGHT_SLEDGEHAMMER:Collider=Collider{anchor:Anchor::RightTool,half:[0.31,0.31,0.725],center:[0.,0.,-0.63]};
 const RIGHT_TACHI:Collider=Collider{anchor:Anchor::RightTool,half:[0.15,0.15,0.68],center:[0.,0.,-0.62]};
 pub fn colliders(code:u16,index:usize)->&'static[Collider]{match(code,index){
+ (274,0|3|6|8|10|12|14)=>&[RIGHT_AXE],
+ (274,1|2|4|5|7|9|11|13|15)=>&[LEFT_AXE],
  (268,0)|(269,1)|(270,0)=>&[RIGHT_GREATSWORD],
  (268,1)|(269,0)|(270,1)|(271,0)=>&[LEFT_SWORD],
  (272,0)|(273,0)=>&[RIGHT_SWORD],

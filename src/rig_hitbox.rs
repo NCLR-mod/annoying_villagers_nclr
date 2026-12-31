@@ -312,3 +312,19 @@ pub fn predicts(spec:super::rig_combo::Spec,at:V,target:V,forward:[f64;2],scale:
  assert!(!contact(code,0,8.,at,at,[0.,1.],1.,bounds));
  assert!(!contact(code,0,20.,at,at,[0.,1.],1.,bounds));
 }
+
+#[test]fn dual_axe_all_sixteen_windows_sample_real_independent_axe_boxes(){
+ use super::rig_combo::{DUAL_AXE_ULT,RIGHT};
+ let code=DUAL_AXE_ULT;let spec=super::rig_combo::by_code(code).unwrap();let at=[0.;3];
+ for (i,w) in spec.windows.iter().enumerate(){
+  let cs=data::colliders(code,i);assert_eq!(cs.len(),1);
+  let c=cs[0];assert_eq!(c.anchor,if w.hands==RIGHT{rig_pose::Anchor::RightTool}else{rig_pose::Anchor::LeftTool});
+  assert_eq!(c.half,[0.26,0.27,0.55]);
+  let age=f32::from(w.start);
+  let b=world_box(code,rig_pose::sample(code,age).unwrap(),&c,at,[0.,1.],1.);
+  let bounds=[b.center.map(|p|p-0.08),b.center.map(|p|p+0.08)];
+  assert!(contact(code,i,age,at,at,[0.,1.],1.,bounds),"window {i}");
+  assert!(!contact(code,i,f32::from(w.end),at,at,[0.,1.],1.,bounds));
+ }
+ assert!(data::colliders(code,16).is_empty());
+}

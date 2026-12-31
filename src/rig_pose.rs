@@ -110,9 +110,11 @@ const EARTH_AXE:PoseTable=PoseTable(include_bytes!("rig_earth_axe_data.bin"));
 const DIAMOND_ULT:PoseTable=PoseTable(include_bytes!("rig_diamond_ult_data.bin"));
 const HACKER_ULT:PoseTable=PoseTable(include_bytes!("rig_hacker_ult_data.bin"));
 const BLACK_FIRE_ULT:PoseTable=PoseTable(include_bytes!("rig_black_fire_ult_data.bin"));
+const FIST_EXTRA:PoseTable=PoseTable(include_bytes!("rig_fist_extra_data.bin"));
 const STAFF_ULT:PoseTable=PoseTable(include_bytes!("rig_staff_ult_data.bin"));
 const SICKLE_ULT:PoseTable=PoseTable(include_bytes!("rig_sickle_ult_data.bin"));
 fn combat_table(code:u16)->Option<(&'static PoseTable,u8)>{
+ if code==super::rig_combo::FIST_EXTRA{return Some((&FIST_EXTRA,1))}
  if code==super::rig_combo::STAFF_ULT{return Some((&STAFF_ULT,1))}
  if code==super::rig_combo::SICKLE_ULT{return Some((&SICKLE_ULT,1))}
  if code==super::rig_combo::BLACK_FIRE_ULT{return Some((&BLACK_FIRE_ULT,1))}
@@ -501,7 +503,7 @@ pub fn closing_distance(code:u16,end:u8)->f64{
   let a=sample(code,0.).unwrap();let b=sample(code,spec.release()as f32).unwrap();
   assert!(a.get(Anchor::RightArm).rot!=b.get(Anchor::RightArm).rot||a.get(Anchor::LeftArm).rot!=b.get(Anchor::LeftArm).rot,"{code}");
  }
- assert!(sample(287,1.).is_none());assert!(sample(u16::MAX,1.).is_none());
+ assert!(sample(288,1.).is_none());assert!(sample(u16::MAX,1.).is_none());
  assert!(vertical_offset(261,7.).unwrap()>4.0);assert_eq!(vertical_offset(261,10.),Some(0.));
  assert!(vertical_offset(260,7.).is_none());
 }
@@ -588,7 +590,7 @@ pub fn closing_distance(code:u16,end:u8)->f64{
   }}
   assert!(changed);assert!(sample(code,f32::NAN).is_none());
  }
- assert!(sample(287,0.).is_none());
+ assert!(sample(288,0.).is_none());
 }
 
 #[test]fn hacker_source_pose_and_afterimage_all_five_frames(){
@@ -634,4 +636,12 @@ pub fn closing_distance(code:u16,end:u8)->f64{
   let a=f.get(k);assert!(a.pos.iter().chain(a.rot.iter()).all(|v|v.is_finite()));
   moved|=a.pos!=first.get(k).pos||a.rot!=first.get(k).rot;
  }}assert!(moved);assert!(sample(code,f32::NAN).is_none());
+}
+
+#[test]fn fist_extra_authored_right_leg_pose(){
+ let code=super::rig_combo::FIST_EXTRA;
+ let a=sample(code,0.).unwrap();let b=sample(code,14.).unwrap();
+ assert_ne!(a.get(Anchor::RightLowerLeg).rot,b.get(Anchor::RightLowerLeg).rot);
+ for tick in 0..=32{let f=sample(code,tick as f32).unwrap();for k in ANCHORS{let p=f.get(k);assert!(p.pos.iter().chain(p.rot.iter()).all(|v|v.is_finite()));}}
+ assert!(sample(code,f32::NAN).is_none());
 }

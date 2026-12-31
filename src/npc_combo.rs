@@ -166,6 +166,12 @@ fn role_finisher(kind:&str,main:&str,style:Style,roll:u64)->Option<Spec>{
  extra_finisher(style,roll)
 }
 fn equipped_finisher(kind:&str,main:&str,off:&str,style:Style,roll:u64)->Option<Spec>{
+ // Source FIST_EXTRA has an obsidian projectile hook, which is a no-op
+ // for ordinary unarmed providers. Do not enable an incomplete obsidian
+ // variant or grant this move to an unrelated fallback tool.
+ if !rig_combo::null_role(kind)&&style==Style::Fist&&rig_combo::true_unarmed(main){
+  let r=roll%100;return ((10..25).contains(&r)&&(r-10)%5==0).then(||rig_combo::by_code(rig_combo::FIST_EXTRA).unwrap())
+ }
  if style==Style::Legendary&&rig_combo::woopie_dual(main,off){return if (10..25).contains(&(roll%100)){rig_combo::by_code(248)}else{None}}
  if rig_combo::earth_axe(main)&&style==Style::Axe{return ((10..25).contains(&(roll%100))&&(roll%100-10)%5==0).then(||rig_combo::by_code(rig_combo::EARTH_AXE_EXTRA).unwrap())}
  if (rig_combo::red_axe(main)||rig_combo::source_axe(main))&&style==Style::Axe{return extra_finisher(Style::Sword,roll)}
@@ -366,7 +372,7 @@ impl Combos{
     // never scan or fake a contact before its real projectile hook.
     if s.spec.code==rig_combo::BLACK_FIRE_ULT{continue}
     if age>=u64::from(window.start)&&age<u64::from(window.end){
-     let finisher=s.chain==NORMALS_PER_CHAIN&&s.kind=="annoying_villagers_nclr:steve"&&!rig_combo::woopie_single(&s.sig.main,s.sig.style)&&s.spec.code!=rig_combo::DUAL_AXE_ULT&&!(rig_combo::specialized_ultimate_pool(&s.sig.main,s.sig.style).is_some()&&(rig_combo::special(s.spec.code)||rig_combo::kick(s.spec.code)));
+     let finisher=s.chain==NORMALS_PER_CHAIN&&s.kind=="annoying_villagers_nclr:steve"&&!rig_combo::woopie_single(&s.sig.main,s.sig.style)&&s.spec.code!=rig_combo::DUAL_AXE_ULT&&s.spec.code!=rig_combo::FIST_EXTRA&&!(rig_combo::specialized_ultimate_pool(&s.sig.main,s.sig.style).is_some()&&(rig_combo::special(s.spec.code)||rig_combo::kick(s.spec.code)));
      // Keep the established per-combo damage budget while allowing distinct
      // source windows to contact each victim separately. Critical is source 1.5x.
      // Manual attributed damage does not read the attacker's native Strength modifier.
@@ -763,4 +769,13 @@ mod tests{
  assert!(rig_combo::supports_kicks(Style::Tachi));
  assert_eq!(equipped_finisher(kind,"annoying_villagers_nclr:diamond_laevateinn","",Style::Tachi,10).unwrap().code,255);
  assert!(equipped_finisher(kind,m,"",Style::Tachi,9).is_none());
+}
+
+#[test]fn exact_fist_extra_only_in_special_selection(){
+ for main in ["","minecraft:air","annoying_villagers_nclr:diamond_claw","annoying_villagers_nclr:blackscratcher"]{
+  let found=(0..100).filter_map(|r|equipped_finisher("npc",main,"",Style::Fist,r).map(|s|s.code)).collect::<Vec<_>>();
+  assert_eq!(found,[rig_combo::FIST_EXTRA;3]);
+ }
+ for id in ["annoying_villagers_nclr:obsidian_weapon","annoying_villagers_nclr:shadow_obsidian_weapon","other:diamond_claw"]{assert!((0..100).all(|r|equipped_finisher("npc",id,"",Style::Fist,r).is_none()));}
+ assert_eq!(equipped_finisher("npc","annoying_villagers_nclr:great_sword","",Style::Sword,10).unwrap().code,251);
 }

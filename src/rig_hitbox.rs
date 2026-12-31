@@ -399,3 +399,11 @@ pub fn predicts(spec:super::rig_combo::Spec,at:V,target:V,forward:[f64;2],scale:
 
 #[cfg(test)]
 pub(crate) fn has_source_colliders(code:u16,i:usize)->bool{!data::colliders(code,i).is_empty()}
+
+#[test]fn fist_extra_source_foot_volume_and_window(){
+ let code=super::rig_combo::FIST_EXTRA;let c=data::colliders(code,0);
+ assert_eq!(c.len(),1);assert_eq!(c[0].anchor,Anchor::RightLowerLeg);assert_eq!(c[0].half,[0.22,0.18,0.28]);assert_eq!(c[0].center,[0.,0.,-0.16]);
+ let bounds=[[-10.;3],[10.;3]];
+ for t in 0..=32{assert_eq!(contact(code,0,t as f32,[0.;3],[0.;3],[0.,1.],1.,bounds),(9..17).contains(&t));}
+ assert!(data::colliders(code,1).is_empty());
+}

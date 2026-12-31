@@ -175,6 +175,11 @@ pub fn earth_axe_hook(code:u16,age:u64)->bool{matches!((code,age),(EARTH_AXE_EXT
 // another sword is in the offhand. Original specs and profiles, d9aadbfe.
 // Original Black Fire has an explicitly colliderless 2..4 attack window;
 // its only damage is the independent projectile spawned by the frame-8 hook.
+// Original SICKLE providers use SPEAR normals/approaches but a distinct
+// three-contact ultimate (RigCombatProfiles and RigAnimationSpecs d9aadbfe).
+pub const SICKLE_ULT:u16=285;
+const SICKLE_ULT_SPEC:Spec=spec(SICKLE_ULT,Style::Spear,0,53,&[w(13,16,RIGHT),w(16,20,RIGHT),w(21,28,RIGHT)]);
+pub fn sickle(id:&str)->bool{matches!(id,"annoying_villagers_nclr:iron_sickle"|"annoying_villagers_nclr:diamond_sickle")}
 pub const BLACK_FIRE_ULT:u16=284;
 const BLACK_FIRE_ULT_SPEC:Spec=spec(BLACK_FIRE_ULT,Style::Sword,0,30,&[w(2,4,0)]);
 pub fn black_fire(id:&str)->bool{id=="annoying_villagers_nclr:black_fire_sword"}
@@ -195,6 +200,7 @@ pub fn diamond_attractor_hook(code:u16,age:u64)->bool{code==DIAMOND_ATTRACTOR_UL
 // compatibility from an item suffix or the port's broad melee category.
 fn hook_sword_provider(id:&str)->bool{ordinary_hook(id)||flanker_hook(id)||dnax(id)}
 pub fn specialized_ultimate_pool(main:&str,style:Style)->Option<&'static [u16]>{
+ if sickle(main)&&style==Style::Spear{return Some(&[SICKLE_ULT,176])}
  if black_fire(main)&&style==Style::Sword{return Some(&[BLACK_FIRE_ULT,176])}
  if hacker(main)&&style==Style::Sword{return Some(&[HACKER_ULT,176])}
  if diamond_attractor(main)&&style==Style::Sword{return Some(&[DIAMOND_ATTRACTOR_ULT,176])}
@@ -440,7 +446,7 @@ pub fn descent_hook(code:u16,age:u64)->Option<f64>{(code==18&&age==8).then_some(
 
 const SLEDGEHAMMER_HIM_EXTRA:Spec=spec(111,Style::Greataxe,0,51,&[w(9,14,RIGHT),w(16,25,RIGHT),w(27,36,RIGHT)]); // SLEDGEHAMMER_HEROBRINE_EXTRA_ATTACK
 const GLAIVE_HIM_EXTRA:Spec=spec(129,Style::Spear,0,31,&[w(1,8,RIGHT)]); // GLAIVE_HEROBRINE_EXTRA_ATTACK
-pub fn special(code:u16)->bool{matches!(code,WOOPIE_THRUST|DUAL_AXE_ULT|HACKER_ULT|BLACK_FIRE_ULT)||earth_axe_code(code)||diamond_ult_code(code)||hook_code(code)||woopie_ult(code)||matches!(code,62|93|99|111|123|129|158)||(220..=255).contains(&code)}
+pub fn special(code:u16)->bool{matches!(code,WOOPIE_THRUST|DUAL_AXE_ULT|HACKER_ULT|BLACK_FIRE_ULT|SICKLE_ULT)||earth_axe_code(code)||diamond_ult_code(code)||hook_code(code)||woopie_ult(code)||matches!(code,62|93|99|111|123|129|158)||(220..=255).contains(&code)}
 pub fn role_extra(kind:&str,main:&str,style:Style)->Option<Spec>{
  match (kind,main,style){
   ("annoying_villagers_nclr:swordsman_herobrine","annoying_villagers_nclr:demoniac_voltage_reaver",Style::Sword)=>Some(SWORDSMAN_HIM_EXTRA),
@@ -474,10 +480,10 @@ pub fn dodge(code:u16)->bool{(178..=183).contains(&code)}
 // RigAnimationSpecs LEGENDARY_SWORD_ATTACK4 and AEGIS_HEROBRINE_ATTACK5:
 // only these normal animation contacts raise the target's current Y velocity.
 pub fn source_launch(code:u16)->Option<f64>{match code{145=>Some(2.85),164=>Some(1.85),_=>None}}
-pub fn damage_multiplier(code:u16)->f32{match code{DIAMOND_BLASTER_ULT|DUAL_AXE_ULT=>1.5,WOOPIE_THRUST=>2.1,NULL_JUMP=>2.5,15|16|24|25|62|69|74|75|79|80|141|147=>1.2,18|19|28|111|117=>1.5,220=>1.5,221=>2.,222=>2.,223=>1.5,224=>2.5,225=>2.5,226=>2.5,227=>2.5,228=>1.5,229=>2.5,230=>2.5,231=>2.5,232=>2.5,234=>1.5,92=>1.2,98=>1.2,104=>1.5,116=>1.2,122=>1.2,128=>1.2,140=>1.2,163=>2.,164=>2.,176=>1.5,177=>2.5,184=>1.2,185=>1.5,186=>1.2,187=>1.5,188=>1.2,189=>1.5,190=>1.2,191=>2.5,193=>1.2,195=>1.2,196=>1.2,197=>1.8,198=>1.5,199=>2.5,200=>1.5,202=>1.5,205=>1.5,206=>1.2,207=>1.5,209=>1.5,214=>1.2,_=>1.}}
-pub fn critical_chance(code:u16)->f32{match code{DIAMOND_BLASTER_ULT=>0.7,DUAL_AXE_ULT=>0.3,NULL_ATTACK4=>0.2,NULL_JUMP=>0.8,141=>0.2,15|16|28|62|111|117|147|158=>0.3,19=>0.4,18=>0.5,220=>0.3,221=>0.5,222=>0.5,223=>0.4,224=>0.5,225=>0.5,226=>0.2,227=>1.,228=>0.5,229=>0.5,230=>0.5,231=>0.5,232=>0.5,234=>0.3,104=>0.3,134=>0.5,140=>0.3,163=>0.5,164=>0.5,176=>0.3,177=>0.8,185=>0.2,187=>0.2,189=>0.2,190=>0.2,191=>0.8,192=>0.3,193=>0.3,194=>0.3,195=>0.3,197=>0.3,198=>0.3,199=>0.4,201=>0.3,203=>0.8,204=>0.3,205=>0.3,207=>0.3,208=>0.3,209=>0.3,214=>0.1,_=>if dodge(code){0.}else{0.1}}}
+pub fn damage_multiplier(code:u16)->f32{match code{SICKLE_ULT=>2.5,DIAMOND_BLASTER_ULT|DUAL_AXE_ULT=>1.5,WOOPIE_THRUST=>2.1,NULL_JUMP=>2.5,15|16|24|25|62|69|74|75|79|80|141|147=>1.2,18|19|28|111|117=>1.5,220=>1.5,221=>2.,222=>2.,223=>1.5,224=>2.5,225=>2.5,226=>2.5,227=>2.5,228=>1.5,229=>2.5,230=>2.5,231=>2.5,232=>2.5,234=>1.5,92=>1.2,98=>1.2,104=>1.5,116=>1.2,122=>1.2,128=>1.2,140=>1.2,163=>2.,164=>2.,176=>1.5,177=>2.5,184=>1.2,185=>1.5,186=>1.2,187=>1.5,188=>1.2,189=>1.5,190=>1.2,191=>2.5,193=>1.2,195=>1.2,196=>1.2,197=>1.8,198=>1.5,199=>2.5,200=>1.5,202=>1.5,205=>1.5,206=>1.2,207=>1.5,209=>1.5,214=>1.2,_=>1.}}
+pub fn critical_chance(code:u16)->f32{match code{SICKLE_ULT=>0.5,DIAMOND_BLASTER_ULT=>0.7,DUAL_AXE_ULT=>0.3,NULL_ATTACK4=>0.2,NULL_JUMP=>0.8,141=>0.2,15|16|28|62|111|117|147|158=>0.3,19=>0.4,18=>0.5,220=>0.3,221=>0.5,222=>0.5,223=>0.4,224=>0.5,225=>0.5,226=>0.2,227=>1.,228=>0.5,229=>0.5,230=>0.5,231=>0.5,232=>0.5,234=>0.3,104=>0.3,134=>0.5,140=>0.3,163=>0.5,164=>0.5,176=>0.3,177=>0.8,185=>0.2,187=>0.2,189=>0.2,190=>0.2,191=>0.8,192=>0.3,193=>0.3,194=>0.3,195=>0.3,197=>0.3,198=>0.3,199=>0.4,201=>0.3,203=>0.8,204=>0.3,205=>0.3,207=>0.3,208=>0.3,209=>0.3,214=>0.1,_=>if dodge(code){0.}else{0.1}}}
 pub fn sequence(style:Style)->&'static[Spec]{match style{Style::Fist=>FIST,Style::Basic=>BASIC,Style::DualBasic=>DUAL_BASIC,Style::Axe=>AXE,Style::Sword=>SWORD,Style::DualSword=>DUAL_SWORD,Style::Greatsword=>GREATSWORD,Style::Greataxe=>GREATAXE,Style::Longsword=>LONGSWORD,Style::DualLongsword=>DUAL_LONGSWORD,Style::Spear=>SPEAR,Style::Dagger=>DAGGER,Style::Tachi=>TACHI,Style::Legendary=>LEGENDARY_SWORD,Style::Obsidian=>OBSIDIAN_SWORD,Style::DualObsidian=>DUAL_OBSIDIAN_SWORD,Style::Aegis=>AEGIS_HEROBRINE,Style::Blue=>BLUE_DEMON}}
-pub fn by_code(code:u16)->Option<Spec>{match code{BLACK_FIRE_ULT=>return Some(BLACK_FIRE_ULT_SPEC),HACKER_ULT=>return Some(HACKER_ULT_SPEC),DIAMOND_ATTRACTOR_ULT=>return Some(DIAMOND_ATTRACTOR_SPEC),DIAMOND_BLASTER_ULT=>return Some(DIAMOND_BLASTER_SPEC),EARTH_AXE_EXTRA=>return Some(EARTH_AXE_EXTRA_SPEC),EARTH_AXE_ULT=>return Some(EARTH_AXE_ULT_SPEC),HOOK_ULT1..=FLANKER_HOOK_ULT=>return HOOKED_ULTS.get((code-HOOK_ULT1)as usize).copied(),DUAL_AXE_ULT=>return Some(DUAL_AXE_ULT_SPEC),WOOPIE_THRUST=>return Some(WOOPIE_THRUST_SPEC),WOOPIE_FLY=>return Some(WOOPIE_FLY_SPEC),WOOPIE_RUSH=>return Some(WOOPIE_RUSH_SPEC),WOOPIE_DUAL1..=WOOPIE_DUAL3=>return WOOPIE_DUAL.get((code-WOOPIE_DUAL1) as usize).copied(),NULL_ATTACK1..=NULL_ATTACK4=>return NULL_NORMAL.get((code-NULL_ATTACK1) as usize).copied(),NULL_DASH=>return Some(NULL_DASH_SPEC),NULL_JUMP=>return Some(NULL_JUMP_SPEC),_ if code>255=>return None,_=>{}}match code{81=>return Some(REAPER_HIM[0]),87=>return Some(REAPER_HIM[1]),135=>return Some(REAPER_HIM[2]),141=>return Some(REAPER_HIM[3]),147=>return Some(REAPER_HIM[4]),152=>return Some(REAPER_HIM_DASH),153=>return Some(REAPER_HIM_JUMP),158=>return Some(REAPER_HIM_EXTRA),159=>return Some(REAPER_SUMMON),12..=16=>return Some(GLAIVE_HIM[(code-12)as usize]),17=>return Some(GLAIVE_HIM_DASH),18=>return Some(GLAIVE_HIM_JUMP),19=>return Some(SLEDGE_HIM_JUMP),24..=28=>return Some(SLEDGE_HIM[(code-24)as usize]),29=>return Some(SLEDGE_HIM_DASH),62=>return Some(AEGIS_EXTRA),69=>return Some(SWORDSMAN_HIM[0]),74=>return Some(SWORDSMAN_HIM[1]),75=>return Some(SWORDSMAN_HIM[2]),79=>return Some(SWORDSMAN_HIM[3]),80=>return Some(SWORDSMAN_HIM[4]),93=>return Some(SWORDSMAN_HIM_EXTRA),99=>return Some(DUAL_SWORD_EXTRA),105=>return Some(SWORDSMAN_HIM_DASH),111=>return Some(SLEDGEHAMMER_HIM_EXTRA),117=>return Some(SWORDSMAN_HIM_JUMP),123=>return Some(DUAL_LONGSWORD_EXTRA),129=>return Some(GLAIVE_HIM_EXTRA),_=>{}}if special(code){return SPECIAL.get((code-220)as usize).copied()}if approach(code){return APPROACH.get((code-184)as usize).copied()}if kick(code){return KICKS.get((code-172)as usize).copied()}if dodge(code){return DODGES.get((code-178)as usize).copied()}let n=code.checked_sub(64)?;let style=match n/6{0=>Style::Fist,1=>Style::Basic,2=>Style::DualBasic,3=>Style::Axe,4=>Style::Sword,5=>Style::DualSword,6=>Style::Greatsword,7=>Style::Greataxe,8=>Style::Longsword,9=>Style::DualLongsword,10=>Style::Spear,11=>Style::Dagger,12=>Style::Tachi,13=>Style::Legendary,14=>Style::Obsidian,15=>Style::DualObsidian,16=>Style::Aegis,17=>Style::Blue,_=>return None};sequence(style).get((n%6)as usize).copied()}
+pub fn by_code(code:u16)->Option<Spec>{match code{SICKLE_ULT=>return Some(SICKLE_ULT_SPEC),BLACK_FIRE_ULT=>return Some(BLACK_FIRE_ULT_SPEC),HACKER_ULT=>return Some(HACKER_ULT_SPEC),DIAMOND_ATTRACTOR_ULT=>return Some(DIAMOND_ATTRACTOR_SPEC),DIAMOND_BLASTER_ULT=>return Some(DIAMOND_BLASTER_SPEC),EARTH_AXE_EXTRA=>return Some(EARTH_AXE_EXTRA_SPEC),EARTH_AXE_ULT=>return Some(EARTH_AXE_ULT_SPEC),HOOK_ULT1..=FLANKER_HOOK_ULT=>return HOOKED_ULTS.get((code-HOOK_ULT1)as usize).copied(),DUAL_AXE_ULT=>return Some(DUAL_AXE_ULT_SPEC),WOOPIE_THRUST=>return Some(WOOPIE_THRUST_SPEC),WOOPIE_FLY=>return Some(WOOPIE_FLY_SPEC),WOOPIE_RUSH=>return Some(WOOPIE_RUSH_SPEC),WOOPIE_DUAL1..=WOOPIE_DUAL3=>return WOOPIE_DUAL.get((code-WOOPIE_DUAL1) as usize).copied(),NULL_ATTACK1..=NULL_ATTACK4=>return NULL_NORMAL.get((code-NULL_ATTACK1) as usize).copied(),NULL_DASH=>return Some(NULL_DASH_SPEC),NULL_JUMP=>return Some(NULL_JUMP_SPEC),_ if code>255=>return None,_=>{}}match code{81=>return Some(REAPER_HIM[0]),87=>return Some(REAPER_HIM[1]),135=>return Some(REAPER_HIM[2]),141=>return Some(REAPER_HIM[3]),147=>return Some(REAPER_HIM[4]),152=>return Some(REAPER_HIM_DASH),153=>return Some(REAPER_HIM_JUMP),158=>return Some(REAPER_HIM_EXTRA),159=>return Some(REAPER_SUMMON),12..=16=>return Some(GLAIVE_HIM[(code-12)as usize]),17=>return Some(GLAIVE_HIM_DASH),18=>return Some(GLAIVE_HIM_JUMP),19=>return Some(SLEDGE_HIM_JUMP),24..=28=>return Some(SLEDGE_HIM[(code-24)as usize]),29=>return Some(SLEDGE_HIM_DASH),62=>return Some(AEGIS_EXTRA),69=>return Some(SWORDSMAN_HIM[0]),74=>return Some(SWORDSMAN_HIM[1]),75=>return Some(SWORDSMAN_HIM[2]),79=>return Some(SWORDSMAN_HIM[3]),80=>return Some(SWORDSMAN_HIM[4]),93=>return Some(SWORDSMAN_HIM_EXTRA),99=>return Some(DUAL_SWORD_EXTRA),105=>return Some(SWORDSMAN_HIM_DASH),111=>return Some(SLEDGEHAMMER_HIM_EXTRA),117=>return Some(SWORDSMAN_HIM_JUMP),123=>return Some(DUAL_LONGSWORD_EXTRA),129=>return Some(GLAIVE_HIM_EXTRA),_=>{}}if special(code){return SPECIAL.get((code-220)as usize).copied()}if approach(code){return APPROACH.get((code-184)as usize).copied()}if kick(code){return KICKS.get((code-172)as usize).copied()}if dodge(code){return DODGES.get((code-178)as usize).copied()}let n=code.checked_sub(64)?;let style=match n/6{0=>Style::Fist,1=>Style::Basic,2=>Style::DualBasic,3=>Style::Axe,4=>Style::Sword,5=>Style::DualSword,6=>Style::Greatsword,7=>Style::Greataxe,8=>Style::Longsword,9=>Style::DualLongsword,10=>Style::Spear,11=>Style::Dagger,12=>Style::Tachi,13=>Style::Legendary,14=>Style::Obsidian,15=>Style::DualObsidian,16=>Style::Aegis,17=>Style::Blue,_=>return None};sequence(style).get((n%6)as usize).copied()}
 pub fn next(style:Style,index:u8)->Spec{let seq=sequence(style);seq[index as usize%seq.len()]}
 
 fn base(id:&str)->Style{
@@ -491,6 +497,7 @@ fn base(id:&str)->Style{
   "legendary_sword"|"heavy_attack_legendary_sword"=>Style::Legendary,
   "shadow_obsidian_sword"=>Style::Obsidian,
   "diamond_armblade"|"diamond_moon_blade"=>Style::Dagger,
+ "diamond_sickle"|"iron_sickle"=>Style::Spear,
   "diamond_laevateinn"|"crafting_table_weapon"=>Style::Tachi,
   "diamond_spear"|"double_diamond_glaive"|"iron_twin_blade_katana"|"ender_glaive"|"ender_slayer_scythe"|"blue_demon_trident"|"red_steel_axe_spear_long"|"red_steel_axe_spear_middle"|"red_steel_axe_spear_short"=>Style::Spear,
   "centranos_sword"|"giant_netherite_axe"|"obsidian_sledgehammer"|"giant_red_axe" =>if n.contains("axe")||n.contains("hammer"){Style::Greataxe}else{Style::Greatsword},
@@ -507,6 +514,7 @@ pub fn classify(main:&str,off:&str,kind:&str)->Style{
  if kind=="annoying_villagers_nclr:aegis_herobrine"{return Style::Aegis}
  if diamond_attractor(main)||diamond_blaster(main)||hacker(main)||black_fire(main){return Style::Sword}
  if red_axe(main)||earth_axe(main){return Style::Axe}
+ if sickle(main){return Style::Spear}
  if hook_sword_provider(main){return if hook_sword_provider(off){Style::DualSword}else{Style::Sword};}
  let a=base(main);let b=base(off);
  match(a,b){
@@ -771,7 +779,7 @@ pub fn locomotion_code(style:u8,limb:f32,speed:Option<f64>,movement_attr:f64,fla
  assert_eq!((b.windows[0].start,b.windows[0].end,b.windows[0].hands),(1,15,RIGHT));
  assert_eq!(damage_multiplier(b.code),1.5);assert_eq!(critical_chance(b.code),0.7);
  for tick in 0..=33 {assert_eq!(diamond_attractor_hook(a.code,tick),tick==2);assert!(!diamond_attractor_hook(b.code,tick));}
- assert!(special(a.code)&&special(b.code));assert!(by_code(285).is_none());
+ assert!(special(a.code)&&special(b.code));assert!(by_code(286).is_none());
 }
 
 #[test]fn hacker_ultimate_source_profile_and_exact_windows(){
@@ -795,4 +803,19 @@ pub fn locomotion_code(style:u8,limb:f32,speed:Option<f64>,movement_attr:f64,fla
  assert!(special(s.code));assert_eq!(damage_multiplier(s.code),1.);assert_eq!(critical_chance(s.code),0.1);
  assert!(!super::rig_legendary::invulnerable(s.code));
  assert_eq!((0..30).filter(|&t|black_fire_hook(s.code,t)).collect::<Vec<_>>(),[8]);
+}
+
+#[test]fn sickle_source_profiles_and_windows(){
+ for main in ["annoying_villagers_nclr:iron_sickle","annoying_villagers_nclr:diamond_sickle"]{
+  for off in ["","minecraft:diamond_sword",main]{assert_eq!(classify(main,off,"x"),Style::Spear);}
+  assert!(melee_item(main));
+  assert_eq!(specialized_ultimate_pool(main,Style::Spear),Some(&[SICKLE_ULT,176][..]));
+  assert_eq!(equipped_sequence("x",main,"",Style::Spear).iter().map(|s|s.code).collect::<Vec<_>>(),[124,125,126,127,128]);
+  assert_eq!(role_approach("x",main,Style::Spear,false).code,204);
+  assert_eq!(role_approach("x",main,Style::Spear,true).code,205);
+ }
+ assert!(specialized_ultimate_pool("minecraft:trident",Style::Spear).is_none());
+ let s=by_code(SICKLE_ULT).unwrap();assert!(special(s.code));assert_eq!(s.duration,53);
+ assert_eq!(s.windows.iter().map(|w|(w.start,w.end,w.hands)).collect::<Vec<_>>(),[(13,16,RIGHT),(16,20,RIGHT),(21,28,RIGHT)]);
+ assert_eq!(damage_multiplier(s.code),2.5);assert_eq!(critical_chance(s.code),0.5);
 }

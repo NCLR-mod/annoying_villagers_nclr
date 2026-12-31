@@ -109,7 +109,9 @@ const DUAL_AXE:PoseTable=PoseTable(include_bytes!("rig_dual_axe_data.bin"));
 const EARTH_AXE:PoseTable=PoseTable(include_bytes!("rig_earth_axe_data.bin"));
 const DIAMOND_ULT:PoseTable=PoseTable(include_bytes!("rig_diamond_ult_data.bin"));
 const HACKER_ULT:PoseTable=PoseTable(include_bytes!("rig_hacker_ult_data.bin"));
+const BLACK_FIRE_ULT:PoseTable=PoseTable(include_bytes!("rig_black_fire_ult_data.bin"));
 fn combat_table(code:u16)->Option<(&'static PoseTable,u8)>{
+ if code==super::rig_combo::BLACK_FIRE_ULT{return Some((&BLACK_FIRE_ULT,1))}
  if code==super::rig_combo::HACKER_ULT{return Some((&HACKER_ULT,1))}
  if super::rig_combo::diamond_ult_code(code){return Some((&DIAMOND_ULT,u8::try_from(code-280).ok()?))}
  if super::rig_combo::earth_axe_code(code){return Some((&EARTH_AXE,u8::try_from(code-278).ok()?))}
@@ -495,7 +497,7 @@ pub fn closing_distance(code:u16,end:u8)->f64{
   let a=sample(code,0.).unwrap();let b=sample(code,spec.release()as f32).unwrap();
   assert!(a.get(Anchor::RightArm).rot!=b.get(Anchor::RightArm).rot||a.get(Anchor::LeftArm).rot!=b.get(Anchor::LeftArm).rot,"{code}");
  }
- assert!(sample(284,1.).is_none());assert!(sample(u16::MAX,1.).is_none());
+ assert!(sample(285,1.).is_none());assert!(sample(u16::MAX,1.).is_none());
  assert!(vertical_offset(261,7.).unwrap()>4.0);assert_eq!(vertical_offset(261,10.),Some(0.));
  assert!(vertical_offset(260,7.).is_none());
 }
@@ -582,7 +584,7 @@ pub fn closing_distance(code:u16,end:u8)->f64{
   }}
   assert!(changed);assert!(sample(code,f32::NAN).is_none());
  }
- assert!(sample(284,0.).is_none());
+ assert!(sample(285,0.).is_none());
 }
 
 #[test]fn hacker_source_pose_and_afterimage_all_five_frames(){
@@ -595,4 +597,19 @@ pub fn closing_distance(code:u16,end:u8)->f64{
  }}
  assert!(changed);assert!(sample(code,f32::NAN).is_none());
  for t in [0,7,17,27,37]{assert!(ghost_cubes(code,t as f32,[0.;3],0.,1.,false).is_some());}
+}
+
+#[test]fn black_fire_authored_thirty_tick_pose_and_weapon_origin(){
+ let code=super::rig_combo::BLACK_FIRE_ULT;
+ let first=sample(code,0.).unwrap();let mut moved=false;
+ for tick in 0..=30{let f=sample(code,tick as f32).unwrap();for k in ANCHORS{
+  let a=f.get(k);assert!(a.pos.iter().chain(a.rot.iter()).all(|v|v.is_finite()));
+  moved|=a.pos!=first.get(k).pos||a.rot!=first.get(k).rot;
+ }}
+ assert!(moved);assert!(sample(code,f32::NAN).is_none());
+ // CommonUtil samples elapsed + partialTick=1 at the frame-8 hook.
+ let pos=weapon_point(code,9.,false,[0.,64.,0.],[0.,1.],0.).unwrap();
+ assert!(pos.iter().all(|v|v.is_finite()));assert_ne!(pos,weapon_point(code,0.,false,[0.,64.,0.],[0.,1.],0.).unwrap());
+ let tr=weapon_point(code,9.,false,[10.,70.,-5.],[0.,1.],0.).unwrap();
+ assert!((0..3).all(|i|(tr[i]-pos[i]-[10.,6.,-5.][i]).abs()<1e-8));
 }

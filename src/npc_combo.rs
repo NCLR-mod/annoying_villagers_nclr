@@ -24,6 +24,10 @@ impl State{
   let bit=1u128.checked_shl(age.try_into().ok()?)?;
   if self.slam_frames&bit!=0{return None}self.slam_frames|=bit;Some(hook)
  }
+ fn claim_black_fire(&mut self,age:u64)->bool{
+  if !rig_combo::black_fire_hook(self.spec.code,age)||self.slam_frames&(1u128<<age)!=0{return false}
+  self.slam_frames|=1u128<<age;true
+ }
  fn age(&self,now:u64)->u64{now.saturating_sub(self.start)}
  fn window_open(&self,i:usize,now:u64)->bool{let w=self.spec.windows[i];let age=self.age(now);(u64::from(w.start)..u64::from(w.end)).contains(&age)&&self.attempted&(1<<i)==0}
  fn chain_ready(&self,now:u64)->bool{self.chain<NORMALS_PER_CHAIN&&self.age(now)>=u64::from(if super::rig_legendary::invulnerable(self.spec.code){self.spec.duration}else{self.spec.release()})}
@@ -260,7 +264,7 @@ impl Combos{
   if rig_combo::woopie_ult(code){let direction=motion_direction(h,o,t);start_woopie_wind(h,o,code,direction);}
   true
  }
- pub fn tick(&self,h:&mut dyn ServerHost,now:u64,legendary_fx:&super::rig_legendary::Fx,legendary:&super::legendary::Legendary,earth:&super::earth::Earth,stun:&super::rig_stun::Stuns,arsenal:&super::arsenal::Arsenal,ranged:&super::ranged_npc::RangedNpc,viewer:&super::inventory_viewer::Viewer,blocked:impl Fn(&dyn ServerHost,EntityRef)->bool){
+ pub fn tick(&self,h:&mut dyn ServerHost,now:u64,legendary_fx:&super::rig_legendary::Fx,legendary:&super::legendary::Legendary,earth:&super::earth::Earth,stun:&super::rig_stun::Stuns,arsenal:&super::arsenal::Arsenal,ranged:&super::ranged_npc::RangedNpc,viewer:&super::inventory_viewer::Viewer,black_fire:&super::black_fire::BlackFire,blocked:impl Fn(&dyn ServerHost,EntityRef)->bool){
   let mut map=self.states.lock().map(|mut q|std::mem::take(&mut *q)).unwrap_or_default();
   let mut trail_budget=12usize;let mut sweep_budget=24usize;let mut attract_budget=64usize;
   map.retain(|id,s|{
@@ -287,6 +291,14 @@ impl Combos{
    // per-tick budget; dual weapons have independent ribbons.
    let age=s.age(now);
    if s.spec.code==rig_combo::NULL_JUMP&&matches!(age,1|7|9|10|11){let bit=1u128<<age;if s.slam_frames&bit==0{s.slam_frames|=bit;legendary_fx.null_jump_hook(h,o,age);}}
+   if s.claim_black_fire(age){
+    // Claim once even if native spawn is refused. Sample the source
+    // weapon anchor rather than the player's generic eye/hand offset.
+    if let Some(p)=super::rig_pose::weapon_point(s.spec.code,age as f32+1.,false,at,facing,0.){
+     let p=std::array::from_fn(|i|at[i]+(p[i]-at[i])*scale);
+     black_fire.npc_projectile(h,o,p);
+    }
+   }
    if rig_combo::diamond_attractor_hook(s.spec.code,age)&&s.slam_frames&(1u128<<age)==0{
     s.slam_frames|=1u128<<age;arsenal.npc_attract(h,o,stun,ranged,viewer,&mut attract_budget);
    }
@@ -345,9 +357,12 @@ impl Combos{
       if window.hands==(rig_combo::RIGHT|rig_combo::LEFT){let _=l.swing(h,Hand::Off,true);}
      }
      // Bone-driven blade ribbons replace the approximate forward crescent.
-     }else{let _=o.play_sound(h,"minecraft:entity.player.attack.knockback",0.65,1.15);}
+     }else{let sound=if s.spec.code==rig_combo::BLACK_FIRE_ULT{"minecraft:entity.player.attack.sweep"}else{"minecraft:entity.player.attack.knockback"};let _=o.play_sound(h,sound,0.65,1.15);}
 
     }
+    // The original empty collider window contributes timing/sound only;
+    // never scan or fake a contact before its real projectile hook.
+    if s.spec.code==rig_combo::BLACK_FIRE_ULT{continue}
     if age>=u64::from(window.start)&&age<u64::from(window.end){
      let finisher=s.chain==NORMALS_PER_CHAIN&&s.kind=="annoying_villagers_nclr:steve"&&!rig_combo::woopie_single(&s.sig.main,s.sig.style)&&s.spec.code!=rig_combo::DUAL_AXE_ULT&&!(rig_combo::specialized_ultimate_pool(&s.sig.main,s.sig.style).is_some()&&(rig_combo::special(s.spec.code)||rig_combo::kick(s.spec.code)));
      // Keep the established per-combo damage budget while allowing distinct
@@ -437,7 +452,7 @@ impl Combos{
       // Wind and dash have their own source motion/explosion, so generic
       // static reach prediction cannot rule them out. Entry already checked
       // in_reach, line of sight, target identity and actual equipment.
-      if let Some(ult)=candidate.filter(|v|if v.code==rig_combo::EARTH_AXE_ULT{earth.npc_wall_ready(h,o)}else if v.code==rig_combo::DIAMOND_ATTRACTOR_ULT{rig_combo::diamond_attractor(&s.sig.main)&&in_reach(h,o,t,s.sig.style)}else{(single&&matches!(v.code,rig_combo::WOOPIE_THRUST|rig_combo::WOOPIE_RUSH))||predict(h,o,t,*v)}){
+      if let Some(ult)=candidate.filter(|v|if v.code==rig_combo::EARTH_AXE_ULT{earth.npc_wall_ready(h,o)}else if v.code==rig_combo::BLACK_FIRE_ULT{rig_combo::black_fire(&s.sig.main)&&black_fire.npc_ready(h,o)&&in_reach(h,o,t,s.sig.style)}else if v.code==rig_combo::DIAMOND_ATTRACTOR_ULT{rig_combo::diamond_attractor(&s.sig.main)&&in_reach(h,o,t,s.sig.style)}else{(single&&matches!(v.code,rig_combo::WOOPIE_THRUST|rig_combo::WOOPIE_RUSH))||predict(h,o,t,*v)}){
        s.spec=ult;s.last_ult=now;heavy=true;
       }
      }
@@ -727,4 +742,13 @@ mod tests{
  for age in 0..33 {assert_eq!(rig_combo::earth_axe_hook(a.code,age),age==20);assert_eq!(rig_combo::earth_axe_hook(rig_combo::EARTH_AXE_ULT,age),age==4);}
  assert!(super::rig_pose::weapon_point(a.code,20.,false,[0.;3],[0.,1.],0.).is_some());
  assert!(super::rig_pose::sample(rig_combo::EARTH_AXE_ULT,4.).is_some());
+}
+
+#[test]fn black_fire_hook_claimed_once_and_never_after_window(){
+ let spec=rig_combo::by_code(rig_combo::BLACK_FIRE_ULT).unwrap();
+ let mut s=State{owner:1,target_id:2,target:3,kind:"test".into(),sig:Signature{main:"annoying_villagers_nclr:black_fire_sword".into(),off:String::new(),style:Style::Sword},spec,start:100,chain:NORMALS_PER_CHAIN,next_index:0,attempted:0,visual:0,slam_frames:0,active:true,last:100,damage:5.,forward:[0.,1.],vertical_origin:None,trail:[None;2],hit_targets:std::array::from_fn(|_|Vec::new()),last_ult:100};
+ assert!(!s.chain_ready(104));let mut frames=Vec::new();
+ for age in 0..=30{if s.claim_black_fire(age){frames.push(age);}assert!(!s.claim_black_fire(age));}
+ assert_eq!(frames,[8]);assert!(!s.claim_black_fire(u64::MAX));assert!(s.finished(130));
+ s.start_next(131);assert_eq!(s.slam_frames,0);assert!(!s.claim_black_fire(8));
 }

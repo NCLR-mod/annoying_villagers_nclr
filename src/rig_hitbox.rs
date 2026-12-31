@@ -373,3 +373,10 @@ pub fn predicts(spec:super::rig_combo::Spec,at:V,target:V,forward:[f64;2],scale:
  }
  assert!(data::colliders(code,5).is_empty());
 }
+
+#[test]fn black_fire_original_empty_window_cannot_hit_even_overlapping_target(){
+ let code=super::rig_combo::BLACK_FIRE_ULT;
+ assert!(data::colliders(code,0).is_empty());
+ let broad=[[-100.;3],[100.;3]];
+ for t in 0..=30{assert!(!contact(code,0,t as f32,[0.;3],[0.;3],[0.,1.],1.,broad));}
+}

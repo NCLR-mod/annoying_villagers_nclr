@@ -20,10 +20,38 @@ impl Saved{
 }
 #[derive(Default)]pub struct BlackFire{active:Mutex<HashMap<u32,u128>>,loaded:Mutex<VecDeque<u32>>,particles:Mutex<Vec<ParticleKey>>}
 fn holding(h:&dyn Host,e:EntityRef)->bool{super::skills::stack_is(h,e,EquipmentSlot::MainHand,ITEM)}
+fn quantize_direction(dir:[f64;3])->Option<[i16;3]>{
+ let len=dir[0].hypot(dir[1]).hypot(dir[2]);
+ if !len.is_finite()||len<0.000001{return None}
+ Some(dir.map(|v|(10000.*v/len).round().clamp(-10000.,10000.) as i16))
+}
 fn sword_pos(h:&dyn Host,e:EntityRef)->Option<[f64;3]>{let p=e.eye_position(h)?;let v=e.view_vector(h)?;Some([p[0]+0.85*v[0],p[1]+0.85*v[1]-0.55,p[2]+0.85*v[2]])}
 fn info(h:&dyn Host,e:EntityRef)->Option<Saved>{e.tags(h)?.iter().find_map(|t|Saved::parse(t))}
 fn configure(h:&mut dyn ServerHost,e:EntityRef)->bool{let Some(m)=h.mob(e)else{return false};let ok=m.set_no_ai(h,true)&&e.set_no_gravity(h,true)&&e.set_no_physics(h,true)&&e.set_invulnerable(h,true);let _=m.set_can_pick_up_loot(h,false);let _=e.set_silent(h,true);ok}
 impl BlackFire{
+ // The same live, tagged native entity serves player use and the NPC rig
+ // hook. No player cooldown is written by an NPC; its combo scheduler owns
+ // the ultimate gate. Register only successfully configured entity UUIDs.
+ fn spawn(&self,h:&mut dyn ServerHost,level:LevelRef,at:[f64;3],saved:Saved)->Option<EntityRef>{
+  if at.iter().any(|v|!v.is_finite())||Saved::parse(&saved.tag()).is_none()||!level.is_loaded(h,at.map(|x|x.floor()as i32))||!self.active.lock().is_ok_and(|a|a.len()<MAX){return None}
+  let body=level.spawn_mob(h,KIND,at,SpawnReason::MobSummoned)?;
+  if !configure(h,body)||!body.add_tag(h,&saved.tag()){let _=body.discard(h);return None}
+  let Some(uuid)=body.uuid(h)else{let _=body.discard(h);return None};
+  if !self.active.lock().is_ok_and(|mut a|{if a.len()>=MAX{false}else{a.insert(body.id(),uuid);true}}){let _=body.discard(h);return None}
+  Some(body)
+ }
+ pub fn npc_ready(&self,h:&dyn Host,o:EntityRef)->bool{
+  holding(h,o)&&o.is_alive(h)==Some(true)&&self.active.lock().is_ok_and(|a|a.len()<MAX)
+ }
+ pub fn npc_projectile(&self,h:&mut dyn ServerHost,o:EntityRef,at:[f64;3])->bool{
+  if !self.npc_ready(h,o){return false}
+  let (Some(owner),Some(level),Some(dir))=(o.uuid(h),o.level(h),o.view_vector(h))else{return false};
+  let Some(now)=level.game_time(h)else{return false};
+  let Some(dir)=quantize_direction(dir)else{return false};
+  if self.spawn(h,level,at,Saved{owner,start:now,mode:Mode::Projectile,dir}).is_none(){return false}
+  let _=level.play_sound(h,"annoying_villagers_nclr:black_fire",at,SoundSource::Hostile,1.,1.);
+  true
+ }
  pub fn register(&self,r:&mut dyn Registrar){if let Ok(mut keys)=self.particles.lock(){*keys=["minecraft:smoke","minecraft:large_smoke","minecraft:soul_fire_flame"].into_iter().map(|k|r.particle_key(k)).collect();}}
  pub fn reset(&self){if let Ok(mut a)=self.active.lock(){a.clear()}if let Ok(mut q)=self.loaded.lock(){q.clear()}}
  pub fn join(&self,_:&mut dyn ServerHost,e:&EntityJoinLevelEvent<'_>){
@@ -39,10 +67,8 @@ impl BlackFire{
   let Some(now)=level.game_time(h)else{return Some(Flow::Cancel)};
   let mode=if o.is_shift_key_down(h)==Some(true){Mode::Follow}else{Mode::Projectile};
   let saved=Saved{owner:p.uuid(),start:now,mode,dir:dir.map(|x|(x*10000.).round().clamp(-10000.,10000.)as i16)};
-  if Saved::parse(&saved.tag()).is_none()||!level.is_loaded(h,at.map(|x|x.floor()as i32)){return Some(Flow::Cancel)}
-  let Some(body)=level.spawn_mob(h,KIND,at,SpawnReason::MobSummoned)else{return Some(Flow::Cancel)};
-  if !configure(h,body)||!body.add_tag(h,&saved.tag())||!p.set_item_cooldown(h,ITEM,300){let _=body.discard(h);return Some(Flow::Cancel)}
-  let Some(uuid)=body.uuid(h)else{let _=body.discard(h);return Some(Flow::Cancel)};if let Ok(mut a)=self.active.lock(){a.insert(body.id(),uuid);}
+  let Some(body)=self.spawn(h,level,at,saved)else{return Some(Flow::Cancel)};
+  if !p.set_item_cooldown(h,ITEM,300){let _=body.discard(h);if let Ok(mut a)=self.active.lock(){a.remove(&body.id());}return Some(Flow::Cancel)}
   let _=l.swing(h,Hand::Main,true);let _=level.play_sound(h,"annoying_villagers_nclr:black_fire",at,SoundSource::Players,1.,1.);
   Some(Flow::Cancel)
  }
@@ -75,3 +101,12 @@ impl BlackFire{
  }
 }
 #[test]fn source_fire_modes_and_saved_owner(){assert_eq!(Mode::Projectile.spec(),(0.55,6.,5));assert_eq!(Mode::Follow.spec(),(0.,2.,10));let s=Saved{owner:42,start:500,mode:Mode::Projectile,dir:[10000,0,0]};assert_eq!(Saved::parse(&s.tag()),Some(s));assert!(Saved::parse(&Saved{dir:[0;3],..s}.tag()).is_none());}
+
+#[test]fn npc_fire_direction_and_real_saved_entity_tag(){
+ for dir in [[1.,0.,0.],[3.,4.,0.],[-0.5,0.2,-0.1]]{
+  let saved=Saved{owner:73,start:99,mode:Mode::Projectile,dir:quantize_direction(dir).unwrap()};
+  assert_eq!(Saved::parse(&saved.tag()),Some(saved));
+  let v=saved.direction();assert!(v[0]*dir[0]+v[1]*dir[1]+v[2]*dir[2]>0.);
+ }
+ assert!(quantize_direction([0.;3]).is_none());assert!(quantize_direction([f64::NAN,1.,0.]).is_none());
+}

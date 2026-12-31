@@ -1,7 +1,7 @@
 id = "annoying_villagers_nclr"
 name = "烦人的村民"
-version = "0.7.0-preview.108"
-description = "烦人的村民：死神 HIM 原版镰刀普攻、冲刺跳斩和五段追加技。"
+version = "0.7.0-preview.109"
+description = "烦人的村民：钻石吸引剑与钻石爆破剑 NPC 原版大招、碰撞判定和吸引效果。"
 authors = ["NCLR port project", "Based on gameplay concepts of Annoying Villagers by pla_is_me"]
 license = "GPL-3.0-only"
 api = "0.2"
@@ -10,5 +10,5 @@ capabilities = ["registries"]
 wasm_memory_mib = 64
 
 [wasm]
-sha512 = "343f5b3f03a868b58bdf6641768610fb3e2f7e6d0f96712431fb656ae587d1f522c2c328007798d3a3b031b64dd81cbd6c02989bf9efb99994600a26177ce78f"
+sha512 = "52808915ba483fec61b2cd8ed0d78e1cbdb942c596d002380832bb0c3b55804d408b0ad04f6d4b8d818d3761c48a3de6a634a43ccfa7bac452ac328ed7db7bea"
 toolchain = "1.99.1 58cf8f9c35b355199727627d07ae34a4e2846d67"

@@ -426,7 +426,7 @@ impl Hooks for VillageCombat {
         self.fx.tick(host,tick);self.eggs.tick(host,tick);self.elite.tick(host,tick);
         let commanded=self.blades.orders.tick(host,tick);
         self.npc_rods.tick(host,tick,|h,o|commanded.contains(&o.id())||self.inventory_viewer.busy(o.id())||self.hero_life.transforming(h,o)||self.animation_cast.active(h,o)||self.snakes.active(h,o)||self.bedrock_combat.active(h,o)||self.null_skeletons.summoning(h,o)||self.null_arms.extra_active(h,o)||self.null_hole.active(h,o)||self.skills.barrage_active(h,o));
-        self.npc_combo.tick(host,tick,&self.legendary_fx,&self.legendary,&self.earth,&self.stun,|h,o|self.npc_rods.busy(h,o)||commanded.contains(&o.id())||self.inventory_viewer.busy(o.id())||self.hero_life.transforming(h,o)||self.animation_cast.active(h,o)||self.snakes.active(h,o)||self.bedrock_combat.active(h,o)||self.null_skeletons.summoning(h,o)||self.null_arms.extra_active(h,o)||self.null_hole.active(h,o)||self.skills.barrage_active(h,o));
+        self.npc_combo.tick(host,tick,&self.legendary_fx,&self.legendary,&self.earth,&self.stun,&self.arsenal,&self.ranged,&self.inventory_viewer,|h,o|self.npc_rods.busy(h,o)||commanded.contains(&o.id())||self.inventory_viewer.busy(o.id())||self.hero_life.transforming(h,o)||self.animation_cast.active(h,o)||self.snakes.active(h,o)||self.bedrock_combat.active(h,o)||self.null_skeletons.summoning(h,o)||self.null_arms.extra_active(h,o)||self.null_hole.active(h,o)||self.skills.barrage_active(h,o));
 
         poses::sync_server(host,tick);
         self.blades.tick(host,tick);self.shields.tick(host,tick);

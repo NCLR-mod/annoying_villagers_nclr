@@ -350,3 +350,15 @@ pub fn predicts(spec:super::rig_combo::Spec,at:V,target:V,forward:[f64;2],scale:
  assert!(contact(extra,0,6.,at,at,dir,1.,bounds));assert!(!contact(extra,0,8.,at,at,dir,1.,bounds));
  assert!(data::colliders(ult,0).is_empty());assert!(!contact(ult,0,4.,at,at,dir,1.,bounds));
 }
+#[test]fn diamond_specials_use_source_right_sword_only_in_live_window(){
+ use super::rig_combo::{DIAMOND_ATTRACTOR_ULT,DIAMOND_BLASTER_ULT};
+ assert!(data::colliders(DIAMOND_ATTRACTOR_ULT,0).is_empty());
+ let c=data::colliders(DIAMOND_BLASTER_ULT,0);assert_eq!(c.len(),1);assert_eq!(c[0].anchor,Anchor::RightTool);
+ assert_eq!(c[0].half,[0.15,0.15,0.58]);assert_eq!(c[0].center,[0.,0.,-0.53]);
+ assert!(data::colliders(DIAMOND_BLASTER_ULT,1).is_empty());
+ let broad=[[-100.;3],[100.;3]];
+ for tick in 0..=17{
+  assert_eq!(contact(DIAMOND_BLASTER_ULT,0,tick as f32,[0.;3],[0.;3],[0.,1.],1.,broad),(1..15).contains(&tick));
+  assert!(!contact(DIAMOND_ATTRACTOR_ULT,0,tick as f32,[0.;3],[0.;3],[0.,1.],1.,broad));
+ }
+}

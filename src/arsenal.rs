@@ -38,10 +38,32 @@ fn take_held(h:&mut dyn ServerHost,t:EntityRef,ranged:&super::ranged_npc::Ranged
   if h.transaction(|h,tx|if place.insert(h,tx,&r,count)==count{Ok(())}else{Err(())}).is_err(){let _=t.spawn_at_location(h,stack,0.3);}None
  }}
 }
+// NPC specials use the same faction eligibility as normal target selection.
+// No disarming players, friendly actors, spectators, or noncombatants.
+fn npc_enemy(h:&dyn ServerHost,o:EntityRef,t:EntityRef,at:[f64;3])->bool{
+ if t.id()==o.id()||o.level(h)!=t.level(h)||!super::skills::safe_target(h,t)||super::friends(h,o,t){return false}
+ let (Some(attacker),Some(target),Some(pos))=(super::kind_of(h,o),super::kind_of(h,t),t.position(h))else{return false};
+ let Some(side)=super::team_for(h,o,&attacker)else{return false};
+ super::target_eligible(h,&attacker,side,super::tiers::tier(&attacker),&target,super::team_for(h,t,&target),false,true,super::dist2(at,pos))
+}
+// Source forceRotate applies only to actual mob targets in this port;
+// never seize a player's camera, even when a hostile NPC pulls them.
+fn face_caster(h:&mut dyn ServerHost,t:EntityRef,at:[f64;3]){
+ let (Some(m),Some(p))=(h.mob(t),t.position(h))else{return};
+ if super::kind_of(h,t).as_deref()==Some("minecraft:player"){return}
+ let dx=at[0]-p[0];let dz=at[2]-p[2];if dx.hypot(dz)<0.001{return}
+ let yaw=(-dx.atan2(dz)).to_degrees()as f32;
+ let _=m.look_at(h,at);let _=t.set_rotation(h,yaw,0.);let _=t.set_head_yaw(h,yaw);
+}
+pub fn npc_blaster_hit(h:&mut dyn ServerHost,o:EntityRef,t:EntityRef,stuns:&super::rig_stun::Stuns){
+ if !super::skills::stack_is(h,o,EquipmentSlot::MainHand,BLAST)||o.level(h)!=t.level(h)||!super::skills::safe_target(h,t)||super::friends(h,o,t){return}
+ let Some(at)=o.position(h)else{return};
+ face_caster(h,t,at);stuns.knockdown(h,t,true);push(h,t,at,1.,0.35,0.08);
+}
 fn swap_offhand(h:&mut dyn ServerHost,t:EntityRef){let Some(l)=h.living(t)else{return};if l.equipment(h,EquipmentSlot::MainHand).is_some(){return}let Some(s)=l.equipment(h,EquipmentSlot::OffHand).filter(|s|pullable(h,s))else{return};let r=ItemResource::of(&s);let count=s.count();let off=ItemPlace::Strict(Box::new(ItemPlace::Equipment{entity:t.id(),slot:EquipmentSlot::OffHand}));let main=ItemPlace::Strict(Box::new(ItemPlace::Equipment{entity:t.id(),slot:EquipmentSlot::MainHand}));
  let _=h.transaction(|h,tx|if off.extract(h,tx,&r,count)==count&&main.insert(h,tx,&r,count)==count{Ok(())}else{Err(())});
 }
-#[derive(Clone)]struct Flight{uuid:u128,owner:u128,level:LevelRef,start:[f64;3],side:[f64;3],height:f64,age:u8,duration:u8,hits:HashMap<u32,u8>}
+#[derive(Clone)]struct Flight{uuid:u128,owner:u128,npc:bool,level:LevelRef,start:[f64;3],side:[f64;3],height:f64,age:u8,duration:u8,hits:HashMap<u32,u8>}
 #[derive(Default)]struct State{flights:HashMap<u32,Flight>,cleanup:VecDeque<u32>}
 #[derive(Default)]pub struct Arsenal{state:Mutex<State>}
 fn arc(start:[f64;3],end:[f64;3],side:[f64;3],height:f64,t:f64)->[f64;3]{let t=t.clamp(0.,1.);let p=t*t*(3.-2.*t);let m=std::array::from_fn::<_,3,_>(|i|(start[i]+end[i])*0.5+side[i]+if i==1{height}else{0.});std::array::from_fn(|i|start[i]*(1.-p)*(1.-p)+2.*m[i]*(1.-p)*p+end[i]*p*p)}
@@ -51,12 +73,31 @@ impl Arsenal{
  pub fn reset(&self){if let Ok(mut s)=self.state.lock(){*s=State::default()}}
  pub fn stopping(&self,h:&mut dyn ServerHost){let entries=self.state.lock().map(|s|s.flights.clone()).unwrap_or_default();for (id,f) in entries{if let Some(e)=h.entity(id).filter(|e|e.known_uuid(h)==Some(f.uuid)){recover(h,e);}}self.reset();}
  pub fn join(&self,e:&EntityJoinLevelEvent<'_>){if e.loaded_from_disk&&e.kind=="minecraft:item"{if let Ok(mut s)=self.state.lock(){if s.cleanup.len()<256{s.cleanup.push_back(e.entity)}}}}
- fn launch(&self,h:&mut dyn ServerHost,item:EntityRef,owner:PlayerRef)->bool{
-  let o=owner.entity();let (Some(level),Some(start),Some(end),Some(drop),Some(uuid))=(item.level(h),item.position(h),hand_pos(h,o),h.item_entity(item),item.uuid(h))else{return false};
+ fn launch(&self,h:&mut dyn ServerHost,item:EntityRef,o:EntityRef,npc:bool)->bool{
+  let (Some(level),Some(start),Some(end),Some(drop),Some(uuid),Some(owner))=(item.level(h),item.position(h),hand_pos(h,o),h.item_entity(item),item.uuid(h),o.uuid(h))else{return false};
   if item.level(h)!=o.level(h)||drop.target(h).is_some()||item.tags(h).is_some_and(|ts|ts.iter().any(|t|t==MARK))||!drop.stack(h).is_some_and(|s|s.count()==1&&pullable(h,&s))||!self.state.lock().is_ok_and(|s|s.flights.len()<MAX){return false}
   let distance=super::dist2(start,end).sqrt();let duration=(distance*4.5).round().clamp(14.,34.)as u8;let height=(0.65+distance*0.22).clamp(0.75,2.25);let dx=end[0]-start[0];let dz=end[2]-start[2];let len=dx.hypot(dz).max(0.001);let sign=if uuid&1==0{1.}else{-1.};let k=(distance*0.12).clamp(0.15,0.55)*sign;
   if !item.add_tag(h,MARK){return false}if !item.set_no_gravity(h,true)||!drop.set_pickup_delay(h,80){recover(h,item);return false}
-  let _=item.set_velocity(h,[0.;3]);if let Ok(mut s)=self.state.lock(){s.flights.insert(item.id(),Flight{uuid,owner:owner.uuid(),level,start,side:[-dz/len*k,0.,dx/len*k],height,age:0,duration,hits:HashMap::new()});true}else{recover(h,item);false}
+  let _=item.set_velocity(h,[0.;3]);if let Ok(mut s)=self.state.lock(){s.flights.insert(item.id(),Flight{uuid,owner,npc,level,start,side:[-dz/len*k,0.,dx/len*k],height,age:0,duration,hits:HashMap::new()});true}else{recover(h,item);false}
+ }
+ // DIAMOND_ATTRACTOR_ULT frame 2: use the source inflated bounding box and
+ // existing single-stack native flight. A shared tick budget prevents many
+ // simultaneous NPC specials from scanning unbounded entities.
+ pub fn npc_attract(&self,h:&mut dyn ServerHost,o:EntityRef,stuns:&super::rig_stun::Stuns,ranged:&super::ranged_npc::RangedNpc,viewer:&super::inventory_viewer::Viewer,budget:&mut usize){
+  if !super::skills::stack_is(h,o,EquipmentSlot::MainHand,ATTR)||o.is_alive(h)!=Some(true){return}
+  let (Some(level),Some(at),Some(bb))=(o.level(h),o.position(h),o.bounding_box(h))else{return};
+  let _=level.play_sound(h,"minecraft:block.beacon.activate",at,SoundSource::Hostile,1.,1.);
+  if *budget==0{return}
+  let Some(entities)=level.entities_in(h,bb[0].map(|v|v-7.),bb[1].map(|v|v+7.))else{return};
+  for t in entities.into_iter().take(*budget){
+   *budget=(*budget).saturating_sub(1);
+   if t.id()==o.id()||t.level(h)!=Some(level){continue}
+   if h.item_entity(t).is_some(){let _=self.launch(h,t,o,true);continue}
+   if !npc_enemy(h,o,t,at){continue}
+   face_caster(h,t,at);stuns.knockdown_forward(h,t);push(h,t,at,-1.,0.22,0.04);
+   if super::kind_of(h,t).as_deref()==Some("minecraft:player")||!self.state.lock().is_ok_and(|s|s.flights.len()<MAX){continue}
+   if let Some((drop,_))=take_held(h,t,ranged,viewer){let _=self.launch(h,drop,o,true);}
+  }
  }
  pub fn click(&self,side:&mut HostSide,e:&mut RightClickItemEvent<'_>,stuns:&super::rig_stun::Stuns,ranged:&super::ranged_npc::RangedNpc,viewer:&super::inventory_viewer::Viewer)->Option<Flow>{
   let HostSide::Server(h)=side else{return None};let h:&mut dyn ServerHost=&mut **h;let id=e.click.stack.item().id(h);
@@ -80,11 +121,11 @@ impl Arsenal{
    if let Some(entities)=level.entities_in(h,at.map(|v|v-7.),at.map(|v|v+7.)){
     for t in entities.into_iter().take(64){
      if t.id()==o.id()||!t.position(h).is_some_and(|p|super::dist2(at,p)<=49.){continue}
-     if let Some(item)=h.item_entity(t){if item.stack(h).is_some_and(|s|s.count()==1&&pullable(h,&s)){let _=self.launch(h,t,p);}continue}
+     if let Some(item)=h.item_entity(t){if item.stack(h).is_some_and(|s|s.count()==1&&pullable(h,&s)){let _=self.launch(h,t,o,false);}continue}
      if !super::skills::safe_target(h,t)||super::friends(h,o,t)||super::kind_of(h,t).as_deref()==Some("minecraft:player"){continue}
      stuns.knockdown(h,t,false);push(h,t,at,-1.,0.22,0.04);
      if !self.state.lock().is_ok_and(|s|s.flights.len()<MAX){continue}
-     if let Some((drop,_))=take_held(h,t,ranged,viewer){let _=self.launch(h,drop,p);}
+     if let Some((drop,_))=take_held(h,t,ranged,viewer){let _=self.launch(h,drop,o,false);}
     }
    }
   }
@@ -114,6 +155,7 @@ impl Arsenal{
     if !e.teleport_to(h,next,None){return None}let _=e.set_velocity(h,[0.;3]);let (d,fire)=damage(h,&stack);
     if budget>0{let lo=std::array::from_fn(|i|old[i].min(next[i])-0.75);let hi=std::array::from_fn(|i|old[i].max(next[i])+0.75);
      if let Some(es)=f.level.entities_in(h,lo,hi){for t in es.into_iter().take(16){if budget==0||f.hits.len()>=64{break}if t.id()==o.id()||!super::skills::safe_target(h,t)||super::friends(h,o,t)||f.hits.get(&t.id()).is_some_and(|until|*until>f.age){continue}
+      if f.npc&&!o.position(h).is_some_and(|at|npc_enemy(h,o,t,at)){continue}
       let Some(mut p)=t.position(h)else{continue};p[1]+=0.8;if segment_distance(p,old,next)>0.8*0.8{continue}
       budget-=1;if t.hurt(h,"minecraft:thrown",d,Some(e),Some(o))==Some(true){f.hits.insert(t.id(),f.age+8);if fire>0{let _=t.set_remaining_fire_ticks(h,fire*80);}}
      }}

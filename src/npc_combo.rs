@@ -260,9 +260,9 @@ impl Combos{
   if rig_combo::woopie_ult(code){let direction=motion_direction(h,o,t);start_woopie_wind(h,o,code,direction);}
   true
  }
- pub fn tick(&self,h:&mut dyn ServerHost,now:u64,legendary_fx:&super::rig_legendary::Fx,legendary:&super::legendary::Legendary,earth:&super::earth::Earth,stun:&super::rig_stun::Stuns,blocked:impl Fn(&dyn ServerHost,EntityRef)->bool){
+ pub fn tick(&self,h:&mut dyn ServerHost,now:u64,legendary_fx:&super::rig_legendary::Fx,legendary:&super::legendary::Legendary,earth:&super::earth::Earth,stun:&super::rig_stun::Stuns,arsenal:&super::arsenal::Arsenal,ranged:&super::ranged_npc::RangedNpc,viewer:&super::inventory_viewer::Viewer,blocked:impl Fn(&dyn ServerHost,EntityRef)->bool){
   let mut map=self.states.lock().map(|mut q|std::mem::take(&mut *q)).unwrap_or_default();
-  let mut trail_budget=12usize;let mut sweep_budget=24usize;
+  let mut trail_budget=12usize;let mut sweep_budget=24usize;let mut attract_budget=64usize;
   map.retain(|id,s|{
    if !s.active{return now.saturating_sub(s.last)<1200}
    let Some(o)=h.entity(*id).filter(|e|e.known_uuid(h)==Some(s.owner)&&e.is_alive(h)==Some(true))else{self.protection.forget(*id);return false};
@@ -287,6 +287,9 @@ impl Combos{
    // per-tick budget; dual weapons have independent ribbons.
    let age=s.age(now);
    if s.spec.code==rig_combo::NULL_JUMP&&matches!(age,1|7|9|10|11){let bit=1u128<<age;if s.slam_frames&bit==0{s.slam_frames|=bit;legendary_fx.null_jump_hook(h,o,age);}}
+   if rig_combo::diamond_attractor_hook(s.spec.code,age)&&s.slam_frames&(1u128<<age)==0{
+    s.slam_frames|=1u128<<age;arsenal.npc_attract(h,o,stun,ranged,viewer,&mut attract_budget);
+   }
    if rig_combo::earth_axe_hook(s.spec.code,age)&&s.slam_frames&(1u128<<age)==0{
     s.slam_frames|=1u128<<age;
     if s.spec.code==rig_combo::EARTH_AXE_ULT{earth.npc_wall(h,o);}
@@ -382,7 +385,10 @@ impl Combos{
       if let Ok(mut permit)=self.authorized_hit.lock(){*permit=Some(HitPermit{attacker:o.id(),target:victim.id(),target_uuid:uuid,critical:crit,confirmed:false});}
       let hit=victim.hurt(h,"minecraft:mob_attack",damage,Some(o),Some(o))==Some(true);
       let confirmed=self.authorized_hit.lock().ok().and_then(|mut permit|permit.take()).is_some_and(|p|p.matches(o.id(),victim.id())&&p.target_uuid==uuid&&p.confirmed);
-      if hit&&confirmed{if let Some(speed)=rig_combo::source_launch(s.spec.code){stun.queue_launch(h,victim,now,speed);}}
+      if hit&&confirmed{
+       if let Some(speed)=rig_combo::source_launch(s.spec.code){stun.queue_launch(h,victim,now,speed);}
+       if s.spec.code==rig_combo::DIAMOND_BLASTER_ULT{super::arsenal::npc_blaster_hit(h,o,victim,stun);}
+      }
       if reset{let _=victim.set_damage_cooldown_time(h,old_cd.unwrap_or(0));}
       if hit&&crit{let _=victim.play_sound(h,"minecraft:entity.player.attack.crit",0.8,1.);}
       if hit&&finisher{let _=victim.push(h,[0.,0.32,0.]);}
@@ -429,7 +435,7 @@ impl Combos{
       // Wind and dash have their own source motion/explosion, so generic
       // static reach prediction cannot rule them out. Entry already checked
       // in_reach, line of sight, target identity and actual equipment.
-      if let Some(ult)=candidate.filter(|v|if v.code==rig_combo::EARTH_AXE_ULT{earth.npc_wall_ready(h,o)}else{(single&&matches!(v.code,rig_combo::WOOPIE_THRUST|rig_combo::WOOPIE_RUSH))||predict(h,o,t,*v)}){
+      if let Some(ult)=candidate.filter(|v|if v.code==rig_combo::EARTH_AXE_ULT{earth.npc_wall_ready(h,o)}else if v.code==rig_combo::DIAMOND_ATTRACTOR_ULT{rig_combo::diamond_attractor(&s.sig.main)&&in_reach(h,o,t,s.sig.style)}else{(single&&matches!(v.code,rig_combo::WOOPIE_THRUST|rig_combo::WOOPIE_RUSH))||predict(h,o,t,*v)}){
        s.spec=ult;s.last_ult=now;heavy=true;
       }
      }

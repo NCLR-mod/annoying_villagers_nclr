@@ -149,6 +149,7 @@ impl Stuns{
   })
  }
  pub fn react(&self,h:&mut dyn ServerHost,e:EntityRef){self.apply(h,e,None);}
+ pub fn knockdown_forward(&self,h:&mut dyn ServerHost,e:EntityRef){self.apply(h,e,Some(Reaction::Down));}
  pub fn knockdown(&self,h:&mut dyn ServerHost,e:EntityRef,strong:bool){
   let roll=e.level(h).and_then(|l|l.with_random(h,|r|r.next_int_bound(4).unwrap_or(3))).unwrap_or(3)as u8;
   self.apply(h,e,Some(if strong{Reaction::Super}else{knockdown_roll(roll)}));

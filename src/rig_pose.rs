@@ -107,7 +107,9 @@ const WOOPIE_SINGLE:PoseTable=PoseTable(include_bytes!("rig_woopie_single_data.b
 const HOOKED:PoseTable=PoseTable(include_bytes!("rig_hooked_data.bin"));
 const DUAL_AXE:PoseTable=PoseTable(include_bytes!("rig_dual_axe_data.bin"));
 const EARTH_AXE:PoseTable=PoseTable(include_bytes!("rig_earth_axe_data.bin"));
+const DIAMOND_ULT:PoseTable=PoseTable(include_bytes!("rig_diamond_ult_data.bin"));
 fn combat_table(code:u16)->Option<(&'static PoseTable,u8)>{
+ if super::rig_combo::diamond_ult_code(code){return Some((&DIAMOND_ULT,u8::try_from(code-280).ok()?))}
  if super::rig_combo::earth_axe_code(code){return Some((&EARTH_AXE,u8::try_from(code-278).ok()?))}
  if super::rig_combo::hook_code(code){return Some((&HOOKED,u8::try_from(code-274).ok()?))}
  if code==super::rig_combo::DUAL_AXE_ULT{return Some((&DUAL_AXE,1))}
@@ -491,7 +493,7 @@ pub fn closing_distance(code:u16,end:u8)->f64{
   let a=sample(code,0.).unwrap();let b=sample(code,spec.release()as f32).unwrap();
   assert!(a.get(Anchor::RightArm).rot!=b.get(Anchor::RightArm).rot||a.get(Anchor::LeftArm).rot!=b.get(Anchor::LeftArm).rot,"{code}");
  }
- assert!(sample(281,1.).is_none());assert!(sample(u16::MAX,1.).is_none());
+ assert!(sample(283,1.).is_none());assert!(sample(u16::MAX,1.).is_none());
  assert!(vertical_offset(261,7.).unwrap()>4.0);assert_eq!(vertical_offset(261,10.),Some(0.));
  assert!(vertical_offset(260,7.).is_none());
 }
@@ -565,4 +567,18 @@ pub fn closing_distance(code:u16,end:u8)->f64{
    }}
   }
  }
+}
+
+#[test]fn diamond_source_pose_tracks_sample_all_anchors(){
+ use super::rig_combo::{DIAMOND_ATTRACTOR_ULT,DIAMOND_BLASTER_ULT};
+ for (code,end) in [(DIAMOND_ATTRACTOR_ULT,33),(DIAMOND_BLASTER_ULT,17)]{
+  let first=sample(code,0.).unwrap();
+  let mut changed=false;
+  for t in 1..=end {let f=sample(code,t as f32).unwrap();for k in ANCHORS{
+   let p=f.get(k);assert!(p.pos.iter().chain(p.rot.iter()).all(|x|x.is_finite()));
+   changed|=p.pos!=first.get(k).pos||p.rot!=first.get(k).rot;
+  }}
+  assert!(changed);assert!(sample(code,f32::NAN).is_none());
+ }
+ assert!(sample(283,0.).is_none());
 }

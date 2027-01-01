@@ -136,6 +136,18 @@ impl EliteKnocked{
    if !bind(h,w,EATING,u)||!bind(h,e,CALLED,wu){let _=w.discard(h);continue}self.observe(h,w);self.infect(h,w);let _=w.play_sound(h,"minecraft:entity.warden.emerge",1.,1.);return true
   }}false
  }
+ fn chase_pose(h:&mut dyn ServerHost,w:EntityRef,game:i64,moving:bool){
+  let current=super::poses::server_pose(h,w);
+  if moving{
+   // A short authoritative lease is renewed only while the bound target
+   // is valid and the actual native chase movement succeeds.
+   if !current.is_some_and(|(a,start)|a==super::rig_warden::CHASE_ACTION&&game.saturating_sub(start)<40){
+    super::poses::send(h,w,super::rig_warden::CHASE_ACTION);
+   }
+  }else if current.is_some_and(|(a,_)|a==super::rig_warden::CHASE_ACTION){
+   super::poses::send(h,w,super::poses::CLEAR);
+  }
+ }
  fn burrow(&self,h:&mut dyn ServerHost,w:EntityRef,game:i64){if number(h,w,BURROW).is_none(){if update(h,w,BURROW,game+101){if let Some(m)=h.mob(w){let _=m.stop(h);let _=m.set_no_ai(h,true);}let _=w.set_velocity(h,[0.;3]);super::poses::send(h,w,super::poses::WARDEN_BURROW);let _=w.play_sound(h,"minecraft:entity.warden.dig",1.,1.);}}}
  pub fn tick(&self,h:&mut dyn ServerHost,now:u64){
   let q=self.state.lock().map(|mut s|{let n=s.queue.len().min(12);s.queue.drain(..n).collect::<Vec<_>>()}).unwrap_or_default();for i in q{if let Some(e)=h.entity(i){self.observe(h,e);}}
@@ -149,10 +161,10 @@ impl EliteKnocked{
    if let Some(end)=number(h,w,BURROW){if end<=game{let _=w.discard(h);wdead.push(id);}continue}
    let Some(owner)=uuid_tag(h,w,EATING)else{self.burrow(h,w,game);continue};
    if super::null_weapons::retired(h,owner){self.burrow(h,w,game);continue}
-   let Some(e)=h.entity_by_uuid(EntityUuid(owner)).filter(|e|e.is_alive(h)==Some(true)&&super::kind_of(h,*e).as_deref()==Some(KNOCKED))else{continue};
-   if e.level(h)!=Some(l){continue}let Some(q)=e.position(h)else{continue};let dx=q[0]-p[0];let dz=q[2]-p[2];let d=dx.hypot(dz);let _=w.set_rotation(h,(-dx.atan2(dz)).to_degrees()as f32,0.);
-   if super::dist2(p,q)>12.25{let clear=self.state.lock().ok().and_then(|mut s|s.combos.get_mut(&u).and_then(|a|a.clip.take())).is_some();if clear{super::poses::send(h,w,super::poses::CLEAR);}if d<=24.{let _=w.set_velocity(h,[dx/d.max(0.1)*0.22,0.,dz/d.max(0.1)*0.22]);}continue}
-   let _=w.set_velocity(h,[0.;3]);let action=self.state.lock().ok().and_then(|s|s.combos.get(&u).copied()).unwrap_or_else(||Bite{start:now,series:choose(l.with_random(h,|r|r.next_int_bound(120).unwrap_or(0)as u32).unwrap_or(0)),offset:0,clip:None});
+   let Some(e)=h.entity_by_uuid(EntityUuid(owner)).filter(|e|e.is_alive(h)==Some(true)&&super::kind_of(h,*e).as_deref()==Some(KNOCKED))else{Self::chase_pose(h,w,game,false);continue};
+   if e.level(h)!=Some(l){Self::chase_pose(h,w,game,false);continue}let Some(q)=e.position(h)else{Self::chase_pose(h,w,game,false);continue};let dx=q[0]-p[0];let dz=q[2]-p[2];let d=dx.hypot(dz);let _=w.set_rotation(h,(-dx.atan2(dz)).to_degrees()as f32,0.);
+   if super::dist2(p,q)>12.25{let clear=self.state.lock().ok().and_then(|mut s|s.combos.get_mut(&u).and_then(|a|a.clip.take())).is_some();if clear{super::poses::send(h,w,super::poses::CLEAR);}let moving=d<=24.&&w.set_velocity(h,[dx/d.max(0.1)*0.22,0.,dz/d.max(0.1)*0.22])&&d>0.001;Self::chase_pose(h,w,game,moving);continue}
+   Self::chase_pose(h,w,game,false);let _=w.set_velocity(h,[0.;3]);let action=self.state.lock().ok().and_then(|s|s.combos.get(&u).copied()).unwrap_or_else(||Bite{start:now,series:choose(l.with_random(h,|r|r.next_int_bound(120).unwrap_or(0)as u32).unwrap_or(0)),offset:0,clip:None});
    let mut action=action;let (times,duration,_)=SERIES[action.series];let elapsed=now.saturating_sub(action.start);if elapsed>=u64::from(duration)+10{action=Bite{start:now,series:choose(l.with_random(h,|r|r.next_int_bound(120).unwrap_or(0)as u32).unwrap_or(0)),offset:0,clip:None};}
    else if action.offset<times.len()&&elapsed>=u64::from(times[action.offset]){
     let count=number(h,e,BITE).unwrap_or(0).min(10)+1;if update(h,e,BITE,count){action.offset+=1;if let Some(pose)=super::poses::elite_bite_pose(count){super::poses::send(h,e,pose);}let _=w.play_sound(h,"minecraft:entity.generic.eat",1.,1.);if let Some(k)=self.spark.lock().ok().and_then(|k|*k){let _=l.send_particles(h,&ParticleOptions::simple(k),None,[q[0],q[1]+1.,q[2]],[0.4;3],0.07,10);}if count>=10&&(has(h,e,CONSUMED)||e.add_tag(h,CONSUMED)){self.retire(h,e);let _=e.discard(h);self.burrow(h,w,game);}}

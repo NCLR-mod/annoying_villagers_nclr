@@ -11,6 +11,8 @@ use geometry::BONES;
 const DATA:&[u8]=include_bytes!("rig_warden_data.bin");
 pub const FIRST:u16=301;
 pub const LAST:u16=310;
+pub const CHASE_ACTION:u16=311;
+pub const CHASE_LEASE:u16=60;
 pub const LENGTHS:[u16;10]=[50,53,53,50,53,47,47,53,50,50];
 const SERIES:[&[usize];4]=[&[0,1],&[2,3,4],&[5,6,7],&[8,9]];
 const ROOT:usize=0;
@@ -19,8 +21,9 @@ const IDLE:usize=10;
 const WALK:usize=11;
 const DIG:usize=12;
 const DEATH:usize=13;
-pub fn visual_action(kind:&str,code:u16)->bool{kind==super::elite_knocked::WARDEN&&(FIRST..=LAST).contains(&code)}
-pub fn duration(code:u16)->Option<u16>{LENGTHS.get(usize::from(code.checked_sub(FIRST)?)).copied()}
+const CHASE:usize=14;
+pub fn visual_action(kind:&str,code:u16)->bool{kind==super::elite_knocked::WARDEN&&((FIRST..=LAST).contains(&code)||code==CHASE_ACTION)}
+pub fn duration(code:u16)->Option<u16>{if code==CHASE_ACTION{return Some(CHASE_LEASE)}LENGTHS.get(usize::from(code.checked_sub(FIRST)?)).copied()}
 /// Select the original consecutive clip and its elapsed time from the same
 /// series clock as the real existing bite windows, not from a new timer.
 pub fn series_frame(series:usize,elapsed:u64)->Option<(u16,i64)>{
@@ -45,7 +48,7 @@ fn track(at:usize,n:usize,t:f32)->Option<[f32;3]>{
  Some(std::array::from_fn(|i|p[i]+(q[i]-p[i])*w))
 }
 fn sample(clip:usize,ticks:f32)->Option<[Pose;24]>{
- if !ticks.is_finite()||clip>DEATH||DATA.get(..8)!=Some(b"AVWARD1\0"){return None}
+ if !ticks.is_finite()||clip>CHASE||DATA.get(..8)!=Some(b"AVWARD1\0"){return None}
  let at=u32_at(8+clip*4)? as usize;let t=(ticks.max(0.)*50.).floor()/1000.;
  let mut poses=[Pose::default();24];
  for (i,p) in poses.iter_mut().enumerate(){
@@ -88,6 +91,12 @@ fn draw_part(d:&mut dyn BlockEntityDrawContext,i:usize,poses:&[Pose;24],tint:u32
 }
 fn render_frame(action:u16,t:f32,age:f32,speed:f32,walk:f32,death:f32)->Option<[Pose;24]>{
  if death>0.{return sample(DEATH,(death-1.).clamp(0.,40.))}
+ if action==CHASE_ACTION{
+  // Original chase uses 1.8x locomotion; use the same continuous native
+  // walk clock even if the short server lease is refreshed.
+  let clock=if speed.abs()>0.001{walk}else{age};
+  return sample(CHASE,(clock*1.8).rem_euclid(20.))
+ }
  if let Some(len)=duration(action){return sample(usize::from(action-FIRST),t.clamp(0.,f32::from(len)))}
  if action==super::poses::WARDEN_BURROW{
   // Source DIGGING is a 40-tick nonlooping clip; retain the source final
@@ -121,12 +130,24 @@ mod tests{
   assert_eq!(series_frame(3,50),Some((310,0)));assert_eq!(series_frame(3,100),None);
   for a in FIRST..=LAST{assert!(duration(a).unwrap()>0);assert!(visual_action(super::super::elite_knocked::WARDEN,a));assert!(!visual_action(super::super::elite_knocked::KNOCKED,a));}
  }
+ #[test]fn original_chase_switch_and_continuity(){
+  assert_eq!(duration(CHASE_ACTION),Some(60));
+  assert!(visual_action(super::super::elite_knocked::WARDEN,CHASE_ACTION));
+  assert!(!visual_action(super::super::elite_knocked::KNOCKED,CHASE_ACTION));
+  let a=render_frame(CHASE_ACTION,2.,40.,1.,5.,0.).unwrap();
+  let b=render_frame(CHASE_ACTION,42.,40.,1.,5.,0.).unwrap();
+  let c=sample(CHASE,9.).unwrap();
+  for i in 0..24{assert_eq!(a[i].pos,b[i].pos);assert_eq!(a[i].rot,c[i].rot);}
+  let w=render_frame(0,0.,40.,1.,5.,0.).unwrap();
+  assert!(a.iter().zip(w).any(|(a,w)|a.rot!=w.rot));
+  assert_eq!(render_frame(CHASE_ACTION,0.,0.,0.,0.,1.).unwrap()[0].pos,sample(DEATH,0.).unwrap()[0].pos);
+ }
  #[test]fn source_joint_channels_and_geometry(){
   assert_eq!(BONES.len(),24);assert_eq!(BONES.iter().map(|b|b.cubes.len()).sum::<usize>(),21);
   assert_eq!(BONES[ROOT].offset,[0.;3]);
   let a=sample(0,0.).unwrap();let b=sample(0,14.).unwrap();assert!((a[0].pos[1]+0.7459).abs()<0.0001);assert_ne!(a[0].pos,b[0].pos);
-  for i in 0..=DEATH{for t in [0.,5.,20.,40.,60.]{assert!(sample(i,t).unwrap().iter().all(|p|p.pos.iter().chain(p.rot.iter()).all(|x|x.is_finite())));}}
-  assert!(sample(14,0.).is_none());assert!(sample(0,f32::NAN).is_none());
+  for i in 0..=CHASE{for t in [0.,5.,20.,40.,60.]{assert!(sample(i,t).unwrap().iter().all(|p|p.pos.iter().chain(p.rot.iter()).all(|x|x.is_finite())));}}
+  assert!(sample(15,0.).is_none());assert!(sample(0,f32::NAN).is_none());
   assert_eq!(sample(DIG,40.).unwrap()[0].pos,render_frame(super::super::poses::WARDEN_BURROW,100.,0.,0.,0.,0.).unwrap()[0].pos);
   assert_eq!(uv(&BONES[3].cubes[0]).iter().flatten().count(),6);
   assert_eq!(uv(&BONES[4].cubes[0]).iter().flatten().count(),2);

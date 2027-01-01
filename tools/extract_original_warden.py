@@ -40,7 +40,7 @@ for n in hashes:
 assert [x['name'] for x in animations]==['atk_1_1','atk_1_2','atk_2_1','atk_2_2','atk_2_3','atk_3_1','atk_3_2','atk_3_3','atk_4_1','atk_4_2']
 assert [x['ticks'] for x in animations]==[50,53,53,50,53,47,47,53,50,50]
 t=read('AvWardenLivingAnimations.java')
-for name in ['IDLE','WALK','DIGGING','DEATH']:
+for name in ['IDLE','WALK','DIGGING','DEATH','CHASE']:
  m=re.search(r'public static final AnimationDefinition '+name+r' = AnimationDefinition.Builder.withLength\(([\d.]+)F\)(\.looping\(\))?(.*?)\.build\(\);',t,re.S);assert m
  length,loop,body=m.groups();a={}
  for k in re.finditer(r'\.addAnimation\("([^"]+)", new AnimationChannel\(AnimationChannel.Targets.(POSITION|ROTATION),\s*(.*?)\)\)',body,re.S):
@@ -54,7 +54,7 @@ for name in ['IDLE','WALK','DIGGING','DEATH']:
  animations.append({'name':name.lower(),'ticks':int(float(length)*20),'loop':bool(loop),'tracks':a})
 out={'license':'GPL-3.0-only','source':'https://github.com/PlaIsMe/AnnoyingLib/tree/d9aadbfe012bc4f3387ffe63e817ea42ec28b598','blobs':hashes,'nodes':nodes,'animations':animations}
 (root/'tools/rig_warden_tracks.json').write_text(json.dumps(out,separators=(',',':'))+'\n',encoding='utf8',newline='\n')
-# Indexed binary header: 8 bytes magic; 14 clip offsets, each clip 24 track offsets;
+# Indexed binary header: 8 bytes magic; 15 clip offsets, each clip 24 track offsets;
 # each track = u16 position count, u16 rotation count, then exact linear f32 keys.
 data=bytearray(b'AVWARD1\0'+bytes(len(animations)*4))
 for i,a in enumerate(animations):

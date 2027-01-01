@@ -464,7 +464,7 @@ pub fn sync_server(host:&mut dyn ServerHost,tick:u64){
  assert!(accept_frame(Some(frame),stale,104,9).is_none());
  let mount=Packet{action:super::rig_combo::MOUNT_ATTACK,..p};
  assert_eq!(decode(&encode(mount).unwrap()).unwrap(),mount);
- let invalid=Packet{action:311,..p};
+ let invalid=Packet{action:312,..p};
  assert!(decode(&encode(invalid).unwrap()).is_none());
 }
 
@@ -499,7 +499,7 @@ pub fn sync_server(host:&mut dyn ServerHost,tick:u64){
 }
 
 #[test]fn warden_original_v3_series_packets_keep_legacy_clear(){
- for action in 301..=310{
+ for action in 301..=311{
   let total=duration(action).unwrap();
   let p=Packet{id:19,action,stamp:Some(Stamp{uuid:31,dimension:42,seq:3,elapsed:(total-1) as u16}),wire:Wire::V3};
   assert_eq!(decode(&encode(p).unwrap()),Some(p));assert_eq!(old_wire(p,Wire::V2).action,CLEAR);assert_eq!(old_wire(p,Wire::Legacy).action,CLEAR);

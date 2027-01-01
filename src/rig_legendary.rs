@@ -7,7 +7,7 @@ const NS:&str="annoying_villagers_nclr";
 const PAYLOAD:&str="annoying_villagers_nclr:legendary_afterimage_v1";
 const LIMIT:usize=64;
 const LIFE:i64=20;
-pub fn invulnerable(code:u16)->bool{matches!(code,62|159|210|211|233|249|super::rig_combo::NULL_JUMP|super::rig_combo::WOOPIE_FLY)}
+pub fn invulnerable(code:u16)->bool{matches!(code,62|159|210|211|233|249|super::rig_combo::NULL_JUMP|super::rig_combo::WOOPIE_FLY)||super::rig_combo::obsidian_ultimate(code)}
 pub fn ghost_frame(code:u16,age:u64)->bool{
  match code{210=>matches!(age,3|5|7|9|11),211=>matches!(age,3|5|7|9|11|13|15|17),super::rig_combo::HACKER_ULT=>matches!(age,0|7|17|27|37),_=>false}
 }
@@ -362,4 +362,16 @@ mod tests{
  }
  assert!(Ghost::decode(&Ghost{code,frame:8,..old}.encode()).is_none());
  let mut bad=old.encode();bad.push(0);assert!(Ghost::decode(&bad).is_none());
+}
+
+#[test]fn obsidian_ultimate_permits_are_identity_bound_and_expire_at_source_duration(){
+ for (code,duration) in [(292,51),(293,26),(294,30)]{
+  let id=Identity{owner:42,start:100,code};
+  assert_eq!(decode(&encode(&id).unwrap()),Ok(id));
+  let p=Permit{identity:id,kind:"npc".into(),end:100+duration};
+  assert!(p.active(100+duration-1,"npc","minecraft:mob_attack",Some(id)));
+  assert!(!p.active(100+duration,"npc","minecraft:mob_attack",Some(id)));
+  assert!(!p.active(101,"npc","minecraft:mob_attack",Some(Identity{owner:43,..id})));
+  assert!(!p.active(101,"npc","minecraft:generic_kill",Some(id)));
+ }
 }

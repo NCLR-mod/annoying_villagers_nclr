@@ -166,6 +166,7 @@ fn extra_finisher(style:Style,roll:u64)->Option<Spec>{
  if (10..25).contains(&r)&&(style==Style::Aegis||(r-10)%5==0){rig_combo::extra_spec(style)}else{None}
 }
 fn role_finisher(kind:&str,main:&str,style:Style,roll:u64)->Option<Spec>{
+ if !rig_combo::null_role(kind)&&style==Style::Fist&&rig_combo::obsidian_weapon(main){let r=roll%100;return (10..25).contains(&r).then(||rig_combo::by_code(if r%2==0{rig_combo::OBSIDIAN_EXTRA}else{rig_combo::OBSIDIAN_WALL}).unwrap())}
  if let Some(extra)=rig_combo::role_extra(kind,main,style){
   return (10..25).contains(&(roll%100)).then_some(extra)
  }
@@ -313,7 +314,7 @@ impl Combos{
    // animation. Only active attack windows emit trail strips, with a shared
    // per-tick budget; dual weapons have independent ribbons.
    let age=s.age(now);
-   if let Some(hook)=s.claim_obsidian(age){obsidian.fist(h,o,&s.sig.main,s.spec.code,at,facing,scale,hook,now,legendary_fx);}
+   if let Some(hook)=s.claim_obsidian(age){obsidian.fist(h,o,t,&s.sig.main,s.spec.code,at,facing,scale,hook,now,legendary_fx);}
    if s.spec.code==rig_combo::NULL_JUMP&&matches!(age,1|7|9|10|11){let bit=1u128<<age;if s.slam_frames&bit==0{s.slam_frames|=bit;legendary_fx.null_jump_hook(h,o,age);}}
    if s.claim_black_fire(age){
     // Claim once even if native spawn is refused. Sample the source
@@ -462,7 +463,7 @@ impl Combos{
      let mut heavy=false;
      if roll<10&&(s.last_ult==0||now.saturating_sub(s.last_ult)>=120){
       let single=rig_combo::woopie_single(&s.sig.main,s.sig.style);
-      let candidate=if rig_combo::obsidian_weapon(&s.sig.main)&&s.sig.style==Style::Fist{None}else if single{
+      let candidate=if single{
        let pick=o.level(h).and_then(|l|l.with_random(h,|r|r.next_int_bound(5).unwrap_or(0))).unwrap_or((roll%5)as i32);
        Some(rig_combo::woopie_single_ultimate(pick as u32))
       }else if let Some(pool)=rig_combo::specialized_ultimate_pool(&s.sig.main,s.sig.style){
@@ -476,8 +477,12 @@ impl Combos{
       // Wind and dash have their own source motion/explosion, so generic
       // static reach prediction cannot rule them out. Entry already checked
       // in_reach, line of sight, target identity and actual equipment.
-      if let Some(ult)=candidate.filter(|v|if v.code==rig_combo::EARTH_AXE_ULT{earth.npc_wall_ready(h,o)}else if v.code==rig_combo::BLACK_FIRE_ULT{rig_combo::black_fire(&s.sig.main)&&black_fire.npc_ready(h,o)&&in_reach(h,o,t,s.sig.style)}else if v.code==rig_combo::DIAMOND_ATTRACTOR_ULT{rig_combo::diamond_attractor(&s.sig.main)&&in_reach(h,o,t,s.sig.style)}else{(single&&matches!(v.code,rig_combo::WOOPIE_THRUST|rig_combo::WOOPIE_RUSH))||predict(h,o,t,*v)}){
-       s.spec=ult;s.last_ult=now;heavy=true;
+      if let Some(ult)=candidate.filter(|v|if v.code==rig_combo::EARTH_AXE_ULT{earth.npc_wall_ready(h,o)}else if v.code==rig_combo::BLACK_FIRE_ULT{rig_combo::black_fire(&s.sig.main)&&black_fire.npc_ready(h,o)&&in_reach(h,o,t,s.sig.style)}else if v.code==rig_combo::DIAMOND_ATTRACTOR_ULT{rig_combo::diamond_attractor(&s.sig.main)&&in_reach(h,o,t,s.sig.style)}else{(single&&matches!(v.code,rig_combo::WOOPIE_THRUST|rig_combo::WOOPIE_RUSH))||(rig_combo::obsidian_ultimate(v.code)&&in_reach(h,o,t,s.sig.style))||predict(h,o,t,*v)}){
+       // New obsidian ultimates require the verified scoped immunity permit.
+       if rig_combo::obsidian_ultimate(ult.code){
+        self.protection.begin(h,o,&s.kind,ult.code,now);
+        if self.protection.has(o.id()){s.spec=ult;s.last_ult=now;heavy=true;}else{self.protection.stop(h,o);}
+       }else{s.spec=ult;s.last_ult=now;heavy=true;}
       }
      }
      if !heavy{
@@ -792,7 +797,7 @@ mod tests{
   let found=(0..100).filter_map(|r|equipped_finisher("npc",main,"",Style::Fist,r).map(|s|s.code)).collect::<Vec<_>>();
   assert_eq!(found,[rig_combo::FIST_EXTRA;3]);
  }
- for id in ["annoying_villagers_nclr:obsidian_weapon","annoying_villagers_nclr:shadow_obsidian_weapon","annoying_villagers_nclr:shadow_obsidian_pillar"]{assert_eq!((0..100).filter_map(|r|equipped_finisher("npc",id,"",Style::Fist,r).map(|s|s.code)).collect::<Vec<_>>(),vec![rig_combo::OBSIDIAN_EXTRA;15]);}
+ for id in ["annoying_villagers_nclr:obsidian_weapon","annoying_villagers_nclr:shadow_obsidian_weapon","annoying_villagers_nclr:shadow_obsidian_pillar"]{assert_eq!((0..100).filter_map(|r|equipped_finisher("npc",id,"",Style::Fist,r).map(|s|s.code)).collect::<Vec<_>>(),(10..25).map(|r|if r%2==0{rig_combo::OBSIDIAN_EXTRA}else{rig_combo::OBSIDIAN_WALL}).collect::<Vec<_>>());}
  assert!((0..100).all(|r|equipped_finisher("npc","other:diamond_claw","",Style::Fist,r).is_none()));
  assert_eq!(equipped_finisher("npc","annoying_villagers_nclr:great_sword","",Style::Sword,10).unwrap().code,251);
 }

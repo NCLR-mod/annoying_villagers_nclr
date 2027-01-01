@@ -25,18 +25,22 @@ impl Material{
  fn from_shot(id:&str)->Option<Self>{match id{v if v==RIG_PROJECTILES[0]=>Some(Self::Obsidian),v if v==RIG_PROJECTILES[1]=>Some(Self::Shadow),v if v==RIG_PROJECTILES[2]=>Some(Self::Pillar),_=>None}}
  fn damage(self)->f32{if self==Self::Pillar{2.}else{10.}}
 }
-#[derive(Clone,Copy,Debug,PartialEq,Eq)]pub enum FistHook{Hand{left:bool,count:u8},Column,Arc,Projectile,SmallCross,HandProjectile}
+#[derive(Clone,Copy,Debug,PartialEq,Eq)]pub enum FistHook{Hand{left:bool,count:u8},Column,Arc,Projectile,SmallCross,HandProjectile,Wall,PillarAtTarget,Cube,Cross}
 pub fn fist_hook(code:u16,age:u64)->Option<FistHook>{match(code,age){
  (64,4)=>Some(FistHook::Hand{left:true,count:2}),(65,4)=>Some(FistHook::Hand{left:false,count:2}),
  (66,5)=>Some(FistHook::Hand{left:true,count:3}),(67,10)=>Some(FistHook::Column),(68,12)=>Some(FistHook::Arc),
  (super::rig_combo::FIST_EXTRA,14)=>Some(FistHook::Projectile),
  (super::rig_combo::OBSIDIAN_DASH,3)=>Some(FistHook::Hand{left:true,count:6}),
  (super::rig_combo::OBSIDIAN_JUMP,10)=>Some(FistHook::SmallCross),
- (super::rig_combo::OBSIDIAN_EXTRA,12)=>Some(FistHook::HandProjectile),_=>None}}
+ (super::rig_combo::OBSIDIAN_EXTRA,12)=>Some(FistHook::HandProjectile),
+ (super::rig_combo::OBSIDIAN_WALL,4)=>Some(FistHook::Wall),
+ (super::rig_combo::OBSIDIAN_ULT1,2)=>Some(FistHook::PillarAtTarget),
+ (super::rig_combo::OBSIDIAN_ULT2,13)=>Some(FistHook::Cube),
+ (super::rig_combo::OBSIDIAN_EXTRA_ULT,10)=>Some(FistHook::Cross),_=>None}}
 #[derive(Clone,Copy,Debug,PartialEq)]
-enum PendingPos{Fixed([i32;3]),Arc([i32;2]),EyeOffset([i32;3])}
+enum PendingPos{Fixed([i32;3]),Arc([i32;2]),EyeOffset([i32;3]),LineStart}
 impl PendingPos{
- fn resolve(self,y:f64)->Option<[i32;3]>{match self{Self::Fixed(p)=>Some(p),Self::Arc([x,z])=>Some([x,cell(y+1.01)?,z]),Self::EyeOffset(_)=>None}}
+ fn resolve(self,y:f64)->Option<[i32;3]>{match self{Self::Fixed(p)=>Some(p),Self::Arc([x,z])=>Some([x,cell(y+1.01)?,z]),Self::EyeOffset(_)|Self::LineStart=>None}}
  fn resolve_eye(self,eye:[f64;3])->Option<[i32;3]>{let Self::EyeOffset(offset)=self else{return None};pos(std::array::from_fn(|i|eye[i]+f64::from(offset[i])))}
 }
 #[derive(Clone,Copy)]struct Pending{level:LevelRef,owner:Owner,due:u64,kind:usize,pos:PendingPos}
@@ -57,13 +61,59 @@ fn geometry(hook:FistHook,at:[f64;3],hand:Option<[f64;3]>,f:[f64;2])->Option<Vec
  FistHook::Hand{count,..}=>{let hand=hand?;let y=cell(hand[1])?;for i in 1..=count{let v=f64::from(i);out.push((u64::from(i),PendingPos::Fixed([cell(hand[0]+f[0]*v)?,y,cell(hand[2]+f[1]*v)?])))}},
  FistHook::Column=>{let base=pos([at[0]+f[0]*2.5,at[1]+0.01,at[2]+f[1]*2.5])?;for i in 0..3{out.push((i as u64+1,PendingPos::Fixed([base[0],base[1].checked_add(i)?,base[2]])))}},
  FistHook::Arc=>{for(i,[side,d])in [[-2.,2.],[-1.,3.],[0.,3.5],[1.,3.],[2.,2.]].into_iter().enumerate(){out.push((i as u64+1,PendingPos::Arc([cell(at[0]-f[1]*side+f[0]*d)?,cell(at[2]+f[0]*side+f[1]*d)?])))}},
- FistHook::Projectile|FistHook::SmallCross|FistHook::HandProjectile=>return None
+ FistHook::Projectile|FistHook::SmallCross|FistHook::HandProjectile|FistHook::Wall|FistHook::PillarAtTarget|FistHook::Cube|FistHook::Cross=>return None
  }Some(out)
 }
 // Original small cross takes the caster's actual eye position after two ticks.
 fn small_cross(kind:Material)->Vec<(u64,PendingPos)>{
  let mut out=Vec::new();
  for (x,z) in [(0,3),(0,-3),(3,0),(-3,0)]{for y in -1..=if kind==Material::Pillar{-1}else{0}{out.push((2,PendingPos::EyeOffset([x,y,z])))}}
+ out
+}
+fn unit(v:[f64;3])->Option<[f64;3]>{let n=v[0].hypot(v[1]).hypot(v[2]);(n.is_finite()&&n>1e-6).then(||v.map(|x|x/n))}
+fn cross3(a:[f64;3],b:[f64;3])->[f64;3]{[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]]}
+fn basis(look:[f64;3],fallback:[f64;3])->Option<[[f64;3];3]>{
+ let f=unit(look)?;let side=cross3(f,[0.,1.,0.]);let left=if side[0].hypot(side[2])<1e-3{fallback}else{unit(side)?};
+ Some([f,left,unit(cross3(left,f))?])
+}
+fn local(eye:[f64;3],b:[[f64;3];3],x:f64,y:f64,z:f64)->Option<[i32;3]>{pos(std::array::from_fn(|i|eye[i]+b[1][i]*x+b[2][i]*y+b[0][i]*z))}
+fn wall_cube(at:[f64;3],f:[f64;2],cube:bool)->Option<Vec<(u64,PendingPos)>>{
+ let mut out=Vec::new();
+ for depth in 0..if cube{3}else{1}{for y in 0..3{for side in -1..=1{
+  let d=f64::from(depth)+if cube{2.}else{3.};let side=f64::from(side);
+  let p=pos([at[0]+f[0]*d-f[1]*side,at[1]+f64::from(y)+if cube{0.01}else{0.},at[2]+f[1]*d+f[0]*side])?;
+  out.push((0,PendingPos::Fixed(p)));
+ }}}
+ Some(out)
+}
+fn pillar_wall(eye:[f64;3],look:[f64;3],f:[f64;2])->Option<Vec<(u64,PendingPos)>>{
+ let b=basis(look,[f[1],0.,-f[0]])?;let mut out=Vec::new();
+ for (d,w) in [(2,2),(3,1)]{for x in -w..=w{out.push((0,PendingPos::Fixed(local(eye,b,f64::from(x),-1.,f64::from(d))?)));}}
+ Some(out)
+}
+fn wide_pillars(eye:[f64;3],f:[f64;2])->Option<Vec<(u64,PendingPos)>>{
+ let b=[[f[0],0.,f[1]],[-f[1],0.,f[0]],[0.,1.,0.]];let mut out=Vec::new();
+ for depth in 0..5{for x in -(4-depth)..=4-depth{out.push((2+depth as u64,PendingPos::Fixed(local(eye,b,f64::from(x),-1.,f64::from(depth+2))?)));}}
+ Some(out)
+}
+fn target_pillar(base:[f64;3])->Option<Vec<(u64,PendingPos)>>{
+ let p=pos([base[0],base[1]+0.01,base[2]])?;
+ (0..12).map(|i|Some((i as u64+1,PendingPos::Fixed([p[0],p[1].checked_add(i)?,p[2]])))).collect()
+}
+fn forward_pillars(eye:[f64;3],look:[f64;3])->Option<Vec<(u64,PendingPos)>>{
+ // Capture eye and full pitch at the first actual delayed task, not cast time.
+ let b=basis(look,[1.,0.,0.])?;let mut out=Vec::new();
+ for (delay,start,end) in [(0,1,1),(1,2,3),(2,4,5),(3,6,7),(4,8,9),(5,10,11),(6,12,13),(7,14,15),(8,16,17),(9,18,25)]{
+  for z in start..=end{out.push((delay,PendingPos::Fixed(local(eye,b,0.,-1.,f64::from(z))?)));}
+ }
+ Some(out)
+}
+fn full_cross()->Vec<(u64,PendingPos)>{
+ let mut out=Vec::new();
+ for (d,low,high) in [(3,2,4),(5,6,8),(7,6,8)]{for (x,z) in [(0,d),(0,-d),(d,0),(-d,0)]{
+  for y in -1..=1{out.push((low,PendingPos::EyeOffset([x,y,z])));}
+  out.push((high,PendingPos::EyeOffset([x,2,z])));
+ }}
  out
 }
 fn air(name:Option<&str>)->bool{matches!(name,Some("minecraft:air"|"minecraft:cave_air"|"minecraft:void_air"))}
@@ -123,7 +173,7 @@ impl ObsidianBlocks{
         if l.set_block(h,p,state,BlockUpdateFlags::NEIGHBORS|BlockUpdateFlags::CLIENTS).ok()!=Some(true){return false}
         remember(&self.active,h,l,p,kind,o,true);true
     }
-    pub fn fist(&self,h:&mut dyn ServerHost,o:EntityRef,main:&str,code:u16,at:[f64;3],facing:[f64;2],scale:f64,hook:FistHook,tick:u64,fx:&super::rig_legendary::Fx){
+    pub fn fist(&self,h:&mut dyn ServerHost,o:EntityRef,target:EntityRef,main:&str,code:u16,at:[f64;3],facing:[f64;2],scale:f64,hook:FistHook,tick:u64,fx:&super::rig_legendary::Fx){
         let (Some(m),Some(owner),Some(level),Some(look))=(Material::of(main),owner(h,o),o.level(h),o.view_vector(h))else{return};
         if o.is_alive(h)!=Some(true){return}
         use super::rig_pose::Anchor;
@@ -137,10 +187,38 @@ impl ObsidianBlocks{
             if let Ok(mut v)=self.pending.lock(){if v.len()+g.len()<=MAX_PENDING{v.extend(g.into_iter().map(|(delay,pos)|Pending{level,owner,due:tick.saturating_add(delay),kind:m.carried(),pos}));}}
             return
         }
+        if matches!(hook,FistHook::Wall|FistHook::PillarAtTarget|FistHook::Cube|FistHook::Cross){
+            let Some(f)=flat(look,o.rotation(h).map_or(f32::NAN,|r|r[0]))else{return};
+            let g=match hook{
+                FistHook::Wall if m==Material::Pillar=>o.eye_position(h).and_then(|eye|pillar_wall(eye,look,f)),
+                FistHook::Wall=>wall_cube(at,f,false),
+                FistHook::Cube=>wall_cube(at,f,true),
+                FistHook::PillarAtTarget if m==Material::Pillar=>Some(vec![(2,PendingPos::LineStart)]),
+                FistHook::PillarAtTarget=>target_pillar(target.position(h).unwrap_or([at[0]+4.*f[0],at[1],at[2]+4.*f[1]])),
+                FistHook::Cross if m==Material::Pillar=>o.eye_position(h).and_then(|eye|wide_pillars(eye,f)),
+                FistHook::Cross=>Some(full_cross()),
+                _=>None
+            };
+            if let Some(g)=g{self.enqueue_geometry(h,o,owner,level,m.carried(),tick,g);}
+            return
+        }
         let hand=match hook{FistHook::Hand{left,..}=>super::rig_hitbox::anchor_position(code,2.,if left{Anchor::LeftHand}else{Anchor::RightHand},at,facing,scale),_=>None};
         let Some(f)=flat(look,o.rotation(h).map_or(f32::NAN,|r|r[0]))else{return};
         let Some(g)=geometry(hook,at,hand,f)else{return};
         if let Ok(mut v)=self.pending.lock(){if v.len()+g.len()<=MAX_PENDING{v.extend(g.into_iter().map(|(delay,pos)|Pending{level,owner,due:tick.saturating_add(delay),kind:m.fist(),pos}));}}
+    }
+    fn enqueue_geometry(&self,h:&mut dyn ServerHost,o:EntityRef,owner:Owner,level:LevelRef,kind:usize,tick:u64,g:Vec<(u64,PendingPos)>){
+        // Keep the original immediate placement and delayed rows separately;
+        // never hold a queue lock while calling native block placement.
+        let mut immediate=Vec::new();
+        if let Ok(mut q)=self.pending.lock(){
+            if q.len()+g.len()>MAX_PENDING{return}
+            for (delay,pos) in g{
+                if delay==0{if let PendingPos::Fixed(p)=pos{immediate.push(p);}}
+                else{q.push(Pending{level,owner,due:tick.saturating_add(delay),kind,pos});}
+            }
+        }else{return}
+        for p in immediate{self.place_rig(h,level,p,kind,o);}
     }
     fn launch(&self,h:&mut dyn ServerHost,o:EntityRef,owner:Owner,level:LevelRef,material:Material,at:[f64;3],look:[f64;3],tick:u64)->bool{
         let Some(cell)=pos(at)else{return false};let len=look[0].hypot(look[1]).hypot(look[2]);
@@ -200,7 +278,9 @@ impl ObsidianBlocks{
             if e.is_none()||tick>=s.until||live_owner(h,s.owner,s.level).is_none(){if let Some(e)=e{let _=e.discard(h);}if let Ok(mut m)=self.shots.lock(){m.remove(&id);}}
         }
         let due=self.pending.lock().map(|mut q|{let (mut due,mut hold)=(Vec::new(),Vec::new());for p in std::mem::take(&mut *q){if p.due<=tick{due.push(p)}else{hold.push(p)}}*q=hold;due}).unwrap_or_default();
-        for p in due{if let Some(o)=live_owner(h,p.owner,p.level){let cell=match p.pos{PendingPos::EyeOffset(_)=>o.eye_position(h).and_then(|eye|p.pos.resolve_eye(eye)),_=>o.position(h).and_then(|at|p.pos.resolve(at[1]))};if let Some(cell)=cell{self.place_rig(h,p.level,cell,p.kind,o);}}}
+        for p in due{if let Some(o)=live_owner(h,p.owner,p.level){
+            if p.pos==PendingPos::LineStart{if let (Some(eye),Some(look))=(o.eye_position(h),o.view_vector(h)){if let Some(g)=forward_pillars(eye,look){self.enqueue_geometry(h,o,p.owner,p.level,p.kind,tick,g);}}continue;}
+            let cell=match p.pos{PendingPos::EyeOffset(_)=>o.eye_position(h).and_then(|eye|p.pos.resolve_eye(eye)),_=>o.position(h).and_then(|at|p.pos.resolve(at[1]))};if let Some(cell)=cell{self.place_rig(h,p.level,cell,p.kind,o);}}}
 
         if tick%5!=0{return;}
         let active=self.active.lock().map(|v|v.clone()).unwrap_or_default();let mut keep=Vec::new();let mut hurt=std::collections::HashSet::new();
@@ -287,4 +367,20 @@ impl ObsidianBlocks{
   assert_eq!(g[0].1.resolve_eye([4.5,67.2,0.9]),Some([4,66,3]));
   assert!(g[0].1.resolve_eye([f64::NAN,0.,0.]).is_none());
  }
+}
+
+#[test]fn original_obsidian_wall_and_all_ult_geometry(){
+ use super::rig_combo::*;
+ for (code,t,hook) in [(OBSIDIAN_WALL,4,FistHook::Wall),(OBSIDIAN_ULT1,2,FistHook::PillarAtTarget),(OBSIDIAN_ULT2,13,FistHook::Cube),(OBSIDIAN_EXTRA_ULT,10,FistHook::Cross)]{for age in 0..52{assert_eq!(fist_hook(code,age),(age==t).then_some(hook));}}
+ let at=[0.5,64.,0.5];let eye=[0.5,65.6,0.5];let f=[0.,1.];let look=[0.,0.,1.];
+ let w=wall_cube(at,f,false).unwrap();assert_eq!(w.len(),9);assert!(w.iter().all(|x|x.0==0));assert!(w.contains(&(0,PendingPos::Fixed([1,66,3]))));
+ let c=wall_cube(at,f,true).unwrap();assert_eq!(c.len(),27);assert!(c.contains(&(0,PendingPos::Fixed([-1,64,4]))));
+ let p=pillar_wall(eye,look,f).unwrap();assert_eq!(p.len(),8);assert!(p.contains(&(0,PendingPos::Fixed([-2,64,2]))));
+ let v=pillar_wall(eye,[0.,1.,0.],f).unwrap();assert_eq!(v.len(),8);assert!(v.contains(&(0,PendingPos::Fixed([-2,67,-1]))));
+ let w=wide_pillars(eye,f).unwrap();assert_eq!(w.len(),25);assert_eq!((2..=6).map(|d|w.iter().filter(|x|x.0==d).count()).collect::<Vec<_>>(),[9,7,5,3,1]);
+ let t=target_pillar(at).unwrap();assert_eq!(t.len(),12);assert_eq!(t[11],(12,PendingPos::Fixed([0,75,0])));
+ let l=forward_pillars(eye,look).unwrap();assert_eq!(l.len(),25);assert_eq!(l[0],(0,PendingPos::Fixed([0,64,1])));assert_eq!(l[24],(9,PendingPos::Fixed([0,64,25])));
+ let c=full_cross();assert_eq!(c.len(),48);assert_eq!([2,4,6,8].map(|d|c.iter().filter(|x|x.0==d).count()),[12,4,24,8]);
+ assert!(c.contains(&(8,PendingPos::EyeOffset([7,2,0]))));
+ assert!(forward_pillars([f64::NAN,0.,0.],look).is_none());
 }

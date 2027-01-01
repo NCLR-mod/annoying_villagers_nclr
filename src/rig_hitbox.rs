@@ -425,3 +425,20 @@ pub(crate) fn has_source_colliders(code:u16,i:usize)->bool{!data::colliders(code
   assert!(data::colliders(code,1).is_empty());
  }
 }
+
+#[test]fn obsidian_ultimates_have_real_elbows_not_placeholder_radius(){
+ let base=[2.,64.,-4.];let dir=[0.,1.];
+ for (code,start,end,count) in [(291,2,12,1),(293,10,22,2),(294,10,18,2)]{
+  let c=data::colliders(code,0);assert_eq!(c.len(),count);
+  assert_eq!(c[0].anchor,Anchor::RightArm);
+  if count==2{assert_eq!(c[1].anchor,Anchor::LeftArm);}
+  for shape in c{
+   let center=world_box(code,rig_pose::sample(code,start as f32).unwrap(),shape,base,dir,1.).center;
+   let bb=[center.map(|v|v-0.08),center.map(|v|v+0.08)];
+   assert!(contact(code,0,start as f32,base,base,dir,1.,bb));
+   assert!(!contact(code,0,end as f32,base,base,dir,1.,bb));
+  }
+ }
+ assert!(data::colliders(292,0).is_empty());
+ for age in 0..51{assert!(!contact(292,0,age as f32,base,base,dir,1.,[[-100.;3],[100.;3]]));}
+}

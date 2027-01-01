@@ -173,8 +173,8 @@ fn role_finisher(kind:&str,main:&str,style:Style,roll:u64)->Option<Spec>{
 }
 fn equipped_finisher(kind:&str,main:&str,off:&str,style:Style,roll:u64)->Option<Spec>{
  // Source FIST_EXTRA has an obsidian projectile hook, which is a no-op
- // for ordinary unarmed providers. Do not enable an incomplete obsidian
- // variant or grant this move to an unrelated fallback tool.
+ // for ordinary unarmed providers. The actual obsidian provider has
+ // its own authored special below through role_finisher.
  if !rig_combo::null_role(kind)&&style==Style::Fist&&rig_combo::true_unarmed(main){
   let r=roll%100;return ((10..25).contains(&r)&&(r-10)%5==0).then(||rig_combo::by_code(rig_combo::FIST_EXTRA).unwrap())
  }
@@ -313,7 +313,7 @@ impl Combos{
    // animation. Only active attack windows emit trail strips, with a shared
    // per-tick budget; dual weapons have independent ribbons.
    let age=s.age(now);
-   if let Some(hook)=s.claim_obsidian(age){obsidian.fist(h,o,&s.sig.main,s.spec.code,at,facing,scale,hook,now);}
+   if let Some(hook)=s.claim_obsidian(age){obsidian.fist(h,o,&s.sig.main,s.spec.code,at,facing,scale,hook,now,legendary_fx);}
    if s.spec.code==rig_combo::NULL_JUMP&&matches!(age,1|7|9|10|11){let bit=1u128<<age;if s.slam_frames&bit==0{s.slam_frames|=bit;legendary_fx.null_jump_hook(h,o,age);}}
    if s.claim_black_fire(age){
     // Claim once even if native spawn is refused. Sample the source
@@ -792,7 +792,8 @@ mod tests{
   let found=(0..100).filter_map(|r|equipped_finisher("npc",main,"",Style::Fist,r).map(|s|s.code)).collect::<Vec<_>>();
   assert_eq!(found,[rig_combo::FIST_EXTRA;3]);
  }
- for id in ["annoying_villagers_nclr:obsidian_weapon","annoying_villagers_nclr:shadow_obsidian_weapon","other:diamond_claw"]{assert!((0..100).all(|r|equipped_finisher("npc",id,"",Style::Fist,r).is_none()));}
+ for id in ["annoying_villagers_nclr:obsidian_weapon","annoying_villagers_nclr:shadow_obsidian_weapon","annoying_villagers_nclr:shadow_obsidian_pillar"]{assert_eq!((0..100).filter_map(|r|equipped_finisher("npc",id,"",Style::Fist,r).map(|s|s.code)).collect::<Vec<_>>(),vec![rig_combo::OBSIDIAN_EXTRA;15]);}
+ assert!((0..100).all(|r|equipped_finisher("npc","other:diamond_claw","",Style::Fist,r).is_none()));
  assert_eq!(equipped_finisher("npc","annoying_villagers_nclr:great_sword","",Style::Sword,10).unwrap().code,251);
 }
 

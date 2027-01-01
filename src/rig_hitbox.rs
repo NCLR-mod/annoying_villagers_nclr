@@ -413,3 +413,15 @@ pub(crate) fn has_source_colliders(code:u16,i:usize)->bool{!data::colliders(code
  for t in 0..=32{assert_eq!(contact(code,0,t as f32,[0.;3],[0.;3],[0.,1.],1.,bounds),(9..17).contains(&t));}
  assert!(data::colliders(code,1).is_empty());
 }
+
+#[test]fn obsidian_original_special_contact_windows_and_joint_shape(){
+ use super::rig_combo::*;
+ for (code,anchor) in [(OBSIDIAN_DASH,Anchor::LeftArm),(OBSIDIAN_JUMP,Anchor::RightLowerLeg),(OBSIDIAN_EXTRA,Anchor::RightArm)]{
+  let s=by_code(code).unwrap();let w=s.windows[0];let c=data::colliders(code,0);assert_eq!(c.len(),1);assert_eq!(c[0].anchor,anchor);
+  let p=[2.,64.,-4.];let dir=[0.,1.];let t=f32::from(w.start);
+  let center=world_box(code,rig_pose::sample(code,t).unwrap(),&c[0],p,dir,1.).center;
+  let bb=[center.map(|v|v-0.08),center.map(|v|v+0.08)];
+  assert!(contact(code,0,t,p,p,dir,1.,bb));assert!(!contact(code,0,f32::from(w.end),p,p,dir,1.,bb));
+  assert!(data::colliders(code,1).is_empty());
+ }
+}

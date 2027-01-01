@@ -183,6 +183,14 @@ pub fn earth_axe_hook(code:u16,age:u64)->bool{matches!((code,age),(EARTH_AXE_EXT
 // Original SICKLE providers use SPEAR normals/approaches but a distinct
 // three-contact ultimate (RigCombatProfiles and RigAnimationSpecs d9aadbfe).
 pub const FIST_EXTRA:u16=287;
+pub const OBSIDIAN_DASH:u16=288;
+pub const OBSIDIAN_JUMP:u16=289;
+pub const OBSIDIAN_EXTRA:u16=290;
+const OBSIDIAN_DASH_SPEC:Spec=spec(OBSIDIAN_DASH,Style::Fist,0,19,&[w(2,15,LEFT)]);
+const OBSIDIAN_JUMP_SPEC:Spec=spec(OBSIDIAN_JUMP,Style::Fist,1,23,&[w(6,20,RIGHT_FOOT)]);
+const OBSIDIAN_EXTRA_SPEC:Spec=spec(OBSIDIAN_EXTRA,Style::Fist,0,28,&[w(9,18,RIGHT)]);
+pub fn obsidian_special(code:u16)->bool{matches!(code,OBSIDIAN_DASH|OBSIDIAN_JUMP|OBSIDIAN_EXTRA)}
+pub fn obsidian_hide_main(code:u16,age:i32)->bool{code==OBSIDIAN_EXTRA&&(12..28).contains(&age)}
 const FIST_EXTRA_SPEC:Spec=spec(FIST_EXTRA,Style::Fist,0,32,&[w(9,17,RIGHT_FOOT)]);
 const OBSIDIAN_FISTS:&[Spec]=&[FIST[0],FIST[1],FIST[2],FIST[3],FIST[4],spec(FIST_EXTRA,Style::Fist,5,32,&[w(9,17,RIGHT_FOOT)])];
 pub fn obsidian_weapon(id:&str)->bool{matches!(id,"annoying_villagers_nclr:obsidian_weapon"|"annoying_villagers_nclr:shadow_obsidian_weapon"|"annoying_villagers_nclr:shadow_obsidian_pillar")}
@@ -518,8 +526,9 @@ pub fn descent_hook(code:u16,age:u64)->Option<f64>{(code==18&&age==8).then_some(
 
 const SLEDGEHAMMER_HIM_EXTRA:Spec=spec(111,Style::Greataxe,0,51,&[w(9,14,RIGHT),w(16,25,RIGHT),w(27,36,RIGHT)]); // SLEDGEHAMMER_HEROBRINE_EXTRA_ATTACK
 const GLAIVE_HIM_EXTRA:Spec=spec(129,Style::Spear,0,31,&[w(1,8,RIGHT)]); // GLAIVE_HEROBRINE_EXTRA_ATTACK
-pub fn special(code:u16)->bool{matches!(code,WOOPIE_THRUST|DUAL_AXE_ULT|HACKER_ULT|BLACK_FIRE_ULT|SICKLE_ULT|STAFF_ULT|FIST_EXTRA)||earth_axe_code(code)||diamond_ult_code(code)||hook_code(code)||woopie_ult(code)||matches!(code,62|93|99|111|123|129|158)||(220..=255).contains(&code)}
+pub fn special(code:u16)->bool{matches!(code,WOOPIE_THRUST|DUAL_AXE_ULT|HACKER_ULT|BLACK_FIRE_ULT|SICKLE_ULT|STAFF_ULT|FIST_EXTRA|OBSIDIAN_EXTRA)||earth_axe_code(code)||diamond_ult_code(code)||hook_code(code)||woopie_ult(code)||matches!(code,62|93|99|111|123|129|158)||(220..=255).contains(&code)}
 pub fn role_extra(kind:&str,main:&str,style:Style)->Option<Spec>{
+ if !null_role(kind)&&style==Style::Fist&&obsidian_weapon(main){return Some(OBSIDIAN_EXTRA_SPEC)}
  match (kind,main,style){
   ("annoying_villagers_nclr:swordsman_herobrine","annoying_villagers_nclr:demoniac_voltage_reaver",Style::Sword)=>Some(SWORDSMAN_HIM_EXTRA),
   ("annoying_villagers_nclr:glaive_herobrine","annoying_villagers_nclr:ender_glaive",Style::Spear)=>Some(GLAIVE_HIM_EXTRA),
@@ -535,10 +544,11 @@ pub fn extra_spec(style:Style)->Option<Spec>{
  by_code(match style{Style::Greatsword|Style::Greataxe=>250,Style::Sword=>251,Style::Longsword=>252,Style::Spear=>253,Style::Dagger=>254,Style::Tachi=>255,Style::Aegis=>62,Style::DualSword=>99,Style::DualLongsword=>123,_=>return None})
 }
 pub fn heavy_spec(style:Style)->Option<Spec>{(style as usize<=12).then(||SPECIAL[style as usize])}
-pub fn approach(code:u16)->bool{matches!(code,17|18|19|29|105|117|152|153|NULL_DASH|NULL_JUMP)||(184..=219).contains(&code)}
+pub fn approach(code:u16)->bool{matches!(code,17|18|19|29|105|117|152|153|NULL_DASH|NULL_JUMP|OBSIDIAN_DASH|OBSIDIAN_JUMP)||(184..=219).contains(&code)}
 pub fn approach_spec(style:Style,jump:bool)->Spec{APPROACH[style as usize*2+usize::from(jump)]}
 pub fn role_approach(kind:&str,main:&str,style:Style,jump:bool)->Spec{
  if null_role(kind){if jump{NULL_JUMP_SPEC}else{NULL_DASH_SPEC}}
+ else if style==Style::Fist&&obsidian_weapon(main){if jump{OBSIDIAN_JUMP_SPEC}else{OBSIDIAN_DASH_SPEC}}
  else if swordsman_role(kind,main,style){if jump{SWORDSMAN_HIM_JUMP}else{SWORDSMAN_HIM_DASH}}
  else if glaive_role(kind,main,style){if jump{GLAIVE_HIM_JUMP}else{GLAIVE_HIM_DASH}}
  else if sledge_role(kind,main,style){if jump{SLEDGE_HIM_JUMP}else{SLEDGE_HIM_DASH}}
@@ -547,7 +557,7 @@ pub fn role_approach(kind:&str,main:&str,style:Style,jump:bool)->Spec{
  else if jump&&style==Style::Tachi&&source_profile(main).is_some_and(|p|p.style==Style::Tachi){approach_spec(Style::Sword,true)}
  else{approach_spec(style,jump)}
 }
-pub fn jump_on_start(code:u16)->bool{matches!(code,18|19|117|153|185|187|189|191|193|195|197|199|201|205|207|209|211|213|215|217|219|244)}
+pub fn jump_on_start(code:u16)->bool{matches!(code,OBSIDIAN_JUMP|18|19|117|153|185|187|189|191|193|195|197|199|201|205|207|209|211|213|215|217|219|244)}
 pub fn vertical(code:u16)->bool{matches!(code,NULL_JUMP|WOOPIE_FLY)} // NULL_JUMP_ATTACK explicitly enables source moveVertical
 pub fn kick(code:u16)->bool{(172..=177).contains(&code)}
 pub fn dodge(code:u16)->bool{(178..=183).contains(&code)}
@@ -557,7 +567,7 @@ pub fn source_launch(code:u16)->Option<f64>{match code{145=>Some(2.85),164=>Some
 pub fn damage_multiplier(code:u16)->f32{match code{STAFF_ULT|SICKLE_ULT=>2.5,DIAMOND_BLASTER_ULT|DUAL_AXE_ULT=>1.5,WOOPIE_THRUST=>2.1,NULL_JUMP=>2.5,15|16|24|25|62|69|74|75|79|80|141|147=>1.2,18|19|28|111|117=>1.5,220=>1.5,221=>2.,222=>2.,223=>1.5,224=>2.5,225=>2.5,226=>2.5,227=>2.5,228=>1.5,229=>2.5,230=>2.5,231=>2.5,232=>2.5,234=>1.5,92=>1.2,98=>1.2,104=>1.5,116=>1.2,122=>1.2,128=>1.2,140=>1.2,163=>2.,164=>2.,176=>1.5,177=>2.5,184=>1.2,185=>1.5,186=>1.2,187=>1.5,188=>1.2,189=>1.5,190=>1.2,191=>2.5,193=>1.2,195=>1.2,196=>1.2,197=>1.8,198=>1.5,199=>2.5,200=>1.5,202=>1.5,205=>1.5,206=>1.2,207=>1.5,209=>1.5,214=>1.2,_=>1.}}
 pub fn critical_chance(code:u16)->f32{match code{STAFF_ULT|SICKLE_ULT=>0.5,DIAMOND_BLASTER_ULT=>0.7,DUAL_AXE_ULT=>0.3,NULL_ATTACK4=>0.2,NULL_JUMP=>0.8,141=>0.2,15|16|28|62|111|117|147|158=>0.3,19=>0.4,18=>0.5,220=>0.3,221=>0.5,222=>0.5,223=>0.4,224=>0.5,225=>0.5,226=>0.2,227=>1.,228=>0.5,229=>0.5,230=>0.5,231=>0.5,232=>0.5,234=>0.3,104=>0.3,134=>0.5,140=>0.3,163=>0.5,164=>0.5,176=>0.3,177=>0.8,185=>0.2,187=>0.2,189=>0.2,190=>0.2,191=>0.8,192=>0.3,193=>0.3,194=>0.3,195=>0.3,197=>0.3,198=>0.3,199=>0.4,201=>0.3,203=>0.8,204=>0.3,205=>0.3,207=>0.3,208=>0.3,209=>0.3,214=>0.1,_=>if dodge(code){0.}else{0.1}}}
 pub fn sequence(style:Style)->&'static[Spec]{match style{Style::Fist=>FIST,Style::Basic=>BASIC,Style::DualBasic=>DUAL_BASIC,Style::Axe=>AXE,Style::Sword=>SWORD,Style::DualSword=>DUAL_SWORD,Style::Greatsword=>GREATSWORD,Style::Greataxe=>GREATAXE,Style::Longsword=>LONGSWORD,Style::DualLongsword=>DUAL_LONGSWORD,Style::Spear=>SPEAR,Style::Dagger=>DAGGER,Style::Tachi=>TACHI,Style::Legendary=>LEGENDARY_SWORD,Style::Obsidian=>OBSIDIAN_SWORD,Style::DualObsidian=>DUAL_OBSIDIAN_SWORD,Style::Aegis=>AEGIS_HEROBRINE,Style::Blue=>BLUE_DEMON}}
-pub fn by_code(code:u16)->Option<Spec>{match code{FIST_EXTRA=>return Some(FIST_EXTRA_SPEC),STAFF_ULT=>return Some(STAFF_ULT_SPEC),SICKLE_ULT=>return Some(SICKLE_ULT_SPEC),BLACK_FIRE_ULT=>return Some(BLACK_FIRE_ULT_SPEC),HACKER_ULT=>return Some(HACKER_ULT_SPEC),DIAMOND_ATTRACTOR_ULT=>return Some(DIAMOND_ATTRACTOR_SPEC),DIAMOND_BLASTER_ULT=>return Some(DIAMOND_BLASTER_SPEC),EARTH_AXE_EXTRA=>return Some(EARTH_AXE_EXTRA_SPEC),EARTH_AXE_ULT=>return Some(EARTH_AXE_ULT_SPEC),HOOK_ULT1..=FLANKER_HOOK_ULT=>return HOOKED_ULTS.get((code-HOOK_ULT1)as usize).copied(),DUAL_AXE_ULT=>return Some(DUAL_AXE_ULT_SPEC),WOOPIE_THRUST=>return Some(WOOPIE_THRUST_SPEC),WOOPIE_FLY=>return Some(WOOPIE_FLY_SPEC),WOOPIE_RUSH=>return Some(WOOPIE_RUSH_SPEC),WOOPIE_DUAL1..=WOOPIE_DUAL3=>return WOOPIE_DUAL.get((code-WOOPIE_DUAL1) as usize).copied(),NULL_ATTACK1..=NULL_ATTACK4=>return NULL_NORMAL.get((code-NULL_ATTACK1) as usize).copied(),NULL_DASH=>return Some(NULL_DASH_SPEC),NULL_JUMP=>return Some(NULL_JUMP_SPEC),_ if code>255=>return None,_=>{}}match code{81=>return Some(REAPER_HIM[0]),87=>return Some(REAPER_HIM[1]),135=>return Some(REAPER_HIM[2]),141=>return Some(REAPER_HIM[3]),147=>return Some(REAPER_HIM[4]),152=>return Some(REAPER_HIM_DASH),153=>return Some(REAPER_HIM_JUMP),158=>return Some(REAPER_HIM_EXTRA),159=>return Some(REAPER_SUMMON),12..=16=>return Some(GLAIVE_HIM[(code-12)as usize]),17=>return Some(GLAIVE_HIM_DASH),18=>return Some(GLAIVE_HIM_JUMP),19=>return Some(SLEDGE_HIM_JUMP),24..=28=>return Some(SLEDGE_HIM[(code-24)as usize]),29=>return Some(SLEDGE_HIM_DASH),62=>return Some(AEGIS_EXTRA),69=>return Some(SWORDSMAN_HIM[0]),74=>return Some(SWORDSMAN_HIM[1]),75=>return Some(SWORDSMAN_HIM[2]),79=>return Some(SWORDSMAN_HIM[3]),80=>return Some(SWORDSMAN_HIM[4]),93=>return Some(SWORDSMAN_HIM_EXTRA),99=>return Some(DUAL_SWORD_EXTRA),105=>return Some(SWORDSMAN_HIM_DASH),111=>return Some(SLEDGEHAMMER_HIM_EXTRA),117=>return Some(SWORDSMAN_HIM_JUMP),123=>return Some(DUAL_LONGSWORD_EXTRA),129=>return Some(GLAIVE_HIM_EXTRA),_=>{}}if special(code){return SPECIAL.get((code-220)as usize).copied()}if approach(code){return APPROACH.get((code-184)as usize).copied()}if kick(code){return KICKS.get((code-172)as usize).copied()}if dodge(code){return DODGES.get((code-178)as usize).copied()}let n=code.checked_sub(64)?;let style=match n/6{0=>Style::Fist,1=>Style::Basic,2=>Style::DualBasic,3=>Style::Axe,4=>Style::Sword,5=>Style::DualSword,6=>Style::Greatsword,7=>Style::Greataxe,8=>Style::Longsword,9=>Style::DualLongsword,10=>Style::Spear,11=>Style::Dagger,12=>Style::Tachi,13=>Style::Legendary,14=>Style::Obsidian,15=>Style::DualObsidian,16=>Style::Aegis,17=>Style::Blue,_=>return None};sequence(style).get((n%6)as usize).copied()}
+pub fn by_code(code:u16)->Option<Spec>{match code{OBSIDIAN_DASH=>return Some(OBSIDIAN_DASH_SPEC),OBSIDIAN_JUMP=>return Some(OBSIDIAN_JUMP_SPEC),OBSIDIAN_EXTRA=>return Some(OBSIDIAN_EXTRA_SPEC),FIST_EXTRA=>return Some(FIST_EXTRA_SPEC),STAFF_ULT=>return Some(STAFF_ULT_SPEC),SICKLE_ULT=>return Some(SICKLE_ULT_SPEC),BLACK_FIRE_ULT=>return Some(BLACK_FIRE_ULT_SPEC),HACKER_ULT=>return Some(HACKER_ULT_SPEC),DIAMOND_ATTRACTOR_ULT=>return Some(DIAMOND_ATTRACTOR_SPEC),DIAMOND_BLASTER_ULT=>return Some(DIAMOND_BLASTER_SPEC),EARTH_AXE_EXTRA=>return Some(EARTH_AXE_EXTRA_SPEC),EARTH_AXE_ULT=>return Some(EARTH_AXE_ULT_SPEC),HOOK_ULT1..=FLANKER_HOOK_ULT=>return HOOKED_ULTS.get((code-HOOK_ULT1)as usize).copied(),DUAL_AXE_ULT=>return Some(DUAL_AXE_ULT_SPEC),WOOPIE_THRUST=>return Some(WOOPIE_THRUST_SPEC),WOOPIE_FLY=>return Some(WOOPIE_FLY_SPEC),WOOPIE_RUSH=>return Some(WOOPIE_RUSH_SPEC),WOOPIE_DUAL1..=WOOPIE_DUAL3=>return WOOPIE_DUAL.get((code-WOOPIE_DUAL1) as usize).copied(),NULL_ATTACK1..=NULL_ATTACK4=>return NULL_NORMAL.get((code-NULL_ATTACK1) as usize).copied(),NULL_DASH=>return Some(NULL_DASH_SPEC),NULL_JUMP=>return Some(NULL_JUMP_SPEC),_ if code>255=>return None,_=>{}}match code{81=>return Some(REAPER_HIM[0]),87=>return Some(REAPER_HIM[1]),135=>return Some(REAPER_HIM[2]),141=>return Some(REAPER_HIM[3]),147=>return Some(REAPER_HIM[4]),152=>return Some(REAPER_HIM_DASH),153=>return Some(REAPER_HIM_JUMP),158=>return Some(REAPER_HIM_EXTRA),159=>return Some(REAPER_SUMMON),12..=16=>return Some(GLAIVE_HIM[(code-12)as usize]),17=>return Some(GLAIVE_HIM_DASH),18=>return Some(GLAIVE_HIM_JUMP),19=>return Some(SLEDGE_HIM_JUMP),24..=28=>return Some(SLEDGE_HIM[(code-24)as usize]),29=>return Some(SLEDGE_HIM_DASH),62=>return Some(AEGIS_EXTRA),69=>return Some(SWORDSMAN_HIM[0]),74=>return Some(SWORDSMAN_HIM[1]),75=>return Some(SWORDSMAN_HIM[2]),79=>return Some(SWORDSMAN_HIM[3]),80=>return Some(SWORDSMAN_HIM[4]),93=>return Some(SWORDSMAN_HIM_EXTRA),99=>return Some(DUAL_SWORD_EXTRA),105=>return Some(SWORDSMAN_HIM_DASH),111=>return Some(SLEDGEHAMMER_HIM_EXTRA),117=>return Some(SWORDSMAN_HIM_JUMP),123=>return Some(DUAL_LONGSWORD_EXTRA),129=>return Some(GLAIVE_HIM_EXTRA),_=>{}}if special(code){return SPECIAL.get((code-220)as usize).copied()}if approach(code){return APPROACH.get((code-184)as usize).copied()}if kick(code){return KICKS.get((code-172)as usize).copied()}if dodge(code){return DODGES.get((code-178)as usize).copied()}let n=code.checked_sub(64)?;let style=match n/6{0=>Style::Fist,1=>Style::Basic,2=>Style::DualBasic,3=>Style::Axe,4=>Style::Sword,5=>Style::DualSword,6=>Style::Greatsword,7=>Style::Greataxe,8=>Style::Longsword,9=>Style::DualLongsword,10=>Style::Spear,11=>Style::Dagger,12=>Style::Tachi,13=>Style::Legendary,14=>Style::Obsidian,15=>Style::DualObsidian,16=>Style::Aegis,17=>Style::Blue,_=>return None};sequence(style).get((n%6)as usize).copied()}
 pub fn next(style:Style,index:u8)->Spec{let seq=sequence(style);seq[index as usize%seq.len()]}
 
 fn base(id:&str)->Style{
@@ -868,7 +878,7 @@ pub fn locomotion_code(style:u8,limb:f32,speed:Option<f64>,movement_attr:f64,fla
  assert_eq!((b.windows[0].start,b.windows[0].end,b.windows[0].hands),(1,15,RIGHT));
  assert_eq!(damage_multiplier(b.code),1.5);assert_eq!(critical_chance(b.code),0.7);
  for tick in 0..=33 {assert_eq!(diamond_attractor_hook(a.code,tick),tick==2);assert!(!diamond_attractor_hook(b.code,tick));}
- assert!(special(a.code)&&special(b.code));assert!(by_code(288).is_none());
+ assert!(special(a.code)&&special(b.code));assert!(by_code(291).is_none());
 }
 
 #[test]fn hacker_ultimate_source_profile_and_exact_windows(){
@@ -1075,4 +1085,19 @@ pub fn locomotion_code(style:u8,limb:f32,speed:Option<f64>,movement_attr:f64,fla
  assert_eq!(classify("annoying_villagers_nclr:shadow_obsidian_pillar","annoying_villagers_nclr:shadow_obsidian_sword","npc"),Style::DualObsidian);
  assert_eq!(equipped_sequence("npc","other:obsidian_weapon","",Style::Fist).len(),5);
  assert_eq!(equipped_sequence("npc","","",Style::Fist).len(),5);
+}
+
+#[test]fn obsidian_specials_use_true_profile_and_source_windows(){
+ for suffix in ["obsidian_weapon","shadow_obsidian_weapon","shadow_obsidian_pillar"]{
+  let id=format!("annoying_villagers_nclr:{suffix}");
+  for (s,c,d,a,z) in [(role_approach("npc",&id,Style::Fist,false),OBSIDIAN_DASH,19,2,15),(role_approach("npc",&id,Style::Fist,true),OBSIDIAN_JUMP,23,6,20),(role_extra("npc",&id,Style::Fist).unwrap(),OBSIDIAN_EXTRA,28,9,18)]{
+   assert_eq!((s.code,s.duration,s.windows[0].start,s.windows[0].end),(c,d,a,z));assert_eq!(by_code(c).unwrap().duration,d);
+  }
+ }
+ assert!(jump_on_start(OBSIDIAN_JUMP));assert!(!vertical(OBSIDIAN_JUMP));assert!(!jump_on_start(OBSIDIAN_DASH));
+ assert!(approach(OBSIDIAN_DASH)&&approach(OBSIDIAN_JUMP)&&special(OBSIDIAN_EXTRA));
+ assert_eq!(role_approach("npc","other:obsidian_weapon",Style::Fist,false).code,184);
+ assert!(role_extra("npc","other:obsidian_weapon",Style::Fist).is_none());
+ assert_eq!((0..30).filter(|&a|obsidian_hide_main(OBSIDIAN_EXTRA,a)).collect::<Vec<_>>(),(12..28).collect::<Vec<_>>());
+ assert!(!obsidian_hide_main(OBSIDIAN_DASH,12));
 }

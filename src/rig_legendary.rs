@@ -193,6 +193,9 @@ impl Fx{
  }
  // Source CommonUtil.spawnGroundSlamFracture at the caster, not the blade.
  // No area damage: circleSlamFracture passes hurtEntities=false.
+ pub fn obsidian_small_slam(&self,h:&mut dyn ServerHost,o:EntityRef,at:V){
+  self.impact_params(h,o,at,25,0.05,0.55,1.5);
+ }
  pub fn reaper_slam(&self,h:&mut dyn ServerHost,o:EntityRef,at:V){
   self.impact_params(h,o,at,60,0.1,1.25,5.0);
  }

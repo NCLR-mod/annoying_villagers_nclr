@@ -32,6 +32,7 @@ pub fn colliders(code:u16,index:usize)->&'static[Collider]{match(code,index){
  (287|289,0)=>&[RIGHT_FOOT],
  (288,0)=>&[LEFT_ELBOW],
  (290|291,0)=>&[RIGHT_ELBOW],
+ (295,0)=>&[LEFT_FIST], (295,1)=>&[LEFT_SWORD],
  (293|294,0)=>&[RIGHT_ELBOW,LEFT_ELBOW],
  (274,0|3|6|8|10|12|14)=>&[RIGHT_AXE],
  (274,1|2|4|5|7|9|11|13|15)=>&[LEFT_AXE],

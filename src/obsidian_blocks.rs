@@ -14,18 +14,25 @@ type State=Arc<Mutex<Vec<Live>>>;
 const MAX_PENDING:usize=128;
 const MAX_SHOTS:usize=32;
 const SHOT_LIFE:u64=400;
-const RIG_PROJECTILES:[&str;3]=["annoying_villagers_nclr:rig_obsidian_projectile","annoying_villagers_nclr:rig_shadow_obsidian_projectile","annoying_villagers_nclr:rig_obsidian_pillar_projectile"];
+const RIG_PROJECTILES:[&str;4]=["annoying_villagers_nclr:rig_obsidian_projectile","annoying_villagers_nclr:rig_shadow_obsidian_projectile","annoying_villagers_nclr:rig_obsidian_pillar_projectile","annoying_villagers_nclr:rig_obsidian_middle_pillar_projectile"];
 #[derive(Clone,Copy,Debug,PartialEq,Eq)]
-enum Material{Obsidian,Shadow,Pillar}
+enum Material{Obsidian,Shadow,Pillar,Middle}
 impl Material{
  fn of(id:&str)->Option<Self>{match id{"annoying_villagers_nclr:obsidian_weapon"=>Some(Self::Obsidian),"annoying_villagers_nclr:shadow_obsidian_weapon"=>Some(Self::Shadow),"annoying_villagers_nclr:shadow_obsidian_pillar"=>Some(Self::Pillar),_=>None}}
- fn fist(self)->usize{match self{Self::Obsidian=>0,Self::Shadow=>2,Self::Pillar=>3}}
- fn carried(self)->usize{match self{Self::Obsidian=>0,Self::Shadow=>2,Self::Pillar=>5}}
+ fn fist(self)->usize{match self{Self::Obsidian=>0,Self::Shadow=>2,Self::Pillar=>3,Self::Middle=>4}}
+ fn carried(self)->usize{match self{Self::Obsidian=>0,Self::Shadow=>2,Self::Pillar=>5,Self::Middle=>4}}
  fn shot(self)->&'static str{RIG_PROJECTILES[self as usize]}
- fn from_shot(id:&str)->Option<Self>{match id{v if v==RIG_PROJECTILES[0]=>Some(Self::Obsidian),v if v==RIG_PROJECTILES[1]=>Some(Self::Shadow),v if v==RIG_PROJECTILES[2]=>Some(Self::Pillar),_=>None}}
- fn damage(self)->f32{if self==Self::Pillar{2.}else{10.}}
+ fn from_shot(id:&str)->Option<Self>{match id{v if v==RIG_PROJECTILES[0]=>Some(Self::Obsidian),v if v==RIG_PROJECTILES[1]=>Some(Self::Shadow),v if v==RIG_PROJECTILES[2]=>Some(Self::Pillar),v if v==RIG_PROJECTILES[3]=>Some(Self::Middle),_=>None}}
+ fn damage(self)->f32{if matches!(self,Self::Pillar|Self::Middle){2.}else{10.}}
 }
-#[derive(Clone,Copy,Debug,PartialEq,Eq)]pub enum FistHook{Hand{left:bool,count:u8},Column,Arc,Projectile,SmallCross,HandProjectile,Wall,PillarAtTarget,Cube,Cross,LongCircle}
+fn action_material(main:&str,code:u16)->Option<Material>{
+ if main=="annoying_villagers_nclr:shadow_obsidian_sword"{
+  if matches!(code,super::rig_combo::OBSIDIAN_EXTRA|super::rig_combo::DUAL_OBSIDIAN_EXTRA){Some(Material::Middle)}
+  else if matches!(code,234|235|super::rig_combo::OBSIDIAN_ULT1|super::rig_combo::OBSIDIAN_WALL){Some(Material::Pillar)}
+  else{None}
+ }else{Material::of(main)}
+}
+#[derive(Clone,Copy,Debug,PartialEq,Eq)]pub enum FistHook{Hand{left:bool,count:u8},Column,Arc,Projectile,SmallCross,HandProjectile,OffhandProjectile,Wall,PillarAtTarget,Cube,Cross,LongCircle}
 pub fn fist_hook(code:u16,age:u64)->Option<FistHook>{match(code,age){
  (64,4)=>Some(FistHook::Hand{left:true,count:2}),(65,4)=>Some(FistHook::Hand{left:false,count:2}),
  (66,5)=>Some(FistHook::Hand{left:true,count:3}),(67,10)=>Some(FistHook::Column),(68,12)=>Some(FistHook::Arc),
@@ -40,6 +47,8 @@ pub fn fist_hook(code:u16,age:u64)->Option<FistHook>{match(code,age){
 pub fn sword_hook(style:super::rig_combo::Style,code:u16,age:u64)->Option<FistHook>{
  use super::rig_combo::Style;
  match (style,code,age){
+  (Style::Obsidian,super::rig_combo::OBSIDIAN_EXTRA,12)=>Some(FistHook::HandProjectile),
+  (Style::DualObsidian,super::rig_combo::DUAL_OBSIDIAN_EXTRA,16)=>Some(FistHook::OffhandProjectile),
   (Style::Obsidian|Style::DualObsidian,super::rig_combo::OBSIDIAN_ULT1,2)=>Some(FistHook::PillarAtTarget),
   (Style::Obsidian|Style::DualObsidian,super::rig_combo::OBSIDIAN_WALL,4)|(Style::Obsidian,234,10|17|28)=>Some(FistHook::Wall),
   (Style::DualObsidian,235,25)=>Some(FistHook::LongCircle),_=>None
@@ -64,7 +73,7 @@ impl PendingPos{
 }
 #[derive(Clone,Copy)]struct Pending{level:LevelRef,owner:Owner,due:u64,kind:usize,pos:PendingPos}
 #[derive(Clone,Copy)]struct Shot{uuid:u128,owner:Owner,level:LevelRef,material:Material,until:u64,last_hit:Option<(u32,u64)>}
-#[derive(Default)]pub struct ObsidianBlocks{active:State,watch:Mutex<(u64,u64)>,pending:Mutex<Vec<Pending>>,shots:Mutex<HashMap<u32,Shot>>,loaded:Mutex<Vec<u32>>,stuns:Mutex<Vec<(u32,u128,LevelRef)>>,render_keys:Mutex<Option<[BlockKey;3]>>}
+#[derive(Default)]pub struct ObsidianBlocks{active:State,watch:Mutex<(u64,u64)>,pending:Mutex<Vec<Pending>>,shots:Mutex<HashMap<u32,Shot>>,loaded:Mutex<Vec<u32>>,stuns:Mutex<Vec<(u32,u128,LevelRef)>>,render_keys:Mutex<Option<[BlockKey;4]>>}
 fn cell(v:f64)->Option<i32>{(v.is_finite()&&v.floor()>=i32::MIN as f64&&v.floor()<=i32::MAX as f64).then(||v.floor() as i32)}
 fn pos(p:[f64;3])->Option<[i32;3]>{Some([cell(p[0])?,cell(p[1])?,cell(p[2])?])}
 fn flat(v:[f64;3],yaw:f32)->Option<[f64;2]>{
@@ -80,7 +89,7 @@ fn geometry(hook:FistHook,at:[f64;3],hand:Option<[f64;3]>,f:[f64;2])->Option<Vec
  FistHook::Hand{count,..}=>{let hand=hand?;let y=cell(hand[1])?;for i in 1..=count{let v=f64::from(i);out.push((u64::from(i),PendingPos::Fixed([cell(hand[0]+f[0]*v)?,y,cell(hand[2]+f[1]*v)?])))}},
  FistHook::Column=>{let base=pos([at[0]+f[0]*2.5,at[1]+0.01,at[2]+f[1]*2.5])?;for i in 0..3{out.push((i as u64+1,PendingPos::Fixed([base[0],base[1].checked_add(i)?,base[2]])))}},
  FistHook::Arc=>{for(i,[side,d])in [[-2.,2.],[-1.,3.],[0.,3.5],[1.,3.],[2.,2.]].into_iter().enumerate(){out.push((i as u64+1,PendingPos::Arc([cell(at[0]-f[1]*side+f[0]*d)?,cell(at[2]+f[0]*side+f[1]*d)?])))}},
- FistHook::Projectile|FistHook::SmallCross|FistHook::HandProjectile|FistHook::Wall|FistHook::PillarAtTarget|FistHook::Cube|FistHook::Cross|FistHook::LongCircle=>return None
+ FistHook::Projectile|FistHook::SmallCross|FistHook::HandProjectile|FistHook::OffhandProjectile|FistHook::Wall|FistHook::PillarAtTarget|FistHook::Cube|FistHook::Cross|FistHook::LongCircle=>return None
  }Some(out)
 }
 // Original small cross takes the caster's actual eye position after two ticks.
@@ -206,7 +215,7 @@ impl BlockPart for Temporary{
 impl ObsidianBlocks{
     pub fn register(&self,r:&mut dyn Registrar){
         let keys=IDS.map(|id|r.block_key(id));for (kind,key) in keys.iter().copied().enumerate(){r.block_part(key,Temporary{kind,active:self.active.clone()});}
-        if let Ok(mut v)=self.render_keys.lock(){*v=Some([keys[0],keys[2],keys[5]]);}
+        if let Ok(mut v)=self.render_keys.lock(){*v=Some([keys[0],keys[2],keys[5],keys[4]]);}
     }
     pub fn renderers(&self,event:&mut RegisterEntityRenderersEvent<'_>){
         if let Some(keys)=self.render_keys.lock().ok().and_then(|v|*v){
@@ -225,12 +234,12 @@ impl ObsidianBlocks{
         remember(&self.active,h,l,p,kind,o,true);true
     }
     pub fn fist(&self,h:&mut dyn ServerHost,o:EntityRef,target:EntityRef,main:&str,code:u16,at:[f64;3],facing:[f64;2],scale:f64,hook:FistHook,tick:u64,fx:&super::rig_legendary::Fx){
-        let material=if main=="annoying_villagers_nclr:shadow_obsidian_sword"&&matches!(code,234|235|super::rig_combo::OBSIDIAN_ULT1|super::rig_combo::OBSIDIAN_WALL){Some(Material::Pillar)}else{Material::of(main)};
+        let material=action_material(main,code);
         let (Some(m),Some(owner),Some(level),Some(look))=(material,owner(h,o),o.level(h),o.view_vector(h))else{return};
         if o.is_alive(h)!=Some(true){return}
         use super::rig_pose::Anchor;
-        if matches!(hook,FistHook::Projectile|FistHook::HandProjectile){
-            let (frame,anchor)=if hook==FistHook::Projectile{(14.,Anchor::RightLowerLeg)}else{(12.,Anchor::RightHand)};
+        if matches!(hook,FistHook::Projectile|FistHook::HandProjectile|FistHook::OffhandProjectile){
+            let (frame,anchor)=match hook{FistHook::Projectile=>(14.,Anchor::RightLowerLeg),FistHook::OffhandProjectile=>(16.,Anchor::LeftHand),_=>(12.,Anchor::RightHand)};
             if let Some(p)=super::rig_hitbox::anchor_position(code,frame,anchor,at,facing,scale).or_else(||o.eye_position(h)){self.launch(h,o,owner,level,m,p,look,tick);}return
         }
         if hook==FistHook::SmallCross{
@@ -525,4 +534,21 @@ impl ObsidianBlocks{
  assert_eq!(sword_slam_position([10.,64.,11.],[0.,20.,4.],90.,1.4),Some([10.,64.,12.4]));
  assert_eq!(sword_slam_position([10.,64.,11.],[0.,1.,0.],90.,1.),Some([9.,64.,11.]));
  assert!(sword_slam_position([f64::NAN,0.,0.],[0.,0.,1.],0.,1.).is_none());
+}
+
+#[test]fn original_sword_projectiles_use_middle_and_long_native_materials(){
+ use super::rig_combo::{Style,OBSIDIAN_EXTRA,DUAL_OBSIDIAN_EXTRA};
+ let sword="annoying_villagers_nclr:shadow_obsidian_sword";
+ let pillar="annoying_villagers_nclr:shadow_obsidian_pillar";
+ for age in 0..43{
+  assert_eq!(sword_hook(Style::Obsidian,OBSIDIAN_EXTRA,age),(age==12).then_some(FistHook::HandProjectile));
+  assert_eq!(sword_hook(Style::DualObsidian,DUAL_OBSIDIAN_EXTRA,age),(age==16).then_some(FistHook::OffhandProjectile));
+  assert!(sword_hook(Style::DualObsidian,OBSIDIAN_EXTRA,age).is_none());
+ }
+ for code in [OBSIDIAN_EXTRA,DUAL_OBSIDIAN_EXTRA]{
+  let m=action_material(sword,code).unwrap();assert_eq!(m,Material::Middle);assert_eq!(m.carried(),4);assert_eq!(m.damage(),2.);
+  assert_eq!(Material::from_shot(m.shot()),Some(m));
+  let m=action_material(pillar,code).unwrap();assert_eq!(m,Material::Pillar);assert_eq!(m.carried(),5);assert_eq!(m.damage(),2.);
+ }
+ assert_eq!(action_material(sword,234),Some(Material::Pillar));assert!(action_material("other:shadow_obsidian_sword",OBSIDIAN_EXTRA).is_none());
 }

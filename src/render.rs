@@ -305,7 +305,10 @@ impl EntityRenderStateModifier for EquipmentCapture {
         }
 
 
-        if let Some((a,t))=action{if super::rig_combo::obsidian_hide_main(a,t)&&super::rig_combo::obsidian_weapon(&main){hands[0]=None;}}
+        if let Some((a,t))=action{
+            if super::rig_combo::obsidian_hide_main(a,t)&&(super::rig_combo::obsidian_weapon(&main)||main=="annoying_villagers_nclr:shadow_obsidian_sword"){hands[0]=None;}
+            if super::rig_combo::obsidian_hide_off(a,t)&&matches!(off.as_str(),"annoying_villagers_nclr:shadow_obsidian_sword"|"annoying_villagers_nclr:shadow_obsidian_pillar"){hands[1]=None;}
+        }
         if let Some((a, _)) = action {
             if (a == super::poses::EAT && !utility.is_some_and(|(clip,_,_)|clip==2)) || a == super::poses::PEARL {
                 let id = if a == super::poses::EAT {

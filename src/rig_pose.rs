@@ -116,6 +116,7 @@ const FIST_EXTRA:PoseTable=PoseTable(include_bytes!("rig_fist_extra_data.bin"));
 const STAFF_ULT:PoseTable=PoseTable(include_bytes!("rig_staff_ult_data.bin"));
 const SICKLE_ULT:PoseTable=PoseTable(include_bytes!("rig_sickle_ult_data.bin"));
 fn combat_table(code:u16)->Option<(&'static PoseTable,u8)>{
+ if code==super::rig_combo::DUAL_OBSIDIAN_EXTRA{return Some((&OBSIDIAN_SPECIAL,4))}
  if (291..=294).contains(&code){return Some((&OBSIDIAN_ULTIMATE,u8::try_from(code-290).ok()?))}
  if super::rig_combo::obsidian_special(code){return Some((&OBSIDIAN_SPECIAL,u8::try_from(code-287).ok()?))}
  if code==super::rig_combo::FIST_EXTRA{return Some((&FIST_EXTRA,1))}
@@ -507,7 +508,7 @@ pub fn closing_distance(code:u16,end:u8)->f64{
   let a=sample(code,0.).unwrap();let b=sample(code,spec.release()as f32).unwrap();
   assert!(a.get(Anchor::RightArm).rot!=b.get(Anchor::RightArm).rot||a.get(Anchor::LeftArm).rot!=b.get(Anchor::LeftArm).rot,"{code}");
  }
- assert!(sample(295,1.).is_none());assert!(sample(u16::MAX,1.).is_none());
+ assert!(sample(296,1.).is_none());assert!(sample(u16::MAX,1.).is_none());
  assert!(vertical_offset(261,7.).unwrap()>4.0);assert_eq!(vertical_offset(261,10.),Some(0.));
  assert!(vertical_offset(260,7.).is_none());
 }
@@ -594,7 +595,7 @@ pub fn closing_distance(code:u16,end:u8)->f64{
   }}
   assert!(changed);assert!(sample(code,f32::NAN).is_none());
  }
- assert!(sample(295,0.).is_none());
+ assert!(sample(296,0.).is_none());
 }
 
 #[test]fn hacker_source_pose_and_afterimage_all_five_frames(){
@@ -665,4 +666,12 @@ pub fn closing_distance(code:u16,end:u8)->f64{
   let a=sample(code,0.).unwrap();let b=sample(code,t).unwrap();
   assert!(a.get(Anchor::RightArm).rot!=b.get(Anchor::RightArm).rot||a.get(Anchor::LeftArm).rot!=b.get(Anchor::LeftArm).rot);
  }
+}
+
+#[test]fn dual_obsidian_extra_uses_original_offhand_tracks(){
+ let c=super::rig_combo::DUAL_OBSIDIAN_EXTRA;
+ let a=sample(c,0.).unwrap();let b=sample(c,16.).unwrap();
+ assert_ne!(a.get(Anchor::LeftHand).rot,b.get(Anchor::LeftHand).rot);
+ for t in 0..=42{let f=sample(c,t as f32).unwrap();for anchor in ANCHORS{let v=f.get(anchor);assert!(v.pos.iter().chain(v.rot.iter()).all(|x|x.is_finite()));}}
+ assert!(sample(c,f32::NAN).is_none());
 }

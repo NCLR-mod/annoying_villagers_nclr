@@ -193,9 +193,9 @@ fn equipped_finisher(kind:&str,main:&str,off:&str,style:Style,roll:u64)->Option<
  if (rig_combo::red_axe(main)||rig_combo::source_axe(main))&&style==Style::Axe{return extra_finisher(Style::Sword,roll)}
  // CRAFTING_TABLE uses greatsword extra while retaining the kick choices.
  if rig_combo::crafting_table(main)&&style==Style::Tachi{return extra_finisher(Style::Greatsword,roll)}
- // Only the existing original wall is available in the sword special
- // pool; reserve the other half for the not-yet-ported projectile.
- if rig_combo::obsidian_sword_profile(main,style){let r=roll%100;return ((10..25).contains(&r)&&r%2==1).then(||rig_combo::by_code(rig_combo::OBSIDIAN_WALL).unwrap())}
+ // Original sword profile has a right/left-handed throw and shared wall.
+ // Restore both authored alternatives within the existing bounded budget.
+ if rig_combo::obsidian_sword_profile(main,style){let r=roll%100;return (10..25).contains(&r).then(||rig_combo::by_code(if r%2==1{rig_combo::OBSIDIAN_WALL}else if style==Style::DualObsidian{rig_combo::DUAL_OBSIDIAN_EXTRA}else{rig_combo::OBSIDIAN_EXTRA}).unwrap())}
  role_finisher(kind,main,style,roll)
 }
 fn legendary_ult_allowed(kind:&str,dual:bool,code:u16)->bool{
@@ -843,4 +843,13 @@ mod tests{
  assert_eq!(s.claim_obsidian_slam(25),Some(1.));assert!(s.claim_obsidian(25).is_none());
  s.sig.main="other:shadow_obsidian_sword".into();s.slam_frames=0;s.obsidian_frames=0;
  assert!(s.claim_obsidian(25).is_none());assert!(s.claim_obsidian_slam(25).is_none());
+}
+
+#[test]fn original_sword_extra_finisher_restores_both_choices_bounded(){
+ let s="annoying_villagers_nclr:shadow_obsidian_sword";let p="annoying_villagers_nclr:shadow_obsidian_pillar";
+ for (main,off,style,throw) in [(s,"",Style::Obsidian,rig_combo::OBSIDIAN_EXTRA),(s,s,Style::DualObsidian,rig_combo::DUAL_OBSIDIAN_EXTRA),(p,s,Style::DualObsidian,rig_combo::DUAL_OBSIDIAN_EXTRA)]{
+  let got=(0..100).filter_map(|r|equipped_finisher("npc",main,off,style,r).map(|x|x.code)).collect::<Vec<_>>();
+  let expected=(10..25).map(|r|if r%2==0{throw}else{rig_combo::OBSIDIAN_WALL}).collect::<Vec<_>>();
+  assert_eq!(got,expected);
+ }
 }

@@ -196,7 +196,7 @@ const OBSIDIAN_WALL_SPEC:Spec=spec(OBSIDIAN_WALL,Style::Fist,0,23,&[w(2,12,RIGHT
 const OBSIDIAN_ULT1_SPEC:Spec=spec(OBSIDIAN_ULT1,Style::Fist,0,51,&[]);
 const OBSIDIAN_ULT2_SPEC:Spec=spec(OBSIDIAN_ULT2,Style::Fist,0,26,&[w(10,22,RIGHT|LEFT)]);
 const OBSIDIAN_EXTRA_ULT_SPEC:Spec=spec(OBSIDIAN_EXTRA_ULT,Style::Fist,0,30,&[w(10,18,RIGHT|LEFT)]);
-pub fn obsidian_ultimate(code:u16)->bool{(OBSIDIAN_ULT1..=OBSIDIAN_EXTRA_ULT).contains(&code)}
+pub fn obsidian_ultimate(code:u16)->bool{(OBSIDIAN_ULT1..=OBSIDIAN_EXTRA_ULT).contains(&code)||code==235}
 const OBSIDIAN_DASH_SPEC:Spec=spec(OBSIDIAN_DASH,Style::Fist,0,19,&[w(2,15,LEFT)]);
 const OBSIDIAN_JUMP_SPEC:Spec=spec(OBSIDIAN_JUMP,Style::Fist,1,23,&[w(6,20,RIGHT_FOOT)]);
 const OBSIDIAN_EXTRA_SPEC:Spec=spec(OBSIDIAN_EXTRA,Style::Fist,0,28,&[w(9,18,RIGHT)]);
@@ -205,6 +205,11 @@ pub fn obsidian_hide_main(code:u16,age:i32)->bool{code==OBSIDIAN_EXTRA&&(12..28)
 const FIST_EXTRA_SPEC:Spec=spec(FIST_EXTRA,Style::Fist,0,32,&[w(9,17,RIGHT_FOOT)]);
 const OBSIDIAN_FISTS:&[Spec]=&[FIST[0],FIST[1],FIST[2],FIST[3],FIST[4],spec(FIST_EXTRA,Style::Fist,5,32,&[w(9,17,RIGHT_FOOT)])];
 pub fn obsidian_weapon(id:&str)->bool{matches!(id,"annoying_villagers_nclr:obsidian_weapon"|"annoying_villagers_nclr:shadow_obsidian_weapon"|"annoying_villagers_nclr:shadow_obsidian_pillar")}
+// This is a distinct, verified equipped weapon group, not the obsidian fist.
+pub fn obsidian_sword_profile(main:&str,style:Style)->bool{
+ (main=="annoying_villagers_nclr:shadow_obsidian_sword"&&matches!(style,Style::Obsidian|Style::DualObsidian))||
+ (main=="annoying_villagers_nclr:shadow_obsidian_pillar"&&style==Style::DualObsidian)
+}
 pub const STAFF_ULT:u16=286;
 const STAFF_ULT_SPEC:Spec=spec(STAFF_ULT,Style::Spear,0,51,&[w(10,15,RIGHT),w(33,42,RIGHT)]);
 pub const SICKLE_ULT:u16=285;
@@ -270,6 +275,7 @@ pub fn specialized_ultimate_pool(main:&str,style:Style)->Option<&'static [u16]>{
  // RigAnimatedMeleeAttackGoal rejects it, so only valid damaging entries here.
  if main=="annoying_villagers_nclr:great_sword"&&style==Style::Sword{return Some(&[224,176])}
  if obsidian_weapon(main)&&style==Style::Fist{return Some(&[OBSIDIAN_ULT1,OBSIDIAN_ULT2,OBSIDIAN_EXTRA_ULT])}
+ if obsidian_sword_profile(main,style){return Some(if style==Style::Obsidian{&[OBSIDIAN_ULT1,234]}else{&[OBSIDIAN_ULT1,235]})}
  if true_unarmed(main)&&style==Style::Fist{return Some(&[220,176])}
  if crafting_table(main)&&style==Style::Tachi{return Some(&[232,176])}
  if sickle(main)&&style==Style::Spear{return Some(&[SICKLE_ULT,176])}
@@ -1125,4 +1131,17 @@ pub fn locomotion_code(style:u8,limb:f32,speed:Option<f64>,movement_attr:f64,fla
  let a=by_code(294).unwrap();assert_eq!((a.duration,a.start(),a.release(),a.windows[0].hands),(30,10,18,RIGHT|LEFT));
  for code in 292..=294{assert!(special(code)&&super::rig_legendary::invulnerable(code));}
  assert!(!super::rig_legendary::invulnerable(291));
+}
+
+#[test]fn sword_ultimate_profiles_and_immunity_match_original(){
+ let sword="annoying_villagers_nclr:shadow_obsidian_sword";let pillar="annoying_villagers_nclr:shadow_obsidian_pillar";
+ assert_eq!(specialized_ultimate_pool(sword,Style::Obsidian),Some(&[292,234][..]));
+ assert_eq!(specialized_ultimate_pool(sword,Style::DualObsidian),Some(&[292,235][..]));
+ assert_eq!(specialized_ultimate_pool(pillar,Style::DualObsidian),Some(&[292,235][..]));
+ assert_eq!(specialized_ultimate_pool(pillar,Style::Fist),Some(&[292,293,294][..]));
+ assert!(!obsidian_sword_profile("other:shadow_obsidian_sword",Style::Obsidian));
+ assert!(!super::rig_legendary::invulnerable(234));assert!(super::rig_legendary::invulnerable(235));
+ assert_eq!(by_code(234).unwrap().duration,50);assert_eq!(by_code(235).unwrap().duration,42);
+ assert_eq!((damage_multiplier(234),critical_chance(234)),(1.5,0.3));
+ assert_eq!((damage_multiplier(214),critical_chance(214)),(1.2,0.1));
 }

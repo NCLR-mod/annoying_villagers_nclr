@@ -17,7 +17,7 @@ fn signature(h:&dyn Host,e:EntityRef,kind:&str)->Option<Signature>{
  let style=rig_combo::classify(&main,&off,kind);Some(Signature{main,off,style})
 }
 #[derive(Clone)]
-struct State{owner:u128,target_id:u32,target:u128,kind:String,sig:Signature,spec:Spec,start:u64,chain:u8,next_index:u8,attempted:u16,visual:u16,slam_frames:u128,active:bool,last:u64,damage:f32,forward:[f64;2],vertical_origin:Option<f64>,trail:[Option<super::rig_pose::Edge>;2],hit_targets:[Vec<u128>;16],last_ult:u64}
+struct State{owner:u128,target_id:u32,target:u128,kind:String,sig:Signature,spec:Spec,start:u64,chain:u8,next_index:u8,attempted:u16,visual:u16,slam_frames:u128,obsidian_frames:u128,active:bool,last:u64,damage:f32,forward:[f64;2],vertical_origin:Option<f64>,trail:[Option<super::rig_pose::Edge>;2],hit_targets:[Vec<u128>;16],last_ult:u64}
 impl State{
  fn claim_slam(&mut self,age:u64)->Option<super::rig_legendary::HeavySlam>{
   let hook=super::rig_legendary::heavy_slam_frame(self.spec.code,age)?;
@@ -25,10 +25,19 @@ impl State{
   if self.slam_frames&bit!=0{return None}self.slam_frames|=bit;Some(hook)
  }
  fn claim_obsidian(&mut self,age:u64)->Option<super::obsidian_blocks::FistHook>{
-  if self.sig.style!=Style::Fist||!rig_combo::obsidian_weapon(&self.sig.main){return None}
-  let hook=super::obsidian_blocks::fist_hook(self.spec.code,age)?;
+  let hook=if self.sig.style==Style::Fist&&rig_combo::obsidian_weapon(&self.sig.main){
+   super::obsidian_blocks::fist_hook(self.spec.code,age)
+  }else if rig_combo::obsidian_sword_profile(&self.sig.main,self.sig.style){
+   super::obsidian_blocks::sword_hook(self.sig.style,self.spec.code,age)
+  }else{None}?;
   let bit=1u128.checked_shl(age.try_into().ok()?)?;
-  if self.slam_frames&bit!=0{return None}self.slam_frames|=bit;Some(hook)
+  if self.obsidian_frames&bit!=0{return None}self.obsidian_frames|=bit;Some(hook)
+ }
+ fn claim_obsidian_slam(&mut self,age:u64)->Option<f64>{
+  if !rig_combo::obsidian_sword_profile(&self.sig.main,self.sig.style){return None}
+  let offset=super::obsidian_blocks::sword_slam_offset(self.sig.style,self.spec.code,age)?;
+  let bit=1u128.checked_shl(age.try_into().ok()?)?;
+  if self.slam_frames&bit!=0{return None}self.slam_frames|=bit;Some(offset)
  }
  fn claim_black_fire(&mut self,age:u64)->bool{
   if !rig_combo::black_fire_hook(self.spec.code,age)||self.slam_frames&(1u128<<age)!=0{return false}
@@ -38,7 +47,7 @@ impl State{
  fn window_open(&self,i:usize,now:u64)->bool{let w=self.spec.windows[i];let age=self.age(now);(u64::from(w.start)..u64::from(w.end)).contains(&age)&&self.attempted&(1<<i)==0}
  fn chain_ready(&self,now:u64)->bool{self.chain<NORMALS_PER_CHAIN&&self.age(now)>=u64::from(if super::rig_legendary::invulnerable(self.spec.code){self.spec.duration}else{self.spec.release()})}
  fn finished(&self,now:u64)->bool{self.age(now)>=u64::from(self.spec.duration)}
- fn start_next(&mut self,now:u64){let seq=rig_combo::equipped_sequence(&self.kind,&self.sig.main,&self.sig.off,self.sig.style);self.spec=seq[self.next_index as usize%seq.len()];self.next_index=(self.spec.index+1)%seq.len()as u8;self.chain+=1;self.start=now;self.vertical_origin=None;self.attempted=0;self.visual=0;self.slam_frames=0;self.last=now;self.trail=[None;2];self.hit_targets=std::array::from_fn(|_|Vec::new());}
+ fn start_next(&mut self,now:u64){let seq=rig_combo::equipped_sequence(&self.kind,&self.sig.main,&self.sig.off,self.sig.style);self.spec=seq[self.next_index as usize%seq.len()];self.next_index=(self.spec.index+1)%seq.len()as u8;self.chain+=1;self.start=now;self.vertical_origin=None;self.attempted=0;self.visual=0;self.slam_frames=0;self.obsidian_frames=0;self.last=now;self.trail=[None;2];self.hit_targets=std::array::from_fn(|_|Vec::new());}
 }
 // A scoped contact belongs to this one native hurt call, not another entity
 // of the same kind or another attack in the same tick. Its UUID is captured
@@ -184,6 +193,9 @@ fn equipped_finisher(kind:&str,main:&str,off:&str,style:Style,roll:u64)->Option<
  if (rig_combo::red_axe(main)||rig_combo::source_axe(main))&&style==Style::Axe{return extra_finisher(Style::Sword,roll)}
  // CRAFTING_TABLE uses greatsword extra while retaining the kick choices.
  if rig_combo::crafting_table(main)&&style==Style::Tachi{return extra_finisher(Style::Greatsword,roll)}
+ // Only the existing original wall is available in the sword special
+ // pool; reserve the other half for the not-yet-ported projectile.
+ if rig_combo::obsidian_sword_profile(main,style){let r=roll%100;return ((10..25).contains(&r)&&r%2==1).then(||rig_combo::by_code(rig_combo::OBSIDIAN_WALL).unwrap())}
  role_finisher(kind,main,style,roll)
 }
 fn legendary_ult_allowed(kind:&str,dual:bool,code:u16)->bool{
@@ -259,7 +271,7 @@ impl Combos{
    let last_ult=map.get(&o.id()).filter(|s|s.owner==owner).map_or(0,|s|s.last_ult);
    let spec=if let Some(spec)=approach{spec}else{let Some(normal)=choose_normal(h,o,t,kind,&sig,index)else{return false};normal};
    let next_index=if approach.is_some(){index}else{(spec.index+1)%rig_combo::equipped_sequence(kind,&sig.main,&sig.off,sig.style).len()as u8};
-   map.insert(o.id(),State{owner,target_id:t.id(),target,kind:kind.into(),sig,spec,start:now,chain:1,next_index,attempted:0,visual:0,slam_frames:0,active:true,last:now,damage,forward:motion_direction(h,o,t),vertical_origin:o.position(h).map(|a|a[1]),trail:[None;2],hit_targets:std::array::from_fn(|_|Vec::new()),last_ult});
+   map.insert(o.id(),State{owner,target_id:t.id(),target,kind:kind.into(),sig,spec,start:now,chain:1,next_index,attempted:0,visual:0,slam_frames:0,obsidian_frames:0,active:true,last:now,damage,forward:motion_direction(h,o,t),vertical_origin:o.position(h).map(|a|a[1]),trail:[None;2],hit_targets:std::array::from_fn(|_|Vec::new()),last_ult});
    spec
   };
   if let Ok(mut ids)=self.active_ids.lock(){ids.insert(o.id());}
@@ -277,7 +289,7 @@ impl Combos{
    if map.len()>=MAX_STATES{map.retain(|_,v|v.active||now.saturating_sub(v.last)<1200);}
    if map.len()>=MAX_STATES&&!map.contains_key(&o.id()){return false}
    let index=map.get(&o.id()).filter(|s|s.owner==owner&&s.sig==sig).map_or(0,|s|s.next_index);
-   map.insert(o.id(),State{owner,target_id:t.id(),target,kind:kind.into(),sig,spec,start:now,chain:NORMALS_PER_CHAIN,next_index:index,attempted:0,visual:0,slam_frames:0,active:true,last:now,damage,forward:motion_direction(h,o,t),vertical_origin:o.position(h).map(|a|a[1]),trail:[None;2],hit_targets:std::array::from_fn(|_|Vec::new()),last_ult:now});
+   map.insert(o.id(),State{owner,target_id:t.id(),target,kind:kind.into(),sig,spec,start:now,chain:NORMALS_PER_CHAIN,next_index:index,attempted:0,visual:0,slam_frames:0,obsidian_frames:0,active:true,last:now,damage,forward:motion_direction(h,o,t),vertical_origin:o.position(h).map(|a|a[1]),trail:[None;2],hit_targets:std::array::from_fn(|_|Vec::new()),last_ult:now});
   }
   if super::rig_legendary::invulnerable(code){
    self.protection.begin(h,o,kind,code,now);
@@ -314,6 +326,9 @@ impl Combos{
    // animation. Only active attack windows emit trail strips, with a shared
    // per-tick budget; dual weapons have independent ribbons.
    let age=s.age(now);
+   if let Some(offset)=s.claim_obsidian_slam(age){
+    if let Some(look)=o.view_vector(h){if let Some(p)=super::obsidian_blocks::sword_slam_position(at,look,o.rotation(h).map_or(f32::NAN,|r|r[0]),offset){legendary_fx.obsidian_small_slam(h,o,p);}}
+   }
    if let Some(hook)=s.claim_obsidian(age){obsidian.fist(h,o,t,&s.sig.main,s.spec.code,at,facing,scale,hook,now,legendary_fx);}
    if s.spec.code==rig_combo::NULL_JUMP&&matches!(age,1|7|9|10|11){let bit=1u128<<age;if s.slam_frames&bit==0{s.slam_frames|=bit;legendary_fx.null_jump_hook(h,o,age);}}
    if s.claim_black_fire(age){
@@ -445,7 +460,7 @@ impl Combos{
     let next=rig_combo::by_code(233).unwrap();
     self.protection.begin(h,o,&s.kind,next.code,now);
     if !self.protection.has(o.id()){self.protection.stop(h,o);s.active=false;s.last=now;super::poses::send(h,o,super::poses::CLEAR);return true}
-    s.spec=next;s.start=now;s.last=now;s.attempted=0;s.visual=0;s.slam_frames=0;
+    s.spec=next;s.start=now;s.last=now;s.attempted=0;s.visual=0;s.slam_frames=0;s.obsidian_frames=0;
     s.forward=motion_direction(h,o,t);s.vertical_origin=None;s.trail=[None;2];s.hit_targets=std::array::from_fn(|_|Vec::new());
     start_pose(h,o,t,next);legendary_fx.start_ultimate(h,o);return true
    }
@@ -515,7 +530,7 @@ impl Combos{
     let roll=((s.owner as u64).wrapping_mul(1103515245)^now.wrapping_mul(2654435761))%100;
     if !rig_combo::dodge(s.spec.code)&&s.chain==NORMALS_PER_CHAIN&&in_reach(h,o,t,s.sig.style)
       &&let Some(code)=if rig_combo::null_role(&s.kind){null_evade_code(roll)}else{evade_code(roll)}{
-       s.spec=rig_combo::by_code(code).unwrap();s.start=now;s.attempted=0;s.visual=0;s.slam_frames=0;s.vertical_origin=None;s.forward=motion_direction(h,o,t);s.trail=[None;2];s.hit_targets=std::array::from_fn(|_|Vec::new());
+       s.spec=rig_combo::by_code(code).unwrap();s.start=now;s.attempted=0;s.visual=0;s.slam_frames=0;s.obsidian_frames=0;s.vertical_origin=None;s.forward=motion_direction(h,o,t);s.trail=[None;2];s.hit_targets=std::array::from_fn(|_|Vec::new());
        start_pose(h,o,t,s.spec);
     }else{s.active=false;s.last=now;}
    }
@@ -538,7 +553,7 @@ mod tests{
  }
 
  #[test]fn source_chain_is_three_attacks_with_real_contact_windows(){
-  let style=Style::Basic;let spec=rig_combo::next(style,0);let mut s=State{owner:1,target_id:2,target:3,kind:"test".into(),sig:Signature{main:"minecraft:iron_sword".into(),off:String::new(),style},spec,start:100,chain:1,next_index:1,attempted:0,visual:0,slam_frames:0,active:true,last:100,damage:5.,forward:[0.,1.],vertical_origin:None,trail:[None;2],hit_targets:std::array::from_fn(|_|Vec::new()),last_ult:0};
+  let style=Style::Basic;let spec=rig_combo::next(style,0);let mut s=State{owner:1,target_id:2,target:3,kind:"test".into(),sig:Signature{main:"minecraft:iron_sword".into(),off:String::new(),style},spec,start:100,chain:1,next_index:1,attempted:0,visual:0,slam_frames:0,obsidian_frames:0,active:true,last:100,damage:5.,forward:[0.,1.],vertical_origin:None,trail:[None;2],hit_targets:std::array::from_fn(|_|Vec::new()),last_ult:0};
   assert!(!s.window_open(0,102));assert!(s.window_open(0,103));assert!(s.window_open(0,107));assert!(!s.window_open(0,108));
   s.attempted=1;assert!(!s.window_open(0,104));
   assert!(!s.chain_ready(107));assert!(s.chain_ready(108));s.slam_frames=1;s.start_next(108);assert_eq!(s.slam_frames,0);
@@ -549,7 +564,7 @@ mod tests{
   let style=Style::Legendary;
   for (code,duration) in [(210,25),(211,53)]{
    let spec=rig_combo::by_code(code).unwrap();
-   let mut s=State{owner:1,target_id:2,target:3,kind:"test".into(),sig:Signature{main:"annoying_villagers_nclr:legendary_sword".into(),off:String::new(),style},spec,start:100,chain:1,next_index:0,attempted:0,visual:0,slam_frames:0,active:true,last:100,damage:5.,forward:[0.,1.],vertical_origin:None,trail:[None;2],hit_targets:std::array::from_fn(|_|Vec::new()),last_ult:0};
+   let mut s=State{owner:1,target_id:2,target:3,kind:"test".into(),sig:Signature{main:"annoying_villagers_nclr:legendary_sword".into(),off:String::new(),style},spec,start:100,chain:1,next_index:0,attempted:0,visual:0,slam_frames:0,obsidian_frames:0,active:true,last:100,damage:5.,forward:[0.,1.],vertical_origin:None,trail:[None;2],hit_targets:std::array::from_fn(|_|Vec::new()),last_ult:0};
    assert!(!s.chain_ready(100+u64::from(spec.release())));assert!(!s.chain_ready(100+duration-1));assert!(s.chain_ready(100+duration));
    s.start_next(100+duration);assert!(!crate::rig_legendary::invulnerable(s.spec.code));
   }
@@ -622,7 +637,7 @@ mod tests{
  }
 }
 #[test]fn hammer_claims_all_three_real_ground_slam_frames_once(){
- let spec=rig_combo::by_code(111).unwrap();let mut s=State{owner:1,target_id:2,target:3,kind:"test".into(),sig:Signature{main:"annoying_villagers_nclr:obsidian_sledgehammer".into(),off:String::new(),style:Style::Greataxe},spec,start:0,chain:1,next_index:0,attempted:0,visual:0,slam_frames:0,active:true,last:0,damage:5.,forward:[0.,1.],vertical_origin:None,trail:[None;2],hit_targets:std::array::from_fn(|_|Vec::new()),last_ult:0};
+ let spec=rig_combo::by_code(111).unwrap();let mut s=State{owner:1,target_id:2,target:3,kind:"test".into(),sig:Signature{main:"annoying_villagers_nclr:obsidian_sledgehammer".into(),off:String::new(),style:Style::Greataxe},spec,start:0,chain:1,next_index:0,attempted:0,visual:0,slam_frames:0,obsidian_frames:0,active:true,last:0,damage:5.,forward:[0.,1.],vertical_origin:None,trail:[None;2],hit_targets:std::array::from_fn(|_|Vec::new()),last_ult:0};
  let mut hits=Vec::new();
  for age in 0..51{if let Some(h)=s.claim_slam(age){hits.push(age);assert_eq!((h.count,h.fracture_radius),(35,2.));}assert!(s.claim_slam(age).is_none());}
  assert_eq!(hits,[10,17,28]);
@@ -775,7 +790,7 @@ mod tests{
 
 #[test]fn black_fire_hook_claimed_once_and_never_after_window(){
  let spec=rig_combo::by_code(rig_combo::BLACK_FIRE_ULT).unwrap();
- let mut s=State{owner:1,target_id:2,target:3,kind:"test".into(),sig:Signature{main:"annoying_villagers_nclr:black_fire_sword".into(),off:String::new(),style:Style::Sword},spec,start:100,chain:NORMALS_PER_CHAIN,next_index:0,attempted:0,visual:0,slam_frames:0,active:true,last:100,damage:5.,forward:[0.,1.],vertical_origin:None,trail:[None;2],hit_targets:std::array::from_fn(|_|Vec::new()),last_ult:100};
+ let mut s=State{owner:1,target_id:2,target:3,kind:"test".into(),sig:Signature{main:"annoying_villagers_nclr:black_fire_sword".into(),off:String::new(),style:Style::Sword},spec,start:100,chain:NORMALS_PER_CHAIN,next_index:0,attempted:0,visual:0,slam_frames:0,obsidian_frames:0,active:true,last:100,damage:5.,forward:[0.,1.],vertical_origin:None,trail:[None;2],hit_targets:std::array::from_fn(|_|Vec::new()),last_ult:100};
  assert!(!s.chain_ready(104));let mut frames=Vec::new();
  for age in 0..=30{if s.claim_black_fire(age){frames.push(age);}assert!(!s.claim_black_fire(age));}
  assert_eq!(frames,[8]);assert!(!s.claim_black_fire(u64::MAX));assert!(s.finished(130));
@@ -804,10 +819,28 @@ mod tests{
 
 #[test]fn obsidian_original_hooks_claim_once_per_attack_and_only_for_true_profile(){
  let spec=rig_combo::by_code(64).unwrap();
- let mut s=State{owner:1,target_id:2,target:3,kind:"npc".into(),sig:Signature{main:"annoying_villagers_nclr:obsidian_weapon".into(),off:String::new(),style:Style::Fist},spec,start:0,chain:1,next_index:1,attempted:0,visual:0,slam_frames:0,active:true,last:0,damage:5.,forward:[0.,1.],vertical_origin:None,trail:[None;2],hit_targets:std::array::from_fn(|_|Vec::new()),last_ult:0};
+ let mut s=State{owner:1,target_id:2,target:3,kind:"npc".into(),sig:Signature{main:"annoying_villagers_nclr:obsidian_weapon".into(),off:String::new(),style:Style::Fist},spec,start:0,chain:1,next_index:1,attempted:0,visual:0,slam_frames:0,obsidian_frames:0,active:true,last:0,damage:5.,forward:[0.,1.],vertical_origin:None,trail:[None;2],hit_targets:std::array::from_fn(|_|Vec::new()),last_ult:0};
  assert!(s.claim_obsidian(3).is_none());assert!(s.claim_obsidian(4).is_some());assert!(s.claim_obsidian(4).is_none());
  s.start_next(10);assert_eq!(s.spec.code,65);assert!(s.claim_obsidian(4).is_some());
  s.slam_frames=0;s.sig.main="annoying_villagers_nclr:diamond_claw".into();assert!(s.claim_obsidian(4).is_none());
  s.sig.main="annoying_villagers_nclr:obsidian_weapon".into();s.spec=rig_combo::by_code(287).unwrap();
  assert!(s.claim_obsidian(14).is_some());assert!(s.claim_obsidian(14).is_none());
+}
+
+#[test]fn obsidian_sword_same_frame_wall_and_slam_are_independently_claimed(){
+ let sword="annoying_villagers_nclr:shadow_obsidian_sword";
+ let pillar="annoying_villagers_nclr:shadow_obsidian_pillar";
+ let spec=rig_combo::by_code(234).unwrap();
+ let mut s=State{owner:1,target_id:2,target:3,kind:"npc".into(),sig:Signature{main:sword.into(),off:String::new(),style:Style::Obsidian},spec,start:0,chain:1,next_index:1,attempted:0,visual:0,slam_frames:0,obsidian_frames:0,active:true,last:0,damage:5.,forward:[0.,1.],vertical_origin:None,trail:[None;2],hit_targets:std::array::from_fn(|_|Vec::new()),last_ult:0};
+ for age in [10,17,28]{
+  assert_eq!(s.claim_obsidian_slam(age),Some(1.4));
+  assert_eq!(s.claim_obsidian(age),Some(super::obsidian_blocks::FistHook::Wall));
+  assert!(s.claim_obsidian(age).is_none());assert!(s.claim_obsidian_slam(age).is_none());
+ }
+ s.start_next(50);assert_eq!((s.slam_frames,s.obsidian_frames),(0,0));
+ s.sig.style=Style::DualObsidian;s.sig.off=sword.into();s.sig.main=pillar.into();s.spec=rig_combo::by_code(235).unwrap();
+ assert_eq!(s.claim_obsidian(25),Some(super::obsidian_blocks::FistHook::LongCircle));
+ assert_eq!(s.claim_obsidian_slam(25),Some(1.));assert!(s.claim_obsidian(25).is_none());
+ s.sig.main="other:shadow_obsidian_sword".into();s.slam_frames=0;s.obsidian_frames=0;
+ assert!(s.claim_obsidian(25).is_none());assert!(s.claim_obsidian_slam(25).is_none());
 }

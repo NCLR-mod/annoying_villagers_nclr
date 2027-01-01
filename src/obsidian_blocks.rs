@@ -25,7 +25,7 @@ impl Material{
  fn from_shot(id:&str)->Option<Self>{match id{v if v==RIG_PROJECTILES[0]=>Some(Self::Obsidian),v if v==RIG_PROJECTILES[1]=>Some(Self::Shadow),v if v==RIG_PROJECTILES[2]=>Some(Self::Pillar),_=>None}}
  fn damage(self)->f32{if self==Self::Pillar{2.}else{10.}}
 }
-#[derive(Clone,Copy,Debug,PartialEq,Eq)]pub enum FistHook{Hand{left:bool,count:u8},Column,Arc,Projectile,SmallCross,HandProjectile,Wall,PillarAtTarget,Cube,Cross}
+#[derive(Clone,Copy,Debug,PartialEq,Eq)]pub enum FistHook{Hand{left:bool,count:u8},Column,Arc,Projectile,SmallCross,HandProjectile,Wall,PillarAtTarget,Cube,Cross,LongCircle}
 pub fn fist_hook(code:u16,age:u64)->Option<FistHook>{match(code,age){
  (64,4)=>Some(FistHook::Hand{left:true,count:2}),(65,4)=>Some(FistHook::Hand{left:false,count:2}),
  (66,5)=>Some(FistHook::Hand{left:true,count:3}),(67,10)=>Some(FistHook::Column),(68,12)=>Some(FistHook::Arc),
@@ -37,10 +37,29 @@ pub fn fist_hook(code:u16,age:u64)->Option<FistHook>{match(code,age){
  (super::rig_combo::OBSIDIAN_ULT1,2)=>Some(FistHook::PillarAtTarget),
  (super::rig_combo::OBSIDIAN_ULT2,13)=>Some(FistHook::Cube),
  (super::rig_combo::OBSIDIAN_EXTRA_ULT,10)=>Some(FistHook::Cross),_=>None}}
+pub fn sword_hook(style:super::rig_combo::Style,code:u16,age:u64)->Option<FistHook>{
+ use super::rig_combo::Style;
+ match (style,code,age){
+  (Style::Obsidian|Style::DualObsidian,super::rig_combo::OBSIDIAN_ULT1,2)=>Some(FistHook::PillarAtTarget),
+  (Style::Obsidian|Style::DualObsidian,super::rig_combo::OBSIDIAN_WALL,4)|(Style::Obsidian,234,10|17|28)=>Some(FistHook::Wall),
+  (Style::DualObsidian,235,25)=>Some(FistHook::LongCircle),_=>None
+ }
+}
+pub fn sword_slam_offset(style:super::rig_combo::Style,code:u16,age:u64)->Option<f64>{
+ use super::rig_combo::Style;
+ match (style,code,age){
+  (Style::Obsidian,213,11)|(Style::DualObsidian,157,18)|(Style::DualObsidian,214,9)|(Style::DualObsidian,215,8)|(Style::DualObsidian,235,25)=>Some(1.),
+  (Style::Obsidian,234,10|17|28)=>Some(1.4),_=>None
+ }
+}
+pub fn sword_slam_position(at:[f64;3],look:[f64;3],yaw:f32,offset:f64)->Option<[f64;3]>{
+ let f=flat(look,yaw)?;let p=[at[0]+f[0]*offset,at[1],at[2]+f[1]*offset];
+ p.iter().all(|v|v.is_finite()).then_some(p)
+}
 #[derive(Clone,Copy,Debug,PartialEq)]
-enum PendingPos{Fixed([i32;3]),Arc([i32;2]),EyeOffset([i32;3]),LineStart}
+enum PendingPos{Fixed([i32;3]),Arc([i32;2]),EyeOffset([i32;3]),LineStart,Ground([i32;2])}
 impl PendingPos{
- fn resolve(self,y:f64)->Option<[i32;3]>{match self{Self::Fixed(p)=>Some(p),Self::Arc([x,z])=>Some([x,cell(y+1.01)?,z]),Self::EyeOffset(_)|Self::LineStart=>None}}
+ fn resolve(self,y:f64)->Option<[i32;3]>{match self{Self::Fixed(p)=>Some(p),Self::Arc([x,z])=>Some([x,cell(y+1.01)?,z]),Self::EyeOffset(_)|Self::LineStart|Self::Ground(_)=>None}}
  fn resolve_eye(self,eye:[f64;3])->Option<[i32;3]>{let Self::EyeOffset(offset)=self else{return None};pos(std::array::from_fn(|i|eye[i]+f64::from(offset[i])))}
 }
 #[derive(Clone,Copy)]struct Pending{level:LevelRef,owner:Owner,due:u64,kind:usize,pos:PendingPos}
@@ -61,7 +80,7 @@ fn geometry(hook:FistHook,at:[f64;3],hand:Option<[f64;3]>,f:[f64;2])->Option<Vec
  FistHook::Hand{count,..}=>{let hand=hand?;let y=cell(hand[1])?;for i in 1..=count{let v=f64::from(i);out.push((u64::from(i),PendingPos::Fixed([cell(hand[0]+f[0]*v)?,y,cell(hand[2]+f[1]*v)?])))}},
  FistHook::Column=>{let base=pos([at[0]+f[0]*2.5,at[1]+0.01,at[2]+f[1]*2.5])?;for i in 0..3{out.push((i as u64+1,PendingPos::Fixed([base[0],base[1].checked_add(i)?,base[2]])))}},
  FistHook::Arc=>{for(i,[side,d])in [[-2.,2.],[-1.,3.],[0.,3.5],[1.,3.],[2.,2.]].into_iter().enumerate(){out.push((i as u64+1,PendingPos::Arc([cell(at[0]-f[1]*side+f[0]*d)?,cell(at[2]+f[0]*side+f[1]*d)?])))}},
- FistHook::Projectile|FistHook::SmallCross|FistHook::HandProjectile|FistHook::Wall|FistHook::PillarAtTarget|FistHook::Cube|FistHook::Cross=>return None
+ FistHook::Projectile|FistHook::SmallCross|FistHook::HandProjectile|FistHook::Wall|FistHook::PillarAtTarget|FistHook::Cube|FistHook::Cross|FistHook::LongCircle=>return None
  }Some(out)
 }
 // Original small cross takes the caster's actual eye position after two ticks.
@@ -69,6 +88,38 @@ fn small_cross(kind:Material)->Vec<(u64,PendingPos)>{
  let mut out=Vec::new();
  for (x,z) in [(0,3),(0,-3),(3,0),(-3,0)]{for y in -1..=if kind==Material::Pillar{-1}else{0}{out.push((2,PendingPos::EyeOffset([x,y,z])))}}
  out
+}
+// Minecraft Mth uses a 65536-entry float sine table. Compute the exact
+// table entry directly for these 50 points rather than allocate a table.
+fn mth_sin(v:f32,cos:bool)->f32{
+ let n=((v*10430.378+if cos{16384.}else{0.})as i32)&65535;
+ (f64::from(n)*std::f64::consts::TAU/65536.).sin()as f32
+}
+fn long_circle(at:[f64;3])->Option<Vec<(u64,PendingPos)>>{
+ let center=[cell(at[0])?,cell(at[2])?];let mut out=Vec::with_capacity(50);
+ for (delay,points,radius,divisor) in [(0,6,2.5,5.),(2,11,3.5,10.),(4,14,4.5,20.),(6,19,5.5,25.)]{
+  let offset=(std::f64::consts::TAU/divisor)as f32;
+  for k in 0..points{
+   let a=k as f32*(std::f32::consts::PI*2./points as f32)+offset;
+   let x=cell(f64::from(center[0])+f64::from(mth_sin(a,true))*radius)?;
+   let z=cell(f64::from(center[1])+f64::from(mth_sin(a,false))*radius)?;
+   out.push((delay,PendingPos::Ground([x,z])));
+  }
+ }Some(out)
+}
+fn ring_ground(h:&dyn ServerHost,l:LevelRef,[x,z]:[i32;2])->Option<[i32;3]>{
+ // Native motion-blocking-no-leaves returns the first free Y, with no
+ // chunk load. The original takes height-1 and moves up if not replaceable.
+ let chunk=l.chunk_ref(h,[x.div_euclid(16),z.div_euclid(16)])?;
+ if !chunk.loaded(h){return None}
+ let heights=chunk.heightmap(h,Heightmap::MotionBlockingNoLeaves)?;
+ if heights.len()!=256{return None}
+ let y=i32::from(heights[(x.rem_euclid(16)+16*z.rem_euclid(16))as usize]);
+ let mut p=[x,y.checked_sub(1)?,z];
+ let state=l.block_state(h,p)?;
+ if !h.block_states().replaceable(state)?{p[1]=y;}
+ // place_rig still only accepts actual air. Never destroy water/terrain.
+ Some(p)
 }
 fn unit(v:[f64;3])->Option<[f64;3]>{let n=v[0].hypot(v[1]).hypot(v[2]);(n.is_finite()&&n>1e-6).then(||v.map(|x|x/n))}
 fn cross3(a:[f64;3],b:[f64;3])->[f64;3]{[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]]}
@@ -174,7 +225,8 @@ impl ObsidianBlocks{
         remember(&self.active,h,l,p,kind,o,true);true
     }
     pub fn fist(&self,h:&mut dyn ServerHost,o:EntityRef,target:EntityRef,main:&str,code:u16,at:[f64;3],facing:[f64;2],scale:f64,hook:FistHook,tick:u64,fx:&super::rig_legendary::Fx){
-        let (Some(m),Some(owner),Some(level),Some(look))=(Material::of(main),owner(h,o),o.level(h),o.view_vector(h))else{return};
+        let material=if main=="annoying_villagers_nclr:shadow_obsidian_sword"&&matches!(code,234|235|super::rig_combo::OBSIDIAN_ULT1|super::rig_combo::OBSIDIAN_WALL){Some(Material::Pillar)}else{Material::of(main)};
+        let (Some(m),Some(owner),Some(level),Some(look))=(material,owner(h,o),o.level(h),o.view_vector(h))else{return};
         if o.is_alive(h)!=Some(true){return}
         use super::rig_pose::Anchor;
         if matches!(hook,FistHook::Projectile|FistHook::HandProjectile){
@@ -185,6 +237,15 @@ impl ObsidianBlocks{
             if let Some(f)=flat(look,o.rotation(h).map_or(f32::NAN,|r|r[0])){fx.obsidian_small_slam(h,o,[at[0]+f[0],at[1],at[2]+f[1]]);}
             let g=small_cross(m);
             if let Ok(mut v)=self.pending.lock(){if v.len()+g.len()<=MAX_PENDING{v.extend(g.into_iter().map(|(delay,pos)|Pending{level,owner,due:tick.saturating_add(delay),kind:m.carried(),pos}));}}
+            return
+        }
+        if hook==FistHook::LongCircle{
+            if let Some(mut g)=long_circle(at){
+                // Source dual pillar main hand adds the same forward line;
+                // sword main hand has rings only.
+                if main=="annoying_villagers_nclr:shadow_obsidian_pillar"{g.push((2,PendingPos::LineStart));}
+                self.enqueue_geometry(h,o,owner,level,m.carried(),tick,g);
+            }
             return
         }
         if matches!(hook,FistHook::Wall|FistHook::PillarAtTarget|FistHook::Cube|FistHook::Cross){
@@ -214,11 +275,14 @@ impl ObsidianBlocks{
         if let Ok(mut q)=self.pending.lock(){
             if q.len()+g.len()>MAX_PENDING{return}
             for (delay,pos) in g{
-                if delay==0{if let PendingPos::Fixed(p)=pos{immediate.push(p);}}
+                if delay==0{immediate.push(pos);}
                 else{q.push(Pending{level,owner,due:tick.saturating_add(delay),kind,pos});}
             }
         }else{return}
-        for p in immediate{self.place_rig(h,level,p,kind,o);}
+        for pending in immediate{
+            let cell=match pending{PendingPos::Fixed(p)=>Some(p),PendingPos::Ground(xz)=>ring_ground(h,level,xz),_=>None};
+            if let Some(p)=cell{self.place_rig(h,level,p,kind,o);}
+        }
     }
     fn launch(&self,h:&mut dyn ServerHost,o:EntityRef,owner:Owner,level:LevelRef,material:Material,at:[f64;3],look:[f64;3],tick:u64)->bool{
         let Some(cell)=pos(at)else{return false};let len=look[0].hypot(look[1]).hypot(look[2]);
@@ -280,7 +344,7 @@ impl ObsidianBlocks{
         let due=self.pending.lock().map(|mut q|{let (mut due,mut hold)=(Vec::new(),Vec::new());for p in std::mem::take(&mut *q){if p.due<=tick{due.push(p)}else{hold.push(p)}}*q=hold;due}).unwrap_or_default();
         for p in due{if let Some(o)=live_owner(h,p.owner,p.level){
             if p.pos==PendingPos::LineStart{if let (Some(eye),Some(look))=(o.eye_position(h),o.view_vector(h)){if let Some(g)=forward_pillars(eye,look){self.enqueue_geometry(h,o,p.owner,p.level,p.kind,tick,g);}}continue;}
-            let cell=match p.pos{PendingPos::EyeOffset(_)=>o.eye_position(h).and_then(|eye|p.pos.resolve_eye(eye)),_=>o.position(h).and_then(|at|p.pos.resolve(at[1]))};if let Some(cell)=cell{self.place_rig(h,p.level,cell,p.kind,o);}}}
+            let cell=match p.pos{PendingPos::EyeOffset(_)=>o.eye_position(h).and_then(|eye|p.pos.resolve_eye(eye)),PendingPos::Ground(xz)=>ring_ground(h,p.level,xz),_=>o.position(h).and_then(|at|p.pos.resolve(at[1]))};if let Some(cell)=cell{self.place_rig(h,p.level,cell,p.kind,o);}}}
 
         if tick%5!=0{return;}
         let active=self.active.lock().map(|v|v.clone()).unwrap_or_default();let mut keep=Vec::new();let mut hurt=std::collections::HashSet::new();
@@ -383,4 +447,82 @@ impl ObsidianBlocks{
  let c=full_cross();assert_eq!(c.len(),48);assert_eq!([2,4,6,8].map(|d|c.iter().filter(|x|x.0==d).count()),[12,4,24,8]);
  assert!(c.contains(&(8,PendingPos::EyeOffset([7,2,0]))));
  assert!(forward_pillars([f64::NAN,0.,0.],look).is_none());
+}
+
+#[test]fn original_dual_obsidian_sword_ring_samples_native_columns(){
+ let g=long_circle([10.9,64.9,-10.2]).unwrap();
+ assert_eq!(g,[
+ (0,PendingPos::Ground([10,-9])),
+ (0,PendingPos::Ground([8,-10])),
+ (0,PendingPos::Ground([7,-12])),
+ (0,PendingPos::Ground([9,-14])),
+ (0,PendingPos::Ground([11,-13])),
+ (0,PendingPos::Ground([12,-11])),
+ (2,PendingPos::Ground([12,-9])),
+ (2,PendingPos::Ground([11,-8])),
+ (2,PendingPos::Ground([9,-8])),
+ (2,PendingPos::Ground([7,-9])),
+ (2,PendingPos::Ground([6,-11])),
+ (2,PendingPos::Ground([6,-13])),
+ (2,PendingPos::Ground([7,-14])),
+ (2,PendingPos::Ground([9,-15])),
+ (2,PendingPos::Ground([11,-15])),
+ (2,PendingPos::Ground([13,-13])),
+ (2,PendingPos::Ground([13,-11])),
+ (4,PendingPos::Ground([14,-10])),
+ (4,PendingPos::Ground([13,-8])),
+ (4,PendingPos::Ground([11,-7])),
+ (4,PendingPos::Ground([9,-7])),
+ (4,PendingPos::Ground([7,-8])),
+ (4,PendingPos::Ground([6,-9])),
+ (4,PendingPos::Ground([5,-11])),
+ (4,PendingPos::Ground([5,-13])),
+ (4,PendingPos::Ground([6,-15])),
+ (4,PendingPos::Ground([8,-16])),
+ (4,PendingPos::Ground([10,-16])),
+ (4,PendingPos::Ground([12,-15])),
+ (4,PendingPos::Ground([13,-14])),
+ (4,PendingPos::Ground([14,-12])),
+ (6,PendingPos::Ground([15,-10])),
+ (6,PendingPos::Ground([14,-8])),
+ (6,PendingPos::Ground([13,-7])),
+ (6,PendingPos::Ground([11,-6])),
+ (6,PendingPos::Ground([9,-6])),
+ (6,PendingPos::Ground([8,-6])),
+ (6,PendingPos::Ground([6,-7])),
+ (6,PendingPos::Ground([5,-9])),
+ (6,PendingPos::Ground([4,-10])),
+ (6,PendingPos::Ground([4,-12])),
+ (6,PendingPos::Ground([4,-14])),
+ (6,PendingPos::Ground([5,-15])),
+ (6,PendingPos::Ground([7,-16])),
+ (6,PendingPos::Ground([9,-17])),
+ (6,PendingPos::Ground([10,-17])),
+ (6,PendingPos::Ground([12,-16])),
+ (6,PendingPos::Ground([14,-15])),
+ (6,PendingPos::Ground([15,-14])),
+ (6,PendingPos::Ground([15,-12]))
+ ]);
+ assert_eq!([0,2,4,6].map(|d|g.iter().filter(|x|x.0==d).count()),[6,11,14,19]);
+ assert!(long_circle([f64::NAN,0.,0.]).is_none());
+}
+#[test]fn original_sword_wall_and_slam_frames_are_distinct(){
+ use super::rig_combo::{Style,OBSIDIAN_ULT1,OBSIDIAN_WALL};
+ for age in 0..55{
+  assert_eq!(sword_hook(Style::Obsidian,234,age),matches!(age,10|17|28).then_some(FistHook::Wall));
+  assert_eq!(sword_slam_offset(Style::Obsidian,234,age),matches!(age,10|17|28).then_some(1.4));
+  assert_eq!(sword_hook(Style::DualObsidian,235,age),(age==25).then_some(FistHook::LongCircle));
+  assert_eq!(sword_slam_offset(Style::DualObsidian,235,age),(age==25).then_some(1.));
+  assert_eq!(sword_slam_offset(Style::Obsidian,213,age),(age==11).then_some(1.));
+  assert_eq!(sword_slam_offset(Style::DualObsidian,157,age),(age==18).then_some(1.));
+  assert_eq!(sword_slam_offset(Style::DualObsidian,214,age),(age==9).then_some(1.));
+  assert_eq!(sword_slam_offset(Style::DualObsidian,215,age),(age==8).then_some(1.));
+  assert_eq!(sword_hook(Style::Obsidian,OBSIDIAN_ULT1,age),(age==2).then_some(FistHook::PillarAtTarget));
+  assert_eq!(sword_hook(Style::DualObsidian,OBSIDIAN_WALL,age),(age==4).then_some(FistHook::Wall));
+  assert!(sword_hook(Style::Fist,234,age).is_none());
+  assert!(sword_hook(Style::Obsidian,235,age).is_none());
+ }
+ assert_eq!(sword_slam_position([10.,64.,11.],[0.,20.,4.],90.,1.4),Some([10.,64.,12.4]));
+ assert_eq!(sword_slam_position([10.,64.,11.],[0.,1.,0.],90.,1.),Some([9.,64.,11.]));
+ assert!(sword_slam_position([f64::NAN,0.,0.],[0.,0.,1.],0.,1.).is_none());
 }

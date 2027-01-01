@@ -141,7 +141,13 @@ fn blue_clip(code:u16)->Option<u8>{
  use super::poses::*;
  Some(match code{BLUE_CEREMONY_FESTIVAL=>1,BLUE_CEREMONY_TRANSFORM=>2,BLUE_TRANSFORM_END=>3,BLUE_CEREMONY_DEATH=>4,BLUE_DEATH_START=>5,BLUE_DEATH_HOLD=>6,_=>return None})
 }
+const ELITE_HELD:PoseTable=PoseTable(include_bytes!("rig_elite_held_data.bin"));
+fn elite_held_clip(code:u16)->Option<u8>{
+ use super::poses::*;
+ Some(match code{KNOCKED=>1,ELITE_EAT1=>2,ELITE_EAT2=>3,ELITE_EAT3=>4,ELITE_EAT4=>5,_=>return None})
+}
 pub fn sample(code:u16,tick:f32)->Option<Frame>{
+ if let Some(id)=elite_held_clip(code){return ELITE_HELD.sample(id,tick/20.,false)}
  if let Some(id)=blue_clip(code){return BLUE_CEREMONY.sample(id,tick/20.,false)}
  if code==super::poses::NULL_CHARGE{return NULL_HOLE.sample(u8::try_from(code).ok()?,tick/20.,false)}
  if code==super::poses::NULL_SUMMON{return NULL_SUMMON.sample(u8::try_from(code).ok()?,tick/20.,false)}
@@ -510,7 +516,7 @@ pub fn closing_distance(code:u16,end:u8)->f64{
   let a=sample(code,0.).unwrap();let b=sample(code,spec.release()as f32).unwrap();
   assert!(a.get(Anchor::RightArm).rot!=b.get(Anchor::RightArm).rot||a.get(Anchor::LeftArm).rot!=b.get(Anchor::LeftArm).rot,"{code}");
  }
- assert!(sample(297,1.).is_none());assert!(sample(u16::MAX,1.).is_none());
+ assert!(sample(301,1.).is_none());assert!(sample(u16::MAX,1.).is_none());
  assert!(vertical_offset(261,7.).unwrap()>4.0);assert_eq!(vertical_offset(261,10.),Some(0.));
  assert!(vertical_offset(260,7.).is_none());
 }
@@ -597,7 +603,7 @@ pub fn closing_distance(code:u16,end:u8)->f64{
   }}
   assert!(changed);assert!(sample(code,f32::NAN).is_none());
  }
- assert!(sample(297,0.).is_none());
+ assert!(sample(301,0.).is_none());
 }
 
 #[test]fn hacker_source_pose_and_afterimage_all_five_frames(){
@@ -685,4 +691,19 @@ pub fn closing_distance(code:u16,end:u8)->f64{
  assert!(root_delta(code,2.,3.,[0.,1.]).is_none());
  for t in 0..=12{assert!(sample(code,t as f32).is_some());}
  assert!(sample(code,f32::NAN).is_none());
+}
+
+#[test]fn original_elite_held_and_four_bite_clips_are_distinct(){
+ use super::poses::*;
+ let held=sample(KNOCKED,0.).unwrap();
+ assert_eq!(held.get(Anchor::Body).rot,[28.29,2.709,0.481]);
+ assert_eq!(held.get(Anchor::RightLeg).pos,[-0.032,-0.013,3.984]);
+ assert_eq!(sample(KNOCKED,100.).unwrap().get(Anchor::Body).rot,held.get(Anchor::Body).rot);
+ let mut last=held.get(Anchor::Body).rot;
+ for code in [ELITE_EAT1,ELITE_EAT2,ELITE_EAT3,ELITE_EAT4]{
+  let rig=sample(code,0.).unwrap();assert_ne!(rig.get(Anchor::Body).rot,last);
+  assert_ne!(rig.get(Anchor::RightArm).rot,held.get(Anchor::RightArm).rot);
+  assert_eq!(sample(code,26.).unwrap().get(Anchor::Body).rot,rig.get(Anchor::Body).rot);
+  last=rig.get(Anchor::Body).rot;
+ }
 }

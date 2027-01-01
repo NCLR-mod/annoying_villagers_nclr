@@ -265,8 +265,10 @@ impl EntityRenderStateModifier for EquipmentCapture {
             }
         }
         // The synchronized equipment gives distinct ready poses without a Java animation engine.
-        let action = self.1.read(host, entity);
         let kind=entity.kind(host).map(|k|k.id(host)).unwrap_or_default();
+        let action=self.1.read(host,entity);
+        let action=if kind==super::elite_knocked::KNOCKED{Some(super::poses::elite_body_visual(action))}
+            else{action.filter(|(a,_)|!super::poses::elite_body_pose(*a))};
         let main=hands[0].as_ref().map(|s|s.item().id(host)).unwrap_or_default();
         let off=hands[1].as_ref().map(|s|s.item().id(host)).unwrap_or_default();
         let used=host.living(entity).and_then(|l|l.used_item_hand(host));
@@ -329,7 +331,7 @@ impl EntityRenderStateModifier for EquipmentCapture {
         };
         // Hide the other held item for this visual draw pose only.
         if let Some(i)=bow_pose{hands[1-i]=None;}
-        if let Some((id,t))=action.filter(|(id,_)|*id==super::poses::ROD_CAST||*id==super::poses::NULL_CHARGE||*id==super::poses::NULL_SUMMON||*id==super::poses::NULL_RELEASE||super::poses::blue_ceremony(*id)||super::poses::authored_reaction(*id)||super::rig_combo::by_code(*id).is_some()){
+        if let Some((id,t))=action.filter(|(id,_)|*id==super::poses::ROD_CAST||*id==super::poses::NULL_CHARGE||*id==super::poses::NULL_SUMMON||*id==super::poses::NULL_RELEASE||super::poses::blue_ceremony(*id)||super::poses::elite_body_pose(*id)||super::poses::authored_reaction(*id)||super::rig_combo::by_code(*id).is_some()){
             values.set("av_rig_combo".to_string(),Tag::Int(id as i32));
             values.set("av_rig_combo_tick".to_string(),Tag::Int(t));
         }
@@ -609,7 +611,7 @@ impl EntityRenderer for SkinRenderer {
         if rig.is_none()&&(blue==super::poses::STUN_BACK){draw.rotate_about([1.,0.,0.],-16.*(1.-bt/21.).max(0.),[0.,0.8,0.]);}
         if rig.is_none()&&(blue==super::poses::STUN_LEFT||blue==super::poses::STUN_RIGHT){draw.rotate_about([0.,0.,1.],if blue==super::poses::STUN_LEFT{-18.}else{18.},[0.,0.9,0.]);}
         if rig.is_none()&&(blue==super::poses::STUN_DOWN){draw.rotate_about([1.,0.,0.],(bt/5.).clamp(0.,1.)*77.,[0.,0.2,0.]);}
-        if blue==super::poses::KNOCKED{draw.rotate_about([1.,0.,0.],57.,[0.,0.35,0.]);}
+        if rig.is_none()&&blue==super::poses::KNOCKED{draw.rotate_about([1.,0.,0.],57.,[0.,0.35,0.]);}
         if rig.is_none()&&blue==super::poses::BLUE_DEATH{draw.rotate_about([1.,0.,0.],35.,[0.,0.6,0.]);}
         if rig.is_none()&&blue==super::poses::BLUE_TRANSFORM{draw.rotate_about([1.,0.,0.],8.+(bt*0.17).sin()*4.,[0.,0.7,0.]);}
         draw.rotate_about([0., 1., 0.], twist * 0.48+combo.map_or(0.,|m|m.body_yaw), [0., 0.8, 0.]);
@@ -621,7 +623,8 @@ impl EntityRenderer for SkinRenderer {
         // Ceremonial root translations are visual-only; the actor stays locked
         // at its real server position, so apply the authored horizontal offset once.
         if let (Some(frame),Some(Tag::Int(id)))=(attack_rig,e.values.get("av_rig_combo")){
-            if super::poses::blue_ceremony(u16::try_from(*id).unwrap_or(0)){draw.translate(rig_pose::death_root(frame));}
+            let code=u16::try_from(*id).unwrap_or(0);
+            if super::poses::blue_ceremony(code)||super::poses::elite_body_pose(code){draw.translate(rig_pose::death_root(frame));}
         }
         if let Some(frame)=death_rig{
             draw.translate(rig_pose::death_root(frame));

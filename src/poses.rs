@@ -36,6 +36,20 @@ pub const BLUE_DEATH_START:u16=266;
 pub const BLUE_DEATH_HOLD:u16=267;
 pub fn blue_ceremony(a:u16)->bool{matches!(a,BLUE_CEREMONY_FESTIVAL|BLUE_CEREMONY_TRANSFORM|BLUE_TRANSFORM_END|BLUE_CEREMONY_DEATH|BLUE_DEATH_START|BLUE_DEATH_HOLD)}
 pub const KNOCKED:u16=37;
+// Original elite-body held pose retains wire 37. Four source "being eaten"
+// poses use unused V3-only codes; do not remap an existing animation.
+pub const ELITE_EAT1:u16=297;
+pub const ELITE_EAT2:u16=298;
+pub const ELITE_EAT3:u16=299;
+pub const ELITE_EAT4:u16=300;
+pub fn elite_body_pose(a:u16)->bool{a==KNOCKED||(ELITE_EAT1..=ELITE_EAT4).contains(&a)}
+pub fn elite_bite_pose(count:i64)->Option<u16>{match count{1..=2=>Some(ELITE_EAT1),3..=4=>Some(ELITE_EAT2),5..=6=>Some(ELITE_EAT3),7..=10=>Some(ELITE_EAT4),_=>None}}
+pub fn elite_body_visual(action:Option<(u16,i32)>)->(u16,i32){
+ // The actual knocked entity always holds the static source pose unless
+ // a current, validated timed bite is active. No periodic replay or idle
+ // locomotion between bites is needed, even after joining/reloading.
+ action.filter(|(a,t)|(ELITE_EAT1..=ELITE_EAT4).contains(a)&&(0..27).contains(t)).unwrap_or((KNOCKED,0))
+}
 pub const WARDEN_BITE:u16=38;
 pub const WARDEN_BURROW:u16=39;
 pub const ARMS_ONE:u16=40;
@@ -98,7 +112,7 @@ fn duration(action:u16)->Option<i64>{
         EAT=>32,BOW_RELEASE_MAIN|BOW_RELEASE_OFF=>2,BOW_MAIN|BOW_OFF=>22,NULL_SPIN=>100,NULL_STRIKE=>14,
         SAUCE_BBQ|SAUCE_HONEY|SAUCE_SOY|SAUCE_ONION=>70,
         BLUE_THROW_MAIN|BLUE_THROW_OFF|BLUE_THROW_BOTH=>16,BLUE_BEAM=>14,BLUE_ULT=>108,
-        BLUE_TRANSFORM|BLUE_DEATH=>35,BLUE_CEREMONY_FESTIVAL=>100,BLUE_CEREMONY_TRANSFORM=>1117,BLUE_CEREMONY_DEATH=>660,BLUE_TRANSFORM_END|BLUE_DEATH_START=>20,BLUE_DEATH_HOLD=>200,KNOCKED=>70,WARDEN_BITE=>24,WARDEN_BURROW=>110,
+        BLUE_TRANSFORM|BLUE_DEATH=>35,BLUE_CEREMONY_FESTIVAL=>100,BLUE_CEREMONY_TRANSFORM=>1117,BLUE_CEREMONY_DEATH=>660,BLUE_TRANSFORM_END|BLUE_DEATH_START=>20,BLUE_DEATH_HOLD=>200,KNOCKED=>70,ELITE_EAT1|ELITE_EAT2|ELITE_EAT3|ELITE_EAT4=>27,WARDEN_BITE=>24,WARDEN_BURROW=>110,
         ARMS_ONE|ARMS_RUN=>40,ARMS_TWO=>43,ARMS_THREE=>37,ARMS_AIR=>33,
         ARMS_GUARD_START|ARMS_FINISH=>10,ARMS_GUARD=>30,
         STUN_BACK=>21,STUN_LEFT=>19,STUN_RIGHT=>17,STUN_DOWN|STUN_DOWN_LEFT|STUN_DOWN_RIGHT=>78,STUN_DOWN_BACK=>47,STUN_SUPER=>50,STUN_LANDING=>17,STUN_WAKE_LEFT|STUN_WAKE_RIGHT=>12,NULL_CHARGE=>60,NULL_SUMMON=>57,NULL_RELEASE=>20,STUN_FLINCH=>8,
@@ -446,7 +460,7 @@ pub fn sync_server(host:&mut dyn ServerHost,tick:u64){
  assert!(accept_frame(Some(frame),stale,104,9).is_none());
  let mount=Packet{action:super::rig_combo::MOUNT_ATTACK,..p};
  assert_eq!(decode(&encode(mount).unwrap()).unwrap(),mount);
- let invalid=Packet{action:297,..p};
+ let invalid=Packet{action:301,..p};
  assert!(decode(&encode(invalid).unwrap()).is_none());
 }
 
@@ -464,4 +478,18 @@ pub fn sync_server(host:&mut dyn ServerHost,tick:u64){
   let p=Packet{id:7,action,wire:Wire::V3,stamp:Some(Stamp{uuid:1,dimension:2,seq:3,elapsed:12})};
   assert_eq!(decode(&encode(p).unwrap()),Some(p));assert_eq!(old_wire(p,Wire::V2).action,CLEAR);assert_eq!(old_wire(p,Wire::Legacy).action,CLEAR);
  }
+}
+
+#[test]fn original_elite_body_pose_schedule_and_fallback(){
+ assert_eq!(elite_body_visual(None),(KNOCKED,0));
+ assert_eq!(elite_body_visual(Some((KNOCKED,40))),(KNOCKED,0));
+ assert_eq!(elite_body_visual(Some((BOW_MAIN,5))),(KNOCKED,0));
+ let codes=[ELITE_EAT1,ELITE_EAT1,ELITE_EAT2,ELITE_EAT2,ELITE_EAT3,ELITE_EAT3,ELITE_EAT4,ELITE_EAT4,ELITE_EAT4,ELITE_EAT4];
+ for (i,a) in codes.into_iter().enumerate(){
+  assert_eq!(elite_bite_pose(i as i64+1),Some(a));
+  assert_eq!(duration(a),Some(27));assert_eq!(elite_body_visual(Some((a,26))),(a,26));assert_eq!(elite_body_visual(Some((a,27))),(KNOCKED,0));
+  let p=Packet{id:42,action:a,stamp:Some(Stamp{uuid:3,dimension:4,seq:5,elapsed:6}),wire:Wire::V3};
+  assert_eq!(decode(&encode(p).unwrap()),Some(p));assert_eq!(old_wire(p,Wire::V2).action,CLEAR);
+ }
+ assert_eq!(elite_bite_pose(0),None);assert_eq!(elite_bite_pose(11),None);
 }

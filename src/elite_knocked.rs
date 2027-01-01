@@ -142,7 +142,7 @@ impl EliteKnocked{
   if now%2!=0{return}
   let (bodies,wardens,guards)=self.state.lock().map(|s|(s.bodies.clone(),s.wardens.clone(),s.guards.clone())).unwrap_or_default();let (mut bdead,mut wdead,mut gdead)=(Vec::new(),Vec::new(),Vec::new());
   for (id,u) in bodies{let Some(e)=h.entity(id).filter(|e|e.known_uuid(h)==Some(u)&&e.is_alive(h)==Some(true))else{bdead.push(id);continue};
-   if has(h,e,CONSUMED){self.retire(h,e);let _=e.discard(h);bdead.push(id);continue}if now%40==0{super::poses::send(h,e,super::poses::KNOCKED);}
+   if has(h,e,CONSUMED){self.retire(h,e);let _=e.discard(h);bdead.push(id);continue}// Original held pose is rendered from the actual knocked body kind; do not overwrite a bite pose.
    if now%10==0&&uuid_tag(h,e,CALLED).is_none(){let age=number(h,e,AGE).unwrap_or(0);if age<1200{let _=update(h,e,AGE,(age+10).min(1200));}else{let _=self.call_warden(h,e,u);}}
   }
   for (id,u) in wardens{let Some(w)=h.entity(id).filter(|e|e.known_uuid(h)==Some(u)&&e.is_alive(h)==Some(true))else{wdead.push(id);continue};let (Some(l),Some(p))=(w.level(h),w.position(h))else{continue};let Some(game)=l.game_time(h)else{continue};let _=w.clear_fire(h);
@@ -155,7 +155,7 @@ impl EliteKnocked{
    let _=w.set_velocity(h,[0.;3]);let action=self.state.lock().ok().and_then(|s|s.combos.get(&u).copied()).unwrap_or_else(||Bite{start:now,series:choose(l.with_random(h,|r|r.next_int_bound(120).unwrap_or(0)as u32).unwrap_or(0)),offset:0});
    let mut action=action;let (times,duration,_)=SERIES[action.series];let elapsed=now.saturating_sub(action.start);if elapsed>=u64::from(duration)+10{action=Bite{start:now,series:choose(l.with_random(h,|r|r.next_int_bound(120).unwrap_or(0)as u32).unwrap_or(0)),offset:0};}
    else if action.offset<times.len()&&elapsed>=u64::from(times[action.offset]){
-    let count=number(h,e,BITE).unwrap_or(0).min(10)+1;if update(h,e,BITE,count){action.offset+=1;super::poses::send(h,w,super::poses::WARDEN_BITE);let _=w.play_sound(h,"minecraft:entity.generic.eat",1.,1.);if let Some(k)=self.spark.lock().ok().and_then(|k|*k){let _=l.send_particles(h,&ParticleOptions::simple(k),None,[q[0],q[1]+1.,q[2]],[0.4;3],0.07,10);}if count>=10&&(has(h,e,CONSUMED)||e.add_tag(h,CONSUMED)){self.retire(h,e);let _=e.discard(h);self.burrow(h,w,game);}}
+    let count=number(h,e,BITE).unwrap_or(0).min(10)+1;if update(h,e,BITE,count){action.offset+=1;if let Some(pose)=super::poses::elite_bite_pose(count){super::poses::send(h,e,pose);}super::poses::send(h,w,super::poses::WARDEN_BITE);let _=w.play_sound(h,"minecraft:entity.generic.eat",1.,1.);if let Some(k)=self.spark.lock().ok().and_then(|k|*k){let _=l.send_particles(h,&ParticleOptions::simple(k),None,[q[0],q[1]+1.,q[2]],[0.4;3],0.07,10);}if count>=10&&(has(h,e,CONSUMED)||e.add_tag(h,CONSUMED)){self.retire(h,e);let _=e.discard(h);self.burrow(h,w,game);}}
    }
    if let Ok(mut s)=self.state.lock(){s.combos.insert(u,action);}
   }

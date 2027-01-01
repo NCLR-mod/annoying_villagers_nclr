@@ -24,6 +24,12 @@ impl State{
   let bit=1u128.checked_shl(age.try_into().ok()?)?;
   if self.slam_frames&bit!=0{return None}self.slam_frames|=bit;Some(hook)
  }
+ fn claim_obsidian(&mut self,age:u64)->Option<super::obsidian_blocks::FistHook>{
+  if self.sig.style!=Style::Fist||!rig_combo::obsidian_weapon(&self.sig.main){return None}
+  let hook=super::obsidian_blocks::fist_hook(self.spec.code,age)?;
+  let bit=1u128.checked_shl(age.try_into().ok()?)?;
+  if self.slam_frames&bit!=0{return None}self.slam_frames|=bit;Some(hook)
+ }
  fn claim_black_fire(&mut self,age:u64)->bool{
   if !rig_combo::black_fire_hook(self.spec.code,age)||self.slam_frames&(1u128<<age)!=0{return false}
   self.slam_frames|=1u128<<age;true
@@ -199,6 +205,15 @@ fn evade_code(roll:u64)->Option<u16>{let r=roll%100;(r<15).then_some([178,180,18
 fn null_evade_code(roll:u64)->Option<u16>{let r=roll%100;(r<15).then_some([180,181,182,183][(r%4)as usize])}
 fn start_pose(h:&mut dyn ServerHost,o:EntityRef,t:EntityRef,spec:Spec){face(h,o,t);if rig_combo::jump_on_start(spec.code)&&o.on_ground(h)==Some(true){if let Some(m)=h.mob(o){let _=m.jump(h);}}super::poses::send(h,o,spec.code);}
 impl Combos{
+ /// Scoped real block contact: do not suppress the original mobAttack as a
+ /// stray native melee swing while its owner is playing a combo.
+ pub fn obsidian_block_hit(&self,h:&mut dyn ServerHost,o:EntityRef,t:EntityRef)->bool{
+  let Some(uuid)=t.known_uuid(h)else{return false};
+  if !self.authorized_hit.lock().is_ok_and(|mut p|{if p.is_some(){return false}*p=Some(HitPermit{attacker:o.id(),target:t.id(),target_uuid:uuid,critical:false,confirmed:false});true}){return false}
+  let hit=t.hurt(h,"minecraft:mob_attack",1.,Some(o),Some(o))==Some(true);
+  if let Ok(mut p)=self.authorized_hit.lock(){*p=None;}
+  hit
+ }
  pub fn reset(&self){self.protection.reset();if let Ok(mut m)=self.states.lock(){m.clear();}if let Ok(mut m)=self.active_ids.lock(){m.clear();}if let Ok(mut v)=self.authorized_hit.lock(){*v=None;}}
  /// Suppress only native melee for an actor currently controlled by the rig;
  /// every actual scheduled hit has a one-call authorization keyed to victim.
@@ -272,7 +287,7 @@ impl Combos{
   if rig_combo::woopie_ult(code){let direction=motion_direction(h,o,t);start_woopie_wind(h,o,code,direction);}
   true
  }
- pub fn tick(&self,h:&mut dyn ServerHost,now:u64,legendary_fx:&super::rig_legendary::Fx,legendary:&super::legendary::Legendary,earth:&super::earth::Earth,stun:&super::rig_stun::Stuns,arsenal:&super::arsenal::Arsenal,ranged:&super::ranged_npc::RangedNpc,viewer:&super::inventory_viewer::Viewer,black_fire:&super::black_fire::BlackFire,blocked:impl Fn(&dyn ServerHost,EntityRef)->bool){
+ pub fn tick(&self,h:&mut dyn ServerHost,now:u64,legendary_fx:&super::rig_legendary::Fx,legendary:&super::legendary::Legendary,earth:&super::earth::Earth,stun:&super::rig_stun::Stuns,arsenal:&super::arsenal::Arsenal,ranged:&super::ranged_npc::RangedNpc,viewer:&super::inventory_viewer::Viewer,black_fire:&super::black_fire::BlackFire,obsidian:&super::obsidian_blocks::ObsidianBlocks,blocked:impl Fn(&dyn ServerHost,EntityRef)->bool){
   let mut map=self.states.lock().map(|mut q|std::mem::take(&mut *q)).unwrap_or_default();
   let mut trail_budget=12usize;let mut sweep_budget=24usize;let mut attract_budget=64usize;
   map.retain(|id,s|{
@@ -298,6 +313,7 @@ impl Combos{
    // animation. Only active attack windows emit trail strips, with a shared
    // per-tick budget; dual weapons have independent ribbons.
    let age=s.age(now);
+   if let Some(hook)=s.claim_obsidian(age){obsidian.fist(h,o,&s.sig.main,s.spec.code,at,facing,scale,hook,now);}
    if s.spec.code==rig_combo::NULL_JUMP&&matches!(age,1|7|9|10|11){let bit=1u128<<age;if s.slam_frames&bit==0{s.slam_frames|=bit;legendary_fx.null_jump_hook(h,o,age);}}
    if s.claim_black_fire(age){
     // Claim once even if native spawn is refused. Sample the source
@@ -446,7 +462,7 @@ impl Combos{
      let mut heavy=false;
      if roll<10&&(s.last_ult==0||now.saturating_sub(s.last_ult)>=120){
       let single=rig_combo::woopie_single(&s.sig.main,s.sig.style);
-      let candidate=if single{
+      let candidate=if rig_combo::obsidian_weapon(&s.sig.main)&&s.sig.style==Style::Fist{None}else if single{
        let pick=o.level(h).and_then(|l|l.with_random(h,|r|r.next_int_bound(5).unwrap_or(0))).unwrap_or((roll%5)as i32);
        Some(rig_combo::woopie_single_ultimate(pick as u32))
       }else if let Some(pool)=rig_combo::specialized_ultimate_pool(&s.sig.main,s.sig.style){
@@ -475,7 +491,7 @@ impl Combos{
         self.protection.begin(h,o,&s.kind,extra.code,now);
         if self.protection.has(o.id()){s.spec=extra;}else{self.protection.stop(h,o);}
        }else{s.spec=extra;}
-      }else if let Some(code)=finisher_code(roll,rig_combo::role_extra(&s.kind,&s.sig.main,s.sig.style).is_none()&&rig_combo::supports_kicks(s.sig.style)&&kick_target(h,o,t)){
+      }else if let Some(code)=finisher_code(roll,!rig_combo::obsidian_weapon(&s.sig.main)&&rig_combo::role_extra(&s.kind,&s.sig.main,s.sig.style).is_none()&&rig_combo::supports_kicks(s.sig.style)&&kick_target(h,o,t)){
        let kick=rig_combo::by_code(code).unwrap();if predict(h,o,t,kick){s.spec=kick;}
       }
      }
@@ -778,4 +794,14 @@ mod tests{
  }
  for id in ["annoying_villagers_nclr:obsidian_weapon","annoying_villagers_nclr:shadow_obsidian_weapon","other:diamond_claw"]{assert!((0..100).all(|r|equipped_finisher("npc",id,"",Style::Fist,r).is_none()));}
  assert_eq!(equipped_finisher("npc","annoying_villagers_nclr:great_sword","",Style::Sword,10).unwrap().code,251);
+}
+
+#[test]fn obsidian_original_hooks_claim_once_per_attack_and_only_for_true_profile(){
+ let spec=rig_combo::by_code(64).unwrap();
+ let mut s=State{owner:1,target_id:2,target:3,kind:"npc".into(),sig:Signature{main:"annoying_villagers_nclr:obsidian_weapon".into(),off:String::new(),style:Style::Fist},spec,start:0,chain:1,next_index:1,attempted:0,visual:0,slam_frames:0,active:true,last:0,damage:5.,forward:[0.,1.],vertical_origin:None,trail:[None;2],hit_targets:std::array::from_fn(|_|Vec::new()),last_ult:0};
+ assert!(s.claim_obsidian(3).is_none());assert!(s.claim_obsidian(4).is_some());assert!(s.claim_obsidian(4).is_none());
+ s.start_next(10);assert_eq!(s.spec.code,65);assert!(s.claim_obsidian(4).is_some());
+ s.slam_frames=0;s.sig.main="annoying_villagers_nclr:diamond_claw".into();assert!(s.claim_obsidian(4).is_none());
+ s.sig.main="annoying_villagers_nclr:obsidian_weapon".into();s.spec=rig_combo::by_code(287).unwrap();
+ assert!(s.claim_obsidian(14).is_some());assert!(s.claim_obsidian(14).is_none());
 }

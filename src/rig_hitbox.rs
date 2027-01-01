@@ -80,6 +80,12 @@ pub fn contact(code:u16,window:usize,age:f32,at:V,previous:V,forward:[f64;2],sca
   hitboxes.iter().any(|c|intersects(world_box(code,frame,c,q,dir,scale),bb))
  })
 }
+/// Source RigPoseUtil.getPartPosition: actual leaf joint origin, not tool tip.
+pub fn anchor_position(code:u16,tick:f32,anchor:Anchor,at:V,forward:[f64;2],scale:f64)->Option<V>{
+ let n=forward[0].hypot(forward[1]);if !n.is_finite()||n<0.001||!scale.is_finite()||at.iter().any(|v|!v.is_finite()){return None}
+ let p=point(rig_pose::sample(code,tick)?,code,anchor,[0.;3],at,[forward[0]/n,forward[1]/n],scale.clamp(0.3,4.));
+ p.iter().all(|v|v.is_finite()).then_some(p)
+}
 /// Literal source RIGHT_HAND anchor, not an eye offset.
 pub fn null_hand(tick:f32,at:V,forward:[f64;2],scale:f64)->Option<V>{
  let n=forward[0].hypot(forward[1]);if !n.is_finite()||n<0.001||!scale.is_finite()||at.iter().any(|x|!x.is_finite()){return None}

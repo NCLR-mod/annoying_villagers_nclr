@@ -184,6 +184,8 @@ pub fn earth_axe_hook(code:u16,age:u64)->bool{matches!((code,age),(EARTH_AXE_EXT
 // three-contact ultimate (RigCombatProfiles and RigAnimationSpecs d9aadbfe).
 pub const FIST_EXTRA:u16=287;
 const FIST_EXTRA_SPEC:Spec=spec(FIST_EXTRA,Style::Fist,0,32,&[w(9,17,RIGHT_FOOT)]);
+const OBSIDIAN_FISTS:&[Spec]=&[FIST[0],FIST[1],FIST[2],FIST[3],FIST[4],spec(FIST_EXTRA,Style::Fist,5,32,&[w(9,17,RIGHT_FOOT)])];
+pub fn obsidian_weapon(id:&str)->bool{matches!(id,"annoying_villagers_nclr:obsidian_weapon"|"annoying_villagers_nclr:shadow_obsidian_weapon"|"annoying_villagers_nclr:shadow_obsidian_pillar")}
 pub const STAFF_ULT:u16=286;
 const STAFF_ULT_SPEC:Spec=spec(STAFF_ULT,Style::Spear,0,51,&[w(10,15,RIGHT),w(33,42,RIGHT)]);
 pub const SICKLE_ULT:u16=285;
@@ -216,7 +218,8 @@ struct SourceProfile{style:Style,group:DualGroup}
 fn source_profile(id:&str)->Option<SourceProfile>{
  let n=id.strip_prefix("annoying_villagers_nclr:")?;
  let (style,group)=match n{
-  "blackscratcher"|"diamond_claw"=> (Style::Fist,DualGroup::None),
+  "blackscratcher"|"diamond_claw"|"obsidian_weapon"|"shadow_obsidian_weapon"=> (Style::Fist,DualGroup::None),
+  "shadow_obsidian_pillar"=> (Style::Fist,DualGroup::Obsidian),
   "great_sword"=> (Style::Sword,DualGroup::None),
   "blue_flame_sword"|"clow_sword"|"diamond_knight_sword"|"dnax_hooked_sword"|"flanker_hooked_sword"|"hooked_diamond_sword"|"hooked_golden_sword"|"hooked_iron_sword"|"jade_sword"|"paladin_sword"|"red_diamond_sword"|"ruby_knight_sword"|"ruby_sword"|"thunder_diamond_blade"=> (Style::Sword,DualGroup::Sword),
   "centranos_sword"|"diamond_greatsword"|"iron_cleaver"|"ruby_greatsword"=> (Style::Greatsword,DualGroup::None),
@@ -293,6 +296,7 @@ pub fn woopie_rush_motion(code:u16,age:u64)->bool{code==WOOPIE_RUSH&&(1..=3).con
 
 pub fn equipped_sequence(kind:&str,main:&str,off:&str,style:Style)->&'static[Spec]{
  if !null_role(kind)&&style==Style::Legendary&&woopie_dual(main,off){WOOPIE_DUAL}
+ else if !null_role(kind)&&style==Style::Fist&&obsidian_weapon(main){OBSIDIAN_FISTS}
  else{role_sequence(kind,main,style)}
 }
 const OBSIDIAN_SWORD:&[Spec]=&[
@@ -610,7 +614,7 @@ pub fn classify(main:&str,off:&str,kind:&str)->Style{
  }
 }
 pub fn melee_item(id:&str)->bool{
- id.is_empty()||id=="minecraft:air"||super::universal_guard::weapon(id)||id=="minecraft:trident"||id==super::blue_tridents::ITEM
+ id.is_empty()||id=="minecraft:air"||obsidian_weapon(id)||super::universal_guard::weapon(id)||id=="minecraft:trident"||id==super::blue_tridents::ITEM
 }
 pub fn reach(style:Style)->f64{match style{Style::Fist|Style::Dagger=>2.65,Style::Spear|Style::Blue=>3.45,Style::Greatsword|Style::Greataxe|Style::Legendary=>3.25,_=>3.0}}
 #[derive(Clone,Copy,Default,Debug)]pub struct Arm{pub pitch:f32,pub yaw:f32,pub roll:f32}
@@ -718,6 +722,7 @@ pub fn locomotion_style(kind:&str,main:&str,off:&str)->Option<Locomotion>{
  if k=="null"&&main=="annoying_villagers_nclr:null_weapon"{return Some(Locomotion::Null)}
  if k=="aegis_herobrine"&&main=="annoying_villagers_nclr:ender_aegis"{return Some(Locomotion::Aegis)}
  if crafting_table(main)||main=="annoying_villagers_nclr:crafting_table_weapon"{return Some(Locomotion::Carry)}
+ if obsidian_weapon(main)&&matches!(s,Style::Fist|Style::DualObsidian){return Some(Locomotion::Clone)}
  if super::tactics::is_shield(main)||super::tactics::is_shield(off)||!melee_item(main){
   return None
  }
@@ -1055,4 +1060,19 @@ pub fn locomotion_code(style:u8,limb:f32,speed:Option<f64>,movement_attr:f64,fla
  assert_eq!(damage_multiplier(s.code),1.);assert_eq!(critical_chance(s.code),0.1);assert!(special(s.code));
  for id in ["","minecraft:air","annoying_villagers_nclr:diamond_claw","annoying_villagers_nclr:blackscratcher"]{assert!(true_unarmed(id));assert_eq!(specialized_ultimate_pool(id,Style::Fist),Some(&[220,176][..]));}
  for id in ["other:diamond_claw","annoying_villagers_nclr:obsidian_weapon","annoying_villagers_nclr:shadow_obsidian_weapon","annoying_villagers_nclr:great_sword"]{assert!(!true_unarmed(id))}
+}
+
+#[test]fn source_obsidian_fists_and_group(){
+ for id in ["obsidian_weapon","shadow_obsidian_weapon","shadow_obsidian_pillar"]{
+ let id=format!("annoying_villagers_nclr:{id}");
+ let style=classify(&id,"","annoying_villagers_nclr:herobrine_clone");
+ assert_eq!(style,Style::Fist);assert!(melee_item(&id));
+ let n=equipped_sequence("npc",&id,"",style);
+ assert_eq!(n.iter().map(|s|s.code).collect::<Vec<_>>(),[64,65,66,67,68,FIST_EXTRA]);
+ assert_eq!(n.iter().map(|s|s.index).collect::<Vec<_>>(),[0,1,2,3,4,5]);
+ assert_eq!(locomotion_style("annoying_villagers_nclr:herobrine_clone",&id,""),Some(Locomotion::Clone));
+ }
+ assert_eq!(classify("annoying_villagers_nclr:shadow_obsidian_pillar","annoying_villagers_nclr:shadow_obsidian_sword","npc"),Style::DualObsidian);
+ assert_eq!(equipped_sequence("npc","other:obsidian_weapon","",Style::Fist).len(),5);
+ assert_eq!(equipped_sequence("npc","","",Style::Fist).len(),5);
 }

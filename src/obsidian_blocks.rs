@@ -2,19 +2,83 @@
 //! survives chunk saves, and only removes its own still-present kind after
 //! 25 ticks. Combat placement uses empty blocks exclusively.
 use mod_api::*;
-use std::sync::{Arc,Mutex};
+use std::{collections::HashMap,sync::{Arc,Mutex}};
 pub const IDS:[&str;6]=["annoying_villagers_nclr:obsidian","annoying_villagers_nclr:crying_obsidian","annoying_villagers_nclr:shadow_obsidian","annoying_villagers_nclr:shadow_obsidian_short_pillar","annoying_villagers_nclr:shadow_obsidian_middle_pillar","annoying_villagers_nclr:shadow_obsidian_long_pillar"];
 const LIFE:i32=25;
 fn actual_overlap(bb:[[f64;3];2],pos:[i32;3])->bool{(0..3).all(|i|bb[0][i].is_finite()&&bb[1][i].is_finite()&&bb[0][i]<bb[1][i]&&bb[0][i]<f64::from(pos[i])+1.&&bb[1][i]>f64::from(pos[i]))}
 #[derive(Clone,Copy)]
 struct Owner{id:u32,uuid:u128}
 #[derive(Clone)]
-struct Live{level:LevelRef,pos:[i32;3],kind:usize,owner:Owner,until:i64}
+struct Live{level:LevelRef,pos:[i32;3],kind:usize,owner:Owner,until:i64,rig:bool}
 type State=Arc<Mutex<Vec<Live>>>;
-#[derive(Default)]pub struct ObsidianBlocks{active:State,watch:Mutex<(u64,u64)>}
+const MAX_PENDING:usize=128;
+const MAX_SHOTS:usize=32;
+const SHOT_LIFE:u64=400;
+const RIG_PROJECTILES:[&str;3]=["annoying_villagers_nclr:rig_obsidian_projectile","annoying_villagers_nclr:rig_shadow_obsidian_projectile","annoying_villagers_nclr:rig_obsidian_pillar_projectile"];
+#[derive(Clone,Copy,Debug,PartialEq,Eq)]
+enum Material{Obsidian,Shadow,Pillar}
+impl Material{
+ fn of(id:&str)->Option<Self>{match id{"annoying_villagers_nclr:obsidian_weapon"=>Some(Self::Obsidian),"annoying_villagers_nclr:shadow_obsidian_weapon"=>Some(Self::Shadow),"annoying_villagers_nclr:shadow_obsidian_pillar"=>Some(Self::Pillar),_=>None}}
+ fn fist(self)->usize{match self{Self::Obsidian=>0,Self::Shadow=>2,Self::Pillar=>3}}
+ fn carried(self)->usize{match self{Self::Obsidian=>0,Self::Shadow=>2,Self::Pillar=>5}}
+ fn shot(self)->&'static str{RIG_PROJECTILES[self as usize]}
+ fn from_shot(id:&str)->Option<Self>{match id{v if v==RIG_PROJECTILES[0]=>Some(Self::Obsidian),v if v==RIG_PROJECTILES[1]=>Some(Self::Shadow),v if v==RIG_PROJECTILES[2]=>Some(Self::Pillar),_=>None}}
+ fn damage(self)->f32{if self==Self::Pillar{2.}else{10.}}
+}
+#[derive(Clone,Copy,Debug,PartialEq,Eq)]pub enum FistHook{Hand{left:bool,count:u8},Column,Arc,Projectile}
+pub fn fist_hook(code:u16,age:u64)->Option<FistHook>{match(code,age){
+ (64,4)=>Some(FistHook::Hand{left:true,count:2}),(65,4)=>Some(FistHook::Hand{left:false,count:2}),
+ (66,5)=>Some(FistHook::Hand{left:true,count:3}),(67,10)=>Some(FistHook::Column),(68,12)=>Some(FistHook::Arc),
+ (super::rig_combo::FIST_EXTRA,14)=>Some(FistHook::Projectile),_=>None}}
+#[derive(Clone,Copy,Debug,PartialEq)]
+enum PendingPos{Fixed([i32;3]),Arc([i32;2])}
+impl PendingPos{
+ fn resolve(self,y:f64)->Option<[i32;3]>{match self{Self::Fixed(p)=>Some(p),Self::Arc([x,z])=>Some([x,cell(y+1.01)?,z])}}
+}
+#[derive(Clone,Copy)]struct Pending{level:LevelRef,owner:Owner,due:u64,kind:usize,pos:PendingPos}
+#[derive(Clone,Copy)]struct Shot{uuid:u128,owner:Owner,level:LevelRef,material:Material,until:u64,last_hit:Option<(u32,u64)>}
+#[derive(Default)]pub struct ObsidianBlocks{active:State,watch:Mutex<(u64,u64)>,pending:Mutex<Vec<Pending>>,shots:Mutex<HashMap<u32,Shot>>,loaded:Mutex<Vec<u32>>,stuns:Mutex<Vec<(u32,u128,LevelRef)>>,render_keys:Mutex<Option<[BlockKey;3]>>}
+fn cell(v:f64)->Option<i32>{(v.is_finite()&&v.floor()>=i32::MIN as f64&&v.floor()<=i32::MAX as f64).then(||v.floor() as i32)}
+fn pos(p:[f64;3])->Option<[i32;3]>{Some([cell(p[0])?,cell(p[1])?,cell(p[2])?])}
+fn flat(v:[f64;3],yaw:f32)->Option<[f64;2]>{
+ let n=v[0].hypot(v[2]);if !n.is_finite(){return None}
+ if n*n>=1e-6{Some([v[0]/n,v[2]/n])}else if yaw.is_finite(){
+  // Minecraft getDirection snaps the yaw to the nearest cardinal.
+  Some(match (f64::from(yaw)/90.+0.5).floor().rem_euclid(4.) as u8{0=>[0.,1.],1=>[-1.,0.],2=>[0.,-1.],_=>[1.,0.]})
+ }else{None}
+}
+fn geometry(hook:FistHook,at:[f64;3],hand:Option<[f64;3]>,f:[f64;2])->Option<Vec<(u64,PendingPos)>>{
+ let mut out=Vec::new();
+ match hook{
+ FistHook::Hand{count,..}=>{let hand=hand?;let y=cell(hand[1])?;for i in 1..=count{let v=f64::from(i);out.push((u64::from(i),PendingPos::Fixed([cell(hand[0]+f[0]*v)?,y,cell(hand[2]+f[1]*v)?])))}},
+ FistHook::Column=>{let base=pos([at[0]+f[0]*2.5,at[1]+0.01,at[2]+f[1]*2.5])?;for i in 0..3{out.push((i as u64+1,PendingPos::Fixed([base[0],base[1].checked_add(i)?,base[2]])))}},
+ FistHook::Arc=>{for(i,[side,d])in [[-2.,2.],[-1.,3.],[0.,3.5],[1.,3.],[2.,2.]].into_iter().enumerate(){out.push((i as u64+1,PendingPos::Arc([cell(at[0]-f[1]*side+f[0]*d)?,cell(at[2]+f[0]*side+f[1]*d)?])))}},
+ FistHook::Projectile=>return None
+ }Some(out)
+}
+fn air(name:Option<&str>)->bool{matches!(name,Some("minecraft:air"|"minecraft:cave_air"|"minecraft:void_air"))}
+fn live_owner(h:&dyn ServerHost,o:Owner,l:LevelRef)->Option<EntityRef>{h.entity(o.id).filter(|e|e.known_uuid(h)==Some(o.uuid)&&e.is_alive(h)==Some(true)&&e.level(h)==Some(l))}
+
 struct Temporary{kind:usize,active:State}
+struct RigShotRenderer(BlockKey);
+fn rotation_rates(id:u32)->[f32;3]{
+ // The original stores three independent random velocities in [-5,5).
+ // Derive all three from the native network ID so all viewers agree and
+ // do not require a new replicated custom-data field.
+ let mut x=id as u64^0x9e3779b97f4a7c15;
+ std::array::from_fn(|_|{x=x.wrapping_add(0x9e3779b97f4a7c15);let mut z=x;z=(z^(z>>30)).wrapping_mul(0xbf58476d1ce4e5b9);z=(z^(z>>27)).wrapping_mul(0x94d049bb133111eb);z^=z>>31;((z>>40)as f32/16777216.-0.5)*10.})
+}
+impl EntityRenderer for RigShotRenderer{
+ fn submit(&self,e:&EntityRenderState,d:&mut dyn BlockEntityDrawContext)->Result<(),String>{
+  if !e.age.is_finite(){return Err("invalid projectile age".into())}
+  d.push();d.translate([-0.5;3]);let v=rotation_rates(e.id);
+  for (axis,rate) in [[1.,0.,0.],[0.,1.,0.],[0.,0.,1.]].into_iter().zip(v){d.rotate_about(axis,rate*e.age,[0.;3]);}
+  let ok=d.block(self.0,&[]);d.pop();
+  if ok{Ok(())}else{Err("carried obsidian model unavailable".into())}
+ }
+}
 fn owner(h:&mut dyn ServerHost,e:EntityRef)->Option<Owner>{Some(Owner{id:e.id(),uuid:e.uuid(h)?})}
-fn remember(active:&State,h:&mut dyn ServerHost,l:LevelRef,pos:[i32;3],r:usize,e:EntityRef){let (Some(o),Some(now))=(owner(h,e),l.game_time(h))else{return;};if let Ok(mut s)=active.lock(){s.retain(|b|b.level!=l||b.pos!=pos);if s.len()<128{s.push(Live{level:l,pos,kind:r,owner:o,until:now+i64::from(LIFE)});}}}
+fn remember(active:&State,h:&mut dyn ServerHost,l:LevelRef,pos:[i32;3],r:usize,e:EntityRef,rig:bool){let (Some(o),Some(now))=(owner(h,e),l.game_time(h))else{return;};if let Ok(mut s)=active.lock(){s.retain(|b|b.level!=l||b.pos!=pos);if s.len()<128{s.push(Live{level:l,pos,kind:r,owner:o,until:now+i64::from(LIFE),rig});}}}
 #[mod_api::horizon_part]
 impl BlockPart for Temporary{
     fn on_place(&self,level:&mut dyn LevelWriteHost,e:&mut OnPlaceEvent)->Flow{
@@ -26,23 +90,101 @@ impl BlockPart for Temporary{
             level.play_sound("minecraft:entity.item.pickup",[f64::from(pos[0])+0.5,f64::from(pos[1])+0.5,f64::from(pos[2])+0.5],4,0.45,0.8);
         }Flow::Cancel
     }
-    fn set_placed_by(&self,h:&mut dyn ServerHost,e:&mut SetPlacedByEvent<'_>){if let Some(o)=e.placer{remember(&self.active,h,e.level,e.pos,self.kind,o);}}
+    fn set_placed_by(&self,h:&mut dyn ServerHost,e:&mut SetPlacedByEvent<'_>){if let Some(o)=e.placer{remember(&self.active,h,e.level,e.pos,self.kind,o,false);}}
 }
 impl ObsidianBlocks{
-    pub fn register(&self,r:&mut dyn Registrar){for (kind,id) in IDS.iter().enumerate(){let key=r.block_key(id);r.block_part(key,Temporary{kind,active:self.active.clone()});}}
-    pub fn reset(&self){if let Ok(mut a)=self.active.lock(){a.clear();}if let Ok(mut w)=self.watch.lock(){*w=(0,0);}}
-    pub fn join(&self,e:&EntityJoinLevelEvent<'_>){if matches!(e.kind,"annoying_villagers_nclr:obsidian_skill_projectile"|"annoying_villagers_nclr:dark_obsidian_pillar_projectile"){if let Ok(mut w)=self.watch.lock(){w.1=w.0+400;}}}
-    pub fn hears(&self)->bool{self.watch.lock().is_ok_and(|w|w.1>w.0)}
-    pub fn impact(&self,h:&mut dyn ServerHost,e:&ProjectileImpactEvent<'_>){
+    pub fn register(&self,r:&mut dyn Registrar){
+        let keys=IDS.map(|id|r.block_key(id));for (kind,key) in keys.iter().copied().enumerate(){r.block_part(key,Temporary{kind,active:self.active.clone()});}
+        if let Ok(mut v)=self.render_keys.lock(){*v=Some([keys[0],keys[2],keys[5]]);}
+    }
+    pub fn renderers(&self,event:&mut RegisterEntityRenderersEvent<'_>){
+        if let Some(keys)=self.render_keys.lock().ok().and_then(|v|*v){
+            for (id,key) in RIG_PROJECTILES.into_iter().zip(keys){event.renderers.register(id.to_owned(),Arc::new(RigShotRenderer(key)));}
+        }
+    }
+    pub fn reset(&self){if let Ok(mut a)=self.active.lock(){a.clear();}if let Ok(mut w)=self.watch.lock(){*w=(0,0);}if let Ok(mut v)=self.pending.lock(){v.clear()}if let Ok(mut v)=self.shots.lock(){v.clear()}if let Ok(mut v)=self.loaded.lock(){v.clear()}if let Ok(mut v)=self.stuns.lock(){v.clear()}}
+    fn place_rig(&self,h:&mut dyn ServerHost,l:LevelRef,p:[i32;3],kind:usize,o:EntityRef)->bool{
+        // Original canBeReplaced / breakable blocks include terrain and liquid.
+        // This port's temporary block has no original persisted liquid state:
+        // do not destroy real blocks or sources until that lifecycle is supported.
+        if !l.is_loaded(h,p)||!self.active.lock().is_ok_and(|a|a.len()<128){return false}
+        let Some(old)=l.block_state(h,p)else{return false};if !air(h.block_states().name(old.block()).ok()){return false}
+        let Some(k)=h.block_key(IDS[kind])else{return false};let Ok(state)=BlockState::of(&h.block_states(),k,&[])else{return false};
+        if l.set_block(h,p,state,BlockUpdateFlags::NEIGHBORS|BlockUpdateFlags::CLIENTS).ok()!=Some(true){return false}
+        remember(&self.active,h,l,p,kind,o,true);true
+    }
+    pub fn fist(&self,h:&mut dyn ServerHost,o:EntityRef,main:&str,code:u16,at:[f64;3],facing:[f64;2],scale:f64,hook:FistHook,tick:u64){
+        let (Some(m),Some(owner),Some(level),Some(look))=(Material::of(main),owner(h,o),o.level(h),o.view_vector(h))else{return};
+        if o.is_alive(h)!=Some(true){return}
+        use super::rig_pose::Anchor;
+        if hook==FistHook::Projectile{
+            if let Some(p)=super::rig_hitbox::anchor_position(code,14.,Anchor::RightLowerLeg,at,facing,scale){self.launch(h,o,owner,level,m,p,look,tick);}return
+        }
+        let hand=match hook{FistHook::Hand{left,..}=>super::rig_hitbox::anchor_position(code,2.,if left{Anchor::LeftHand}else{Anchor::RightHand},at,facing,scale),_=>None};
+        let Some(f)=flat(look,o.rotation(h).map_or(f32::NAN,|r|r[0]))else{return};
+        let Some(g)=geometry(hook,at,hand,f)else{return};
+        if let Ok(mut v)=self.pending.lock(){if v.len()+g.len()<=MAX_PENDING{v.extend(g.into_iter().map(|(delay,pos)|Pending{level,owner,due:tick.saturating_add(delay),kind:m.fist(),pos}));}}
+    }
+    fn launch(&self,h:&mut dyn ServerHost,o:EntityRef,owner:Owner,level:LevelRef,material:Material,at:[f64;3],look:[f64;3],tick:u64)->bool{
+        let Some(cell)=pos(at)else{return false};let len=look[0].hypot(look[1]).hypot(look[2]);
+        if !len.is_finite()||len<1e-6||!level.is_loaded(h,cell)||!self.shots.lock().is_ok_and(|s|s.len()<MAX_SHOTS){return false}
+        let (Some(caster),Ok(kind),Some(ammo))=(h.living(o),Identifier::parse(material.shot()),super::make_stack(h,material.shot()))else{return false};
+        let Some(p)=h.spawn_projectile_from_rotation(caster,&kind,&ammo,0.,2.,0.).map(|v|v.entity())else{return false};
+        let Some(uuid)=p.uuid(h)else{let _=p.discard(h);return false};
+        if !p.teleport_to(h,at,None)||!p.set_velocity(h,look.map(|v|2.*v/len)){let _=p.discard(h);return false}
+        if self.shots.lock().is_ok_and(|mut s|{if s.len()>=MAX_SHOTS{return false}s.insert(p.id(),Shot{uuid,owner,level,material,until:tick.saturating_add(SHOT_LIFE),last_hit:None});true}){true}else{let _=p.discard(h);false}
+    }
+    pub fn finish_stuns(&self,h:&mut dyn ServerHost,stun:&super::rig_stun::Stuns){
+        let q=self.stuns.lock().map(|mut q|std::mem::take(&mut *q)).unwrap_or_default();
+        for (id,uuid,l) in q{if let Some(e)=h.entity(id).filter(|v|v.known_uuid(h)==Some(uuid)&&v.level(h)==Some(l)){stun.react_if_unstunned(h,e);}}
+    }
+    fn rig_impact(&self,h:&mut dyn ServerHost,e:&ProjectileImpactEvent<'_>,kind:Material)->Flow{
+        let Some(p)=h.entity(e.projectile)else{return Flow::Cancel};
+        let Some(shot)=self.shots.lock().ok().and_then(|s|s.get(&e.projectile).copied()).filter(|s|s.material==kind&&p.known_uuid(h)==Some(s.uuid)&&p.level(h)==Some(s.level))else{let _=p.discard(h);return Flow::Cancel};
+        let Some(o)=live_owner(h,shot.owner,shot.level).filter(|o|o.id()==e.owner)else{let _=p.discard(h);return Flow::Cancel};
+        if let Some(id)=e.entity{
+            let Some(t)=h.entity(id).filter(|t|*t!=o&&t.level(h)==Some(shot.level)&&super::skills::safe_target(h,*t)&&!super::friends(h,o,*t)&&super::kind_of(h,*t).and_then(|k|super::team(&k))!=Some(super::Team::Herobrine))else{return Flow::Cancel};
+            let now=self.watch.lock().map(|w|w.0).unwrap_or(0);
+            if !self.shots.lock().is_ok_and(|mut s|{let Some(v)=s.get_mut(&e.projectile)else{return false};if v.last_hit==Some((id,now)){return false}v.last_hit=Some((id,now));true}){return Flow::Cancel}
+            let _=shot.level.play_sound(h,"annoying_villagers_nclr:obsidian_hit",e.at,SoundSource::Blocks,0.5,1.);
+            let _=t.hurt(h,"minecraft:indirect_magic",kind.damage(),Some(p),Some(o));
+            if let Some(uuid)=t.known_uuid(h){if let Ok(mut q)=self.stuns.lock(){if q.len()<64&&!q.iter().any(|&(id,u,_)|id==t.id()&&u==uuid){q.push((t.id(),uuid,shot.level));}}}
+            if let Some(at)=t.position(h){let dx=at[0]-e.at[0];let dz=at[2]-e.at[2];let n=dx.hypot(dz);if n>1e-6&&n.is_finite(){let resist=h.living(t).and_then(|l|l.attribute_value(h,"minecraft:knockback_resistance")).unwrap_or(0.).clamp(0.,1.);let strength=1.-resist;let _=t.push(h,[dx/n*strength,0.4*strength,dz/n*strength]);}}
+            // Source ThrowableProjectile does not discard on entity contact.
+            // Native canceled impact continues through without vanilla damage.
+            return Flow::Cancel
+        }
+        let pcell=std::array::from_fn(|i|e.block[i].saturating_add(e.face[i]));
+        self.place_rig(h,shot.level,pcell,kind.carried(),o);
+        let _=p.discard(h);if let Ok(mut s)=self.shots.lock(){s.remove(&e.projectile);}Flow::Cancel
+    }
+
+    pub fn join(&self,e:&EntityJoinLevelEvent<'_>){if matches!(e.kind,"annoying_villagers_nclr:obsidian_skill_projectile"|"annoying_villagers_nclr:dark_obsidian_pillar_projectile"){if let Ok(mut w)=self.watch.lock(){w.1=w.0+400;}}if e.loaded_from_disk&&Material::from_shot(e.kind).is_some(){if let Ok(mut q)=self.loaded.lock(){if q.len()<128{q.push(e.entity);}}}}
+    pub fn hears(&self)->bool{self.watch.lock().is_ok_and(|w|w.1>w.0)||self.shots.lock().is_ok_and(|s|!s.is_empty())||self.loaded.lock().is_ok_and(|s|!s.is_empty())}
+    pub fn impact(&self,h:&mut dyn ServerHost,e:&ProjectileImpactEvent<'_>,_stun:&super::rig_stun::Stuns)->Flow{
+        if let Some(kind)=Material::from_shot(e.kind){return self.rig_impact(h,e,kind)}
+        self.legacy_impact(h,e);Flow::Continue
+    }
+    fn legacy_impact(&self,h:&mut dyn ServerHost,e:&ProjectileImpactEvent<'_>){
         let r=match e.kind{"annoying_villagers_nclr:obsidian_skill_projectile"=>2,"annoying_villagers_nclr:dark_obsidian_pillar_projectile"=>3,_=>return,};
         if e.entity.is_some(){return;}let Some(o)=h.entity(e.owner).filter(|x|x.is_alive(h)==Some(true))else{return;};let Some(l)=o.level(h)else{return;};
         let p:[i32;3]=std::array::from_fn(|i|e.block[i].saturating_add(e.face[i]));let Some(old)=l.block_state(h,p)else{return;};
         if h.block_states().name(old.block()).ok()!=Some("minecraft:air")||!l.is_loaded(h,p){return;}
         let Some(k)=h.block_key(IDS[r])else{return;};let Ok(state)=BlockState::of(&h.block_states(),k,&[])else{return;};
-        if l.set_block(h,p,state,BlockUpdateFlags::NEIGHBORS|BlockUpdateFlags::CLIENTS).ok()==Some(true){remember(&self.active,h,l,p,r,o);}
+        if l.set_block(h,p,state,BlockUpdateFlags::NEIGHBORS|BlockUpdateFlags::CLIENTS).ok()==Some(true){remember(&self.active,h,l,p,r,o,false);}
     }
-    pub fn tick(&self,h:&mut dyn ServerHost,tick:u64,stun:&super::rig_stun::Stuns){
+    pub fn tick(&self,h:&mut dyn ServerHost,tick:u64,stun:&super::rig_stun::Stuns,combos:&super::npc_combo::Combos){
         if let Ok(mut w)=self.watch.lock(){w.0=tick;}
+        let q=self.loaded.lock().map(|mut q|std::mem::take(&mut *q)).unwrap_or_default();
+        for id in q{if let Some(e)=h.entity(id).filter(|e|super::kind_of(h,*e).is_some_and(|k|Material::from_shot(&k).is_some())){let _=e.discard(h);}}
+        let shots=self.shots.lock().map(|s|s.clone()).unwrap_or_default();
+        for (id,s) in shots{
+            let e=h.entity(id).filter(|e|e.known_uuid(h)==Some(s.uuid)&&e.level(h)==Some(s.level));
+            if e.is_none()||tick>=s.until||live_owner(h,s.owner,s.level).is_none(){if let Some(e)=e{let _=e.discard(h);}if let Ok(mut m)=self.shots.lock(){m.remove(&id);}}
+        }
+        let due=self.pending.lock().map(|mut q|{let (mut due,mut hold)=(Vec::new(),Vec::new());for p in std::mem::take(&mut *q){if p.due<=tick{due.push(p)}else{hold.push(p)}}*q=hold;due}).unwrap_or_default();
+        for p in due{if let Some(o)=live_owner(h,p.owner,p.level){if let Some(y)=o.position(h).map(|v|v[1]){if let Some(cell)=p.pos.resolve(y){self.place_rig(h,p.level,cell,p.kind,o);}}}}
+
         if tick%5!=0{return;}
         let active=self.active.lock().map(|v|v.clone()).unwrap_or_default();let mut keep=Vec::new();let mut hurt=std::collections::HashSet::new();
         for b in active{
@@ -56,7 +198,9 @@ impl ObsidianBlocks{
                 // The source charges escape BEFORE custom hurt, including a blocked contact.
                 // Keep the existing hostile, owner and per-sweep budgets; verify physical overlap.
                 stun.obsidian_contact(h,t,tick);
-                if t.hurt(h,if owner_player{"minecraft:player_attack"}else{"minecraft:mob_attack"},1.,Some(o),Some(o))==Some(true){super::story::effect(h,t,"minecraft:slowness",20,2);}
+                let hit=if b.rig&&!owner_player{combos.obsidian_block_hit(h,o,t)}else{t.hurt(h,if owner_player{"minecraft:player_attack"}else{"minecraft:mob_attack"},1.,Some(o),Some(o))==Some(true)};
+                if b.rig&&matches!(b.kind,0|2){if let Some(look)=t.view_vector(h){let _=t.set_velocity(h,[-2.*look[0],0.4,-2.*look[2]]);}}
+                if hit{super::story::effect(h,t,"minecraft:slowness",20,2);}
             }}keep.push(b);
         }
         if let Ok(mut a)=self.active.lock(){*a=keep;}
@@ -69,4 +213,46 @@ impl ObsidianBlocks{
  assert!(!actual_overlap([[0.,0.,0.],[1.,1.,1.]],[1,0,0]));
  assert!(!actual_overlap([[1.01,2.,0.],[1.2,3.,1.]],[1,0,0]));
  assert!(!actual_overlap([[f64::NAN,0.,0.],[2.,1.,1.]],[1,0,0]));
+}
+
+#[cfg(test)]mod rig_tests{
+ use super::*;
+ #[test]fn original_normal_fist_frames_and_materials(){
+  for (code,age,hook) in [(64,4,FistHook::Hand{left:true,count:2}),(65,4,FistHook::Hand{left:false,count:2}),(66,5,FistHook::Hand{left:true,count:3}),(67,10,FistHook::Column),(68,12,FistHook::Arc),(287,14,FistHook::Projectile)]{
+   for t in 0..40{assert_eq!(fist_hook(code,t),(t==age).then_some(hook));}
+  }
+  for (id,fist,carried,damage) in [("obsidian_weapon",0,0,10.),("shadow_obsidian_weapon",2,2,10.),("shadow_obsidian_pillar",3,5,2.)]{
+   let m=Material::of(&format!("annoying_villagers_nclr:{id}")).unwrap();
+   assert_eq!((m.fist(),m.carried(),m.damage()),(fist,carried,damage));assert_eq!(Material::from_shot(m.shot()),Some(m));
+  }
+  for id in ["","minecraft:obsidian","other:obsidian_weapon","annoying_villagers_nclr:diamond_claw","annoying_villagers_nclr:shadow_obsidian_sword"]{assert_eq!(Material::of(id),None);}
+ }
+ #[test]fn delayed_geometry_matches_source_locks_and_cell_floor(){
+  let g=geometry(FistHook::Hand{left:true,count:3},[0.;3],Some([-0.2,64.9,2.6]),[0.,1.]).unwrap();
+  assert_eq!(g,[(1,PendingPos::Fixed([-1,64,3])),(2,PendingPos::Fixed([-1,64,4])),(3,PendingPos::Fixed([-1,64,5]))]);
+  let c=geometry(FistHook::Column,[0.1,64.99,0.1],None,[-1.,0.]).unwrap();
+  assert_eq!(c,[(1,PendingPos::Fixed([-3,65,0])),(2,PendingPos::Fixed([-3,66,0])),(3,PendingPos::Fixed([-3,67,0]))]);
+  let a=geometry(FistHook::Arc,[0.;3],None,[0.,1.]).unwrap();assert_eq!(a,[(1,PendingPos::Arc([2,2])),(2,PendingPos::Arc([1,3])),(3,PendingPos::Arc([0,3])),(4,PendingPos::Arc([-1,3])),(5,PendingPos::Arc([-2,2]))]);
+  assert_eq!(a[0].1.resolve(72.1),Some([2,73,2]));
+  assert_eq!(a[0].1.resolve(64.5),Some([2,65,2]));
+  assert_eq!(c[0].1.resolve(90.),Some([-3,65,0]));
+  assert!(geometry(FistHook::Hand{left:true,count:2},[0.;3],None,[0.,1.]).is_none());
+  assert!(geometry(FistHook::Column,[f64::NAN,0.,0.],None,[0.,1.]).is_none());
+  assert_eq!(flat([0.,1.,0.],90.),Some([-1.,0.]));
+  assert_eq!(flat([3.,4.,4.],0.),Some([0.6,0.8]));
+  assert!(air(Some("minecraft:cave_air")));assert!(!air(Some("minecraft:water")));assert!(!air(Some("minecraft:stone")));
+ }
+ #[test]fn actual_joint_origins_follow_source_rig_not_eye(){
+  use super::super::rig_pose::Anchor;
+  let p=super::super::rig_hitbox::anchor_position(64,2.,Anchor::LeftHand,[1.,64.,2.],[0.,1.],1.).unwrap();
+  let q=super::super::rig_hitbox::anchor_position(64,2.,Anchor::LeftHand,[2.,65.,3.],[0.,1.],1.).unwrap();
+  for i in 0..3{assert!((q[i]-p[i]-1.).abs()<1e-9);}
+  let foot=super::super::rig_hitbox::anchor_position(287,14.,Anchor::RightLowerLeg,[0.;3],[0.,1.],1.).unwrap();
+  assert!(foot.iter().all(|v|v.is_finite()));assert_ne!(foot,[0.,1.62,0.]);
+ }
+}
+
+#[test]fn projectile_rotations_have_source_bounds_and_stable_network_identity(){
+ let a=rotation_rates(73);assert_eq!(a,rotation_rates(73));assert_ne!(a,rotation_rates(74));
+ for i in 0..1000{assert!(rotation_rates(i).iter().all(|&v|(-5. ..5.).contains(&v)));}
 }

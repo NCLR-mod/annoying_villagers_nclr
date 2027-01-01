@@ -117,7 +117,9 @@ const FIST_EXTRA:PoseTable=PoseTable(include_bytes!("rig_fist_extra_data.bin"));
 const STAFF_ULT:PoseTable=PoseTable(include_bytes!("rig_staff_ult_data.bin"));
 const SICKLE_ULT:PoseTable=PoseTable(include_bytes!("rig_sickle_ult_data.bin"));
 const GLAIVE_ULT:PoseTable=PoseTable(include_bytes!("rig_glaive_ult_data.bin"));
+const SLEDGE_ULT:PoseTable=PoseTable(include_bytes!("rig_sledge_ult_data.bin"));
 fn combat_table(code:u16)->Option<(&'static PoseTable,u8)>{
+ if super::rig_combo::sledge_ult(code){return Some((&SLEDGE_ULT,u8::try_from(code-313).ok()?))}
  if super::rig_combo::glaive_ult(code){return Some((&GLAIVE_ULT,u8::try_from(code-311).ok()?))}
  if code==super::rig_combo::MOUNT_ATTACK{return Some((&MOUNT,1))}
  if code==super::rig_combo::DUAL_OBSIDIAN_EXTRA{return Some((&OBSIDIAN_SPECIAL,4))}
@@ -718,5 +720,14 @@ pub fn closing_distance(code:u16,end:u8)->f64{
    moved|=a.pos!=first.get(anchor).pos||a.rot!=first.get(anchor).rot;
   }}assert!(moved);
  }
- assert!(sample(314,0.).is_none());
+ assert!(sample(316,0.).is_none());
+}
+
+#[test]fn sledge_original_ultimate_full_clips(){
+ for (code,duration) in [(super::rig_combo::SLEDGE_ULT,45),(super::rig_combo::SLEDGE_EXTRA_ULT,91)]{
+  let first=sample(code,0.).unwrap();let mut moved=false;
+  for tick in 0..=duration{let frame=sample(code,tick as f32).unwrap();for anchor in ANCHORS{
+   let a=frame.get(anchor);assert!(a.pos.iter().chain(a.rot.iter()).all(|v|v.is_finite()));moved|=a.pos!=first.get(anchor).pos||a.rot!=first.get(anchor).rot;
+  }}assert!(moved);
+ }
 }

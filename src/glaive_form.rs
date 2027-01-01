@@ -1,4 +1,4 @@
-//! Source second-form action accounting for Glaive HIM, separate from
+//! Source second-form action accounting for Glaive and Sledgehammer HIM, separate from
 //! the permanent-form healing ritual. Persist absolute level deadlines
 //! rather than process ticks, so restarting cannot reset the ability.
 use mod_api::{EntityRef,ServerHost,RandomSource};
@@ -39,7 +39,7 @@ fn clock(h:&dyn ServerHost,e:EntityRef)->Option<i64>{e.level(h)?.game_time(h).fi
 fn rand(h:&mut dyn ServerHost,e:EntityRef,n:i32)->Option<i64>{e.level(h)?.with_random(h,|r|r.next_int_bound(n))?.ok().map(i64::from)}
 fn delay(h:&mut dyn ServerHost,e:EntityRef,permanent:bool)->Option<i64>{if permanent{Some(20+rand(h,e,21)?)}else{Some(60+rand(h,e,61)?)}}
 fn context(h:&dyn ServerHost,e:EntityRef)->Option<(u128,i64,Vec<String>,bool)>{
- if super::kind_of(h,e).as_deref()!=Some("annoying_villagers_nclr:glaive_herobrine"){return None}
+ if !matches!(super::kind_of(h,e).as_deref(),Some("annoying_villagers_nclr:glaive_herobrine"|"annoying_villagers_nclr:sledgehammer_herobrine")){return None}
  let phase=super::boss_phase::form(h,e);if phase==1{return None}
  Some((e.known_uuid(h)?,clock(h,e)?,e.tags(h)?,phase==2))
 }

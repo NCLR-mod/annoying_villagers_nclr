@@ -44,7 +44,7 @@ pub fn colliders(code:u16,index:usize)->&'static[Collider]{match(code,index){
  (257,0)|(258,1)|(260,0)=>&[RIGHT_ELBOW],
  (258,2)|(259,0..=4)|(261,0)=>&[RIGHT_ELBOW,LEFT_ELBOW], // original NULL_HEROBRINE elbow volumes
  (81|87|141|147|152|153,0)|(135,0|1)|(158,0..=4)=>&[RIGHT_SCYTHE], // original REAPER_HEROBRINE attacks
- (19|24..=27|29,0)|(28,0|1)=>&[RIGHT_SLEDGEHAMMER], // SLEDGEHAMMER_HEROBRINE normal and approaches
+ (19|24..=27|29|314,0)|(28,0|1)=>&[RIGHT_SLEDGEHAMMER], // SLEDGEHAMMER_HEROBRINE normal and approaches
  (12|14|15,0|1)|(13,0)|(16|17|18,0..=2)=>&[RIGHT_GLAIVE], // authored GLAIVE_HEROBRINE normal and approach
  (69|74|75|79|80|93|105|117,0)=>&[RIGHT_GREATSWORD], // SWORDSMAN_HEROBRINE normal and extra attacks
  (64,0)=>&[LEFT_FIST], // FIST_ATTACK1 3..8

@@ -464,12 +464,12 @@ pub fn sync_server(host:&mut dyn ServerHost,tick:u64){
  assert!(accept_frame(Some(frame),stale,104,9).is_none());
  let mount=Packet{action:super::rig_combo::MOUNT_ATTACK,..p};
  assert_eq!(decode(&encode(mount).unwrap()).unwrap(),mount);
- for a in [super::rig_combo::GLAIVE_ULT,super::rig_combo::GLAIVE_EXTRA_ULT]{
+ for a in [super::rig_combo::GLAIVE_ULT,super::rig_combo::GLAIVE_EXTRA_ULT,super::rig_combo::SLEDGE_ULT,super::rig_combo::SLEDGE_EXTRA_ULT]{
   let glaive=Packet{action:a,..p};
   assert_eq!(decode(&encode(glaive).unwrap()),Some(glaive));
   assert_eq!(old_wire(glaive,Wire::V2).action,CLEAR);
  }
- let invalid=Packet{action:314,..p};
+ let invalid=Packet{action:316,..p};
  assert!(decode(&encode(invalid).unwrap()).is_none());
 }
 

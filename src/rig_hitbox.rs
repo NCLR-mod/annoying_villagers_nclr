@@ -468,3 +468,14 @@ pub(crate) fn has_source_colliders(code:u16,i:usize)->bool{!data::colliders(code
   assert!(data::colliders(code,1).is_empty());
  }
 }
+
+#[test]fn source_sledgehammer_ult_has_exact_contact_and_no_wave_melee(){
+ let code=super::rig_combo::SLEDGE_ULT;let pos=[2.,64.,-4.];let dir=[0.,1.];
+ let c=data::colliders(code,0);assert_eq!(c.len(),1);assert_eq!(c[0].anchor,Anchor::RightTool);
+ assert_eq!(c[0].half,[0.31,0.31,0.725]);assert_eq!(c[0].center,[0.,0.,-0.63]);
+ let b=world_box(code,rig_pose::sample(code,11.).unwrap(),&c[0],pos,dir,1.);
+ let target=[b.center.map(|v|v-0.05),b.center.map(|v|v+0.05)];
+ assert!(contact(code,0,11.,pos,pos,dir,1.,target));
+ assert!(!contact(code,0,10.,pos,pos,dir,1.,target));assert!(!contact(code,0,20.,pos,pos,dir,1.,target));
+ assert!(data::colliders(super::rig_combo::SLEDGE_EXTRA_ULT,0).is_empty());
+}

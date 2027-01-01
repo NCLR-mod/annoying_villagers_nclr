@@ -7,7 +7,7 @@ const NS:&str="annoying_villagers_nclr";
 const PAYLOAD:&str="annoying_villagers_nclr:legendary_afterimage_v1";
 const LIMIT:usize=64;
 const LIFE:i64=20;
-pub fn invulnerable(code:u16)->bool{matches!(code,62|159|210|211|233|249|super::rig_combo::NULL_JUMP|super::rig_combo::WOOPIE_FLY)||super::rig_combo::obsidian_ultimate(code)||super::rig_combo::glaive_ult(code)}
+pub fn invulnerable(code:u16)->bool{matches!(code,62|159|210|211|233|249|super::rig_combo::NULL_JUMP|super::rig_combo::WOOPIE_FLY)||super::rig_combo::obsidian_ultimate(code)||super::rig_combo::elite_ult(code)}
 pub fn ghost_frame(code:u16,age:u64)->bool{
  match code{210=>matches!(age,3|5|7|9|11),211=>matches!(age,3|5|7|9|11|13|15|17),super::rig_combo::HACKER_ULT=>matches!(age,0|7|17|27|37),_=>false}
 }
@@ -18,6 +18,7 @@ pub fn slam_frame(code:u16,age:u64)->bool{code==211&&age==18}
 pub struct HeavySlam{pub offset:f64,pub particle_radius:f64,pub count:i32,pub spread:f64,pub fracture_radius:f64}
 pub fn heavy_slam_frame(code:u16,age:u64)->Option<HeavySlam>{
  match (code,age){
+  (super::rig_combo::SLEDGE_ULT,20)=>Some(HeavySlam{offset:1.6,particle_radius:0.9,count:48,spread:0.8,fracture_radius:2.5}),
   (28,11)|(80,16)|(93,7)|(105,9)|(104,18)|(197,12)|(198,18)|(199,18)|(250,23)|(111,10)|(111,17)|(111,28)=>Some(HeavySlam{offset:1.4,particle_radius:0.7,count:35,spread:0.7,fracture_radius:2.0}),
   (26,15)=>Some(HeavySlam{offset:1.4,particle_radius:0.7,count:35,spread:0.7,fracture_radius:1.2}),
   (19,25)=>Some(HeavySlam{offset:1.4,particle_radius:0.8,count:45,spread:0.7,fracture_radius:3.0}),

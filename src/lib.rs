@@ -428,7 +428,7 @@ impl Hooks for VillageCombat {
         self.fx.tick(host,tick);self.eggs.tick(host,tick);self.elite.tick(host,tick);
         let commanded=self.blades.orders.tick(host,tick);
         self.npc_rods.tick(host,tick,|h,o|commanded.contains(&o.id())||self.inventory_viewer.busy(o.id())||self.hero_life.transforming(h,o)||self.animation_cast.active(h,o)||self.snakes.active(h,o)||self.bedrock_combat.active(h,o)||self.null_skeletons.summoning(h,o)||self.null_arms.extra_active(h,o)||self.null_hole.active(h,o)||self.skills.barrage_active(h,o));
-        self.npc_combo.tick(host,tick,&self.legendary_fx,&self.legendary,&self.earth,&self.stun,&self.arsenal,&self.ranged,&self.inventory_viewer,&self.black_fire,&self.obsidian_blocks,&self.skills.vacuum,|h,o|self.npc_rods.busy(h,o)||commanded.contains(&o.id())||self.inventory_viewer.busy(o.id())||self.hero_life.transforming(h,o)||self.animation_cast.active(h,o)||self.snakes.active(h,o)||self.bedrock_combat.active(h,o)||self.null_skeletons.summoning(h,o)||self.null_arms.extra_active(h,o)||self.null_hole.active(h,o)||self.skills.barrage_active(h,o));
+        self.npc_combo.tick(host,tick,&self.legendary_fx,&self.legendary,&self.earth,&self.stun,&self.arsenal,&self.ranged,&self.inventory_viewer,&self.black_fire,&self.obsidian_blocks,&self.skills,|h,o|self.npc_rods.busy(h,o)||commanded.contains(&o.id())||self.inventory_viewer.busy(o.id())||self.hero_life.transforming(h,o)||self.animation_cast.active(h,o)||self.snakes.active(h,o)||self.bedrock_combat.active(h,o)||self.null_skeletons.summoning(h,o)||self.null_arms.extra_active(h,o)||self.null_hole.active(h,o)||self.skills.barrage_active(h,o));
 
         poses::sync_server(host,tick);
         self.blades.tick(host,tick);self.shields.tick(host,tick);
@@ -514,7 +514,7 @@ impl Hooks for VillageCombat {
                 if hero_life::hero(kind){self.hero_life.observe(host,*entity);if self.hero_life.transforming(host,*entity){continue;}}
                 self.null_arms.observe(host,*entity,kind);
                 if self.heart.observe(host,*entity,kind,tick)||self.phases.observe(host,*entity,kind)||self.greg.observe(host,*entity,kind){continue;}
-                if tick%10==0&&kind=="annoying_villagers_nclr:glaive_herobrine"{glaive_form::observe(host,*entity);}
+                if tick%10==0&&matches!(kind.as_str(),"annoying_villagers_nclr:glaive_herobrine"|"annoying_villagers_nclr:sledgehammer_herobrine"){glaive_form::observe(host,*entity);}
                 ranged_npc::observe(host,*entity,kind,&nearby,tick);
                 if rider_mob.no_ai(host)==Some(true)||mob.no_ai(host)==Some(true)||entity.is_passenger(host)==Some(true)&&mounted.is_none()||self.skills.barrage_active(host,*entity){continue;}
                 if (kind!=IRON&&!bedrock_extras::golem(kind)&&self.elite.intercept(host,*entity,kind,&shots,tick,&self.shields))||tick%10!=0{continue}
@@ -575,6 +575,7 @@ impl Hooks for VillageCombat {
                     if self.npc_rods.engage(host,*entity,kind,other,tick,&self.ranged){continue;}
                     if self.ranged.engage(host,*entity,kind,other){continue;}
                     if kind=="annoying_villagers_nclr:glaive_herobrine"&&self.skills.glaive_ultimate(host,*entity,other,best,tick,strike_damage(kind),&self.npc_combo){continue;}
+                    if kind=="annoying_villagers_nclr:sledgehammer_herobrine"&&self.skills.sledge_ultimate(host,*entity,other,best,tick,strike_damage(kind),&self.npc_combo){continue;}
                     if kind==shadow_pillars::SHADOW{
                         self.skills.combat(host,*entity,kind,other,best);
                         if self.skills.barrage_active(host,*entity)||self.shadow.engage(host,*entity,other){continue;}

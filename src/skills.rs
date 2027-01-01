@@ -149,6 +149,16 @@ fn aim_and_fire_variant(host:&mut dyn ServerHost,entity:EntityRef,target:EntityR
         let _=entity.set_rotation(host,yaw,pitch);if glaive{fire_glaive(host,entity)}else if full_barrage{fire_projectile(host,entity,"annoying_villagers_nclr:obsidian_skill_projectile",0.0,2.5,0.35)}else{fire_obsidian(host,entity)}
     }else{false}
 }
+fn sledge_wave_amp(d:f64,inner:f64,radius:f64)->Option<i32>{
+    (d.is_finite()&&d>=0.&&d<=radius&&(inner==0.||d>inner)).then(|| (5.0f32*(1.-(d/16.) as f32)).round().clamp(0.,5.) as i32)
+}
+fn sledge_wave_points(p:[f64;3],yaw:f64,radius:f64,count:usize)->Vec<[f64;3]>{
+    let (sin,cos)=yaw.sin_cos();
+    (0..count).map(|i|{
+        let a=std::f64::consts::TAU*i as f64/count as f64;let (s,c)=a.sin_cos();
+        [p[0]+radius*(-sin*c+cos*s),p[1]+0.4,p[2]+radius*(cos*c+sin*s)]
+    }).collect()
+}
 impl Skills{
     pub fn register(&self,r:&mut dyn mod_api::Registrar){
         self.vacuum.register(r);
@@ -215,16 +225,39 @@ impl Skills{
     pub fn glaive_ultimate(&self,host:&mut dyn ServerHost,entity:EntityRef,target:EntityRef,distance2:f64,now:u64,damage:f32,combos:&super::npc_combo::Combos)->bool{
         if !skill_range_ready("annoying_villagers_nclr:glaive_herobrine",distance2){return false}
         let Some(code)=entity.level(host).and_then(|l|l.with_random(host,|r|if r.next_float()<0.5{super::rig_combo::GLAIVE_ULT}else{super::rig_combo::GLAIVE_EXTRA_ULT}))else{return false};
-        if !combos.begin_glaive_ultimate(host,entity,target,now,damage,code){return false}
+        if !combos.begin_elite_ultimate(host,entity,target,now,damage,code){return false}
         self.voice(host,entity,"annoying_villagers_nclr:glaive_herobrine",Voice::Fight);
         true
+    }
+    pub fn sledge_ultimate(&self,host:&mut dyn ServerHost,entity:EntityRef,target:EntityRef,distance2:f64,now:u64,damage:f32,combos:&super::npc_combo::Combos)->bool{
+        if !skill_range_ready("annoying_villagers_nclr:sledgehammer_herobrine",distance2){return false}
+        let Some(code)=entity.level(host).and_then(|l|l.with_random(host,|r|if r.next_float()<0.5{super::rig_combo::SLEDGE_ULT}else{super::rig_combo::SLEDGE_EXTRA_ULT}))else{return false};
+        if !combos.begin_elite_ultimate(host,entity,target,now,damage,code){return false}
+        self.voice(host,entity,"annoying_villagers_nclr:sledgehammer_herobrine",Voice::Fight);true
+    }
+    // Original wave uses caster's current position/yaw for each timed hook,
+    // ring sample count and 8-second Ground Stuck with distance amplifier.
+    // Keep the existing native cloud substitute for SmokeWaveOptions.
+    pub fn sledge_npc_wave(&self,h:&mut dyn ServerHost,o:EntityRef,inner:f64,radius:f64,count:usize){
+        let (Some(level),Some(p),Some(bb),Some(rotation))=(o.level(h),o.position(h),o.bounding_box(h),o.rotation(h))else{return};
+        if !p.iter().chain(bb.iter().flatten()).all(|v|v.is_finite())||!rotation[0].is_finite()||o.is_alive(h)!=Some(true){return}
+        let yaw=f64::from(rotation[0]).to_radians();
+        let points=sledge_wave_points(p,yaw,radius,count);
+        let key=self.particle_keys.lock().ok().and_then(|k|k.as_ref().map(|(_,_,c)|*c));
+        if let Some(k)=key{let _=level.send_particles_at(h,&ParticleOptions::simple(k),None,&points,[0.,0.,0.],0.,1);}
+        let Some(ents)=level.entities_in(h,[bb[0][0]-radius,bb[0][1]-4.,bb[0][2]-radius],[bb[1][0]+radius,bb[1][1]+4.,bb[1][2]+radius])else{return};
+        for e in ents.into_iter().filter(|e|*e!=o).take(64){
+            if e.level(h)!=Some(level)||!safe_target(h,e)||super::friends(h,o,e)||h.living(e).is_none(){continue}
+            let Some(q)=e.position(h)else{continue};
+            if let Some(amp)=sledge_wave_amp((q[0]-p[0]).hypot(q[2]-p[2]),inner,radius){super::ground_stuck::apply(h,e,amp);}
+        }
     }
     pub fn combat(&self,host:&mut dyn ServerHost,entity:EntityRef,kind:&str,target:EntityRef,distance2:f64){
         self.voice(host,entity,kind,Voice::Fight);
         if !is_boss(kind)&&kind!="annoying_villagers_nclr:blue_demon"{return}
         // Zombie templates can burn in sunlight; these story NPCs do not inherit that trait.
         if entity.fire_ticks(host).unwrap_or(0)>0{let _=entity.set_remaining_fire_ticks(host,0);}
-        if matches!(kind,"annoying_villagers_nclr:null"|"annoying_villagers_nclr:reaper_herobrine"|"annoying_villagers_nclr:blue_demon"|"annoying_villagers_nclr:glaive_herobrine"){return;} // dedicated persistent summon controllers
+        if matches!(kind,"annoying_villagers_nclr:null"|"annoying_villagers_nclr:reaper_herobrine"|"annoying_villagers_nclr:blue_demon"|"annoying_villagers_nclr:glaive_herobrine"|"annoying_villagers_nclr:sledgehammer_herobrine"){return;} // dedicated persistent summon and elite controllers
         // Distant targets must not consume the nearby electric-field cooldown.
         if !skill_range_ready(kind,distance2)||!safe_target(host,target)||super::friends(host,entity,target){return}
         let (Some(owner_uuid),Some(target_uuid))=(entity.known_uuid(host),target.known_uuid(host))else{return};
@@ -233,7 +266,7 @@ impl Skills{
             if s.boss_cd.get(&owner_uuid).is_some_and(|t|*t>now){false}
             else{
                 if s.boss_cd.len()>512{s.boss_cd.retain(|_,v|*v>now);}
-                s.boss_cd.insert(owner_uuid,now+if kind=="annoying_villagers_nclr:sledgehammer_herobrine"{1200}else{barrage_cooldown(kind,now,entity.id())});true
+                s.boss_cd.insert(owner_uuid,now+barrage_cooldown(kind,now,entity.id()));true
             }
         }else{false};
         if !admitted{return}
@@ -243,8 +276,6 @@ impl Skills{
                 else{let next=s.tick+1;s.barrages.push(Barrage{owner:entity.id(),owner_uuid,target:target.id(),target_uuid,next,left:duration,interval,volleys});true}
             }else{false};
             if admitted{let _=super::dialogue::play(host,entity,"shadow_herobrine_say_obsidian_machine_gun",true);}else if let Ok(mut s)=self.state.lock(){let next=s.tick+20;s.boss_cd.insert(owner_uuid,next);}
-        }else if kind=="annoying_villagers_nclr:sledgehammer_herobrine"&&distance2<=256.0{
-            let _=self.start_wave(host,entity);
         }else if kind=="annoying_villagers_nclr:aegis_herobrine"{super::story::effect(host,entity,"minecraft:resistance",35,0);
         }
 
@@ -338,4 +369,11 @@ mod cooldown_range_tests {
         assert!(!skill_range_ready("annoying_villagers_nclr:herobrine_greg",64.0));
         assert!(skill_range_ready("annoying_villagers_nclr:herobrine_greg",64.01));
     }
+}
+
+#[test]fn source_sledge_wave_boundaries_and_ring_coordinates(){
+ assert_eq!(sledge_wave_amp(0.,0.,4.),Some(5));assert_eq!(sledge_wave_amp(4.,0.,4.),Some(4));assert_eq!(sledge_wave_amp(4.,4.,8.),None);
+ assert_eq!(sledge_wave_amp(8.,4.,8.),Some(3));assert_eq!(sledge_wave_amp(12.,8.,12.),Some(1));assert_eq!(sledge_wave_amp(16.,12.,16.),Some(0));
+ assert_eq!(sledge_wave_amp(16.01,12.,16.),None);assert_eq!(sledge_wave_amp(f64::NAN,0.,4.),None);
+ let p=sledge_wave_points([10.,64.,20.],0.,4.,18);assert_eq!(p.len(),18);assert_eq!(p[0],[10.,64.4,24.]);assert!(p.iter().all(|v|((v[0]-10.).hypot(v[2]-20.)-4.).abs()<1e-8));
 }

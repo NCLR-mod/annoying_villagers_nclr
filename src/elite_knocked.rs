@@ -63,7 +63,7 @@ fn rewards(h:&mut dyn ServerHost,e:EntityRef,r:usize){
  if r==2{drop(h,e,"annoying_villagers_nclr:demoniac_voltage_reaver_hilt",1);}
  else if has(h,e,HELD){if let Some(l)=h.living(e){if let Some(s)=l.equipment(h,EquipmentSlot::OffHand).filter(|s|s.item().id(h)==WEAPONS[r]){if l.set_equipment(h,EquipmentSlot::OffHand,None).ok()==Some(true){let mut s=s;super::combat_loot::wear_stack(h,Some(e),KNOCKED,&mut s);let _=e.spawn_at_location(h,s,0.1);}}}}else{drop(h,e,WEAPONS[r],1);}
 }
-#[derive(Clone,Copy)]struct Bite{start:u64,series:usize,offset:usize}
+#[derive(Clone,Copy)]struct Bite{start:u64,series:usize,offset:usize,clip:Option<u16>}
 #[derive(Default)]struct State{bodies:HashMap<u32,u128>,wardens:HashMap<u32,u128>,guards:HashMap<u32,u128>,combos:HashMap<u128,Bite>,queue:VecDeque<u32>}
 #[derive(Default)]pub struct EliteKnocked{state:Mutex<State>,spark:Mutex<Option<ParticleKey>>}
 // Actual source SpecialAnimationSpecs frame/3 hit windows, flattened
@@ -98,7 +98,7 @@ impl EliteKnocked{
   let (Some(l),Some(at),Some(old))=(e.level(h),e.position(h),h.living(e))else{return};if !l.is_loaded(h,at.map(|v|v.floor()as i32))||!e.add_tag(h,MADE){return}
   let Some(body)=l.spawn_mob(h,KNOCKED,at,SpawnReason::Conversion)else{return};
   if !update(h,body,FROM,r as i64)||!update(h,body,AGE,0){let _=body.discard(h);return}let Some(u)=body.uuid(h)else{let _=body.discard(h);return};
-  self.observe(h,body);let _=body.set_custom_name(h,Some(Text::literal("倒地精英 HIM")));let _=body.set_custom_name_visible(h,true);
+  self.observe(h,body);let _=body.set_custom_name(h,Some(Text::literal("鍊掑湴绮捐嫳 HIM")));let _=body.set_custom_name_visible(h,true);
   if let Some(g)=uuid_tag(h,e,GREG_OWNER){let _=bind(h,body,GREG,g);super::invasion::replace_member(h,e,body);}
   // Delay the unique signature weapon instead of granting it immediately.
   // For the voltage reaver, the exact source instead releases three
@@ -151,11 +151,21 @@ impl EliteKnocked{
    if super::null_weapons::retired(h,owner){self.burrow(h,w,game);continue}
    let Some(e)=h.entity_by_uuid(EntityUuid(owner)).filter(|e|e.is_alive(h)==Some(true)&&super::kind_of(h,*e).as_deref()==Some(KNOCKED))else{continue};
    if e.level(h)!=Some(l){continue}let Some(q)=e.position(h)else{continue};let dx=q[0]-p[0];let dz=q[2]-p[2];let d=dx.hypot(dz);let _=w.set_rotation(h,(-dx.atan2(dz)).to_degrees()as f32,0.);
-   if super::dist2(p,q)>12.25{if d<=24.{let _=w.set_velocity(h,[dx/d.max(0.1)*0.22,0.,dz/d.max(0.1)*0.22]);}continue}
-   let _=w.set_velocity(h,[0.;3]);let action=self.state.lock().ok().and_then(|s|s.combos.get(&u).copied()).unwrap_or_else(||Bite{start:now,series:choose(l.with_random(h,|r|r.next_int_bound(120).unwrap_or(0)as u32).unwrap_or(0)),offset:0});
-   let mut action=action;let (times,duration,_)=SERIES[action.series];let elapsed=now.saturating_sub(action.start);if elapsed>=u64::from(duration)+10{action=Bite{start:now,series:choose(l.with_random(h,|r|r.next_int_bound(120).unwrap_or(0)as u32).unwrap_or(0)),offset:0};}
+   if super::dist2(p,q)>12.25{let clear=self.state.lock().ok().and_then(|mut s|s.combos.get_mut(&u).and_then(|a|a.clip.take())).is_some();if clear{super::poses::send(h,w,super::poses::CLEAR);}if d<=24.{let _=w.set_velocity(h,[dx/d.max(0.1)*0.22,0.,dz/d.max(0.1)*0.22]);}continue}
+   let _=w.set_velocity(h,[0.;3]);let action=self.state.lock().ok().and_then(|s|s.combos.get(&u).copied()).unwrap_or_else(||Bite{start:now,series:choose(l.with_random(h,|r|r.next_int_bound(120).unwrap_or(0)as u32).unwrap_or(0)),offset:0,clip:None});
+   let mut action=action;let (times,duration,_)=SERIES[action.series];let elapsed=now.saturating_sub(action.start);if elapsed>=u64::from(duration)+10{action=Bite{start:now,series:choose(l.with_random(h,|r|r.next_int_bound(120).unwrap_or(0)as u32).unwrap_or(0)),offset:0,clip:None};}
    else if action.offset<times.len()&&elapsed>=u64::from(times[action.offset]){
-    let count=number(h,e,BITE).unwrap_or(0).min(10)+1;if update(h,e,BITE,count){action.offset+=1;if let Some(pose)=super::poses::elite_bite_pose(count){super::poses::send(h,e,pose);}super::poses::send(h,w,super::poses::WARDEN_BITE);let _=w.play_sound(h,"minecraft:entity.generic.eat",1.,1.);if let Some(k)=self.spark.lock().ok().and_then(|k|*k){let _=l.send_particles(h,&ParticleOptions::simple(k),None,[q[0],q[1]+1.,q[2]],[0.4;3],0.07,10);}if count>=10&&(has(h,e,CONSUMED)||e.add_tag(h,CONSUMED)){self.retire(h,e);let _=e.discard(h);self.burrow(h,w,game);}}
+    let count=number(h,e,BITE).unwrap_or(0).min(10)+1;if update(h,e,BITE,count){action.offset+=1;if let Some(pose)=super::poses::elite_bite_pose(count){super::poses::send(h,e,pose);}let _=w.play_sound(h,"minecraft:entity.generic.eat",1.,1.);if let Some(k)=self.spark.lock().ok().and_then(|k|*k){let _=l.send_particles(h,&ParticleOptions::simple(k),None,[q[0],q[1]+1.,q[2]],[0.4;3],0.07,10);}if count>=10&&(has(h,e,CONSUMED)||e.add_tag(h,CONSUMED)){self.retire(h,e);let _=e.discard(h);self.burrow(h,w,game);}}
+   }
+   // The original actor clips share the existing bite-series clock.
+   // Do not replay bite swing on every contact; use the current source clip.
+   if number(h,w,BURROW).is_none(){
+    let frame=super::rig_warden::series_frame(action.series,now.saturating_sub(action.start));
+    match frame {
+     Some((code,elapsed)) if action.clip!=Some(code)=>{super::poses::send_warden_frame(h,w,code,elapsed);action.clip=Some(code);}
+     None if action.clip.take().is_some()=>{super::poses::send(h,w,super::poses::CLEAR);}
+     _=>{}
+    }
    }
    if let Ok(mut s)=self.state.lock(){s.combos.insert(u,action);}
   }

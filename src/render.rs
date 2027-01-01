@@ -295,7 +295,7 @@ impl EntityRenderStateModifier for EquipmentCapture {
         if let Some((a,_))=action{if (super::poses::SAUCE_BBQ..=super::poses::SAUCE_ONION).contains(&a){values.set("av_sauce_role".to_owned(),Tag::Int(i32::from(a-super::poses::SAUCE_BBQ)));}}
         if let Some((super::poses::NULL_SPIN,t))=action{values.set("av_null_spin".to_owned(),Tag::Int(t));}
         if let Some((super::poses::NULL_STRIKE,t))=action{values.set("av_null_strike".to_owned(),Tag::Int(t));}
-        if let Some((a,t))=action.filter(|(a,_)|(super::poses::BLUE_THROW_MAIN..=super::poses::STUN_FLINCH).contains(a)){
+        if let Some((a,t))=action.filter(|(a,_)|(super::poses::BLUE_THROW_MAIN..=super::poses::STUN_FLINCH).contains(a)||super::rig_warden::visual_action(&kind,*a)){
             values.set("av_blue_pose".to_owned(),Tag::Int(i32::from(a)));
             values.set("av_blue_pose_tick".to_owned(),Tag::Int(t));
             // Original weapon remains in inventory; only hide the released
@@ -987,29 +987,12 @@ mod armor_uv_tests {
     }
 }
 
-// Fixed SDK does not admit a Warden entity template. Render the actual
-// custom NoAI entity with a separate articulated sculk-block silhouette,
-// using only built-in texture sprites and independent geometrical choices.
+// Original source Warden model and exact attack tracks use the native
+// vanilla Warden atlas. The separate custom entity remains server-owned.
 struct AvWardenRenderer;
 impl EntityRenderer for AvWardenRenderer{
  fn submit(&self,e:&EntityRenderState,d:&mut dyn BlockEntityDrawContext)->Result<(),String>{
-  let Some(l)=e.living else{return Ok(())};let blue=match e.values.get("av_blue_pose"){Some(Tag::Int(v))=>u16::try_from(*v).unwrap_or(0),_=>0};let t=match e.values.get("av_blue_pose_tick"){Some(Tag::Int(v))=>*v as f32,_=>0.};let size=(l.scale*l.age_scale).clamp(0.1,5.);
-  let tint=if l.has_red_overlay{0xff7777}else{0xffffff};
-  let cube=|d:&mut dyn BlockEntityDrawContext,a:[f32;3],b:[f32;3],tex:&str,color:u32|d.cube(a,b,std::array::from_fn(|_|Some(CubeFace::new(tex))),color);
-  let dark="minecraft:block/sculk";let rib="minecraft:block/sculk_catalyst_side";let pale="minecraft:block/sculk_sensor_top";
-  d.push();d.rotate_about([0.,1.,0.],-l.body_rot,[0.;3]);d.scale([size;3]);if blue==super::poses::WARDEN_BURROW{d.translate([0.,-2.9*(t/101.).clamp(0.,1.).powf(1.5),0.]);}
-  let bite=if blue==super::poses::WARDEN_BITE{(t/24.*std::f32::consts::PI).sin().max(0.)}else{0.};
-  cube(d,[-10.,14.,-6.],[10.,35.,6.],dark,tint);
-  // Open ribs and visible cyan heart, distinct from a humanoid zombie.
-  for y in [18.,23.,28.] {cube(d,[-9.,y,4.],[9.,y+2.,7.],rib,tint);}
-  d.unlit(true);cube(d,[-3.,22.,6.],[3.,27.,7.2], "minecraft:block/sea_lantern",0x53d9d8);d.unlit(false);
-  d.push();d.rotate_about([0.,1.,0.],head_yaw(l.y_rot),[0.,2.14,0.]);d.rotate_about([1.,0.,0.],l.x_rot-bite*12.,[0.,2.14,0.]);cube(d,[-8.,34.,-7.],[8.,43.,7.],dark,tint);
-  for s in [-1.,1.]{let x=s*9.;d.push();d.rotate_about([0.,0.,1.],s*(15.+(e.age*0.15).sin()*6.),[x/16.,2.45,0.]);cube(d,[x-2.,38.,-2.],[x+2.,47.,2.],pale,tint);d.pop();}
-  d.pop();
-  let step=(l.walk_animation_pos*0.6662).cos()*l.walk_animation_speed.clamp(0.,1.)*28.;
-  for s in [-1.,1.]{d.push();d.rotate_about([1.,0.,0.],step*s,[s*0.29,0.95,0.]);let x=s*4.6;cube(d,[x-3.6,0.,-3.8],[x+3.6,15.,3.8],dark,tint);d.pop();
-   d.push();d.rotate_about([1.,0.,0.],if matches!(e.values.get("av_guard"),Some(Tag::Int(1))){-70.}else{-step*s*0.5-bite*95.},[s*0.74,2.04,0.]);let x=s*13.;cube(d,[x-4.,12.,-4.],[x+4.,34.,4.],dark,tint);cube(d,[x-4.3,10.,-4.3],[x+4.3,14.,4.3],rib,tint);d.pop();}
-  d.pop();Ok(())
+  super::rig_warden::render(e,d)
  }
 }
 

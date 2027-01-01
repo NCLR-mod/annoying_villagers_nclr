@@ -3,6 +3,7 @@ mod hook_gun;
 mod fracture_fx;
 mod rig_hitbox;
 mod rig_pose;
+mod rig_warden;
 mod npc_combo;
 mod rig_combo;
 mod rig_legendary;

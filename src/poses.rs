@@ -107,6 +107,7 @@ struct ClientFrame{stamp:Option<Stamp>,dimension:u64,action:u16,start:i64,receiv
 pub struct Poses(Mutex<HashMap<u32,ClientFrame>>);
 
 fn duration(action:u16)->Option<i64>{
+    if let Some(t)=super::rig_warden::duration(action){return Some(i64::from(t))}
     if let Some(spec)=super::rig_combo::by_code(action){return Some(i64::from(spec.duration));}
     Some(match action{
         EAT=>32,BOW_RELEASE_MAIN|BOW_RELEASE_OFF=>2,BOW_MAIN|BOW_OFF=>22,NULL_SPIN=>100,NULL_STRIKE=>14,
@@ -279,6 +280,9 @@ fn publish_initial(host:&mut dyn ServerHost,p:PlayerRef,packet:Packet)->Option<b
 /// cosmetic guard pose is low priority: it must not hide a source attack,
 /// rod cast, stun, transformation or other authored move mid-contact.
 pub fn send(host:&mut dyn ServerHost,e:EntityRef,action:u16){send_elapsed(host,e,action,0,false);}
+pub fn send_warden_frame(host:&mut dyn ServerHost,e:EntityRef,action:u16,elapsed:i64){
+ if super::rig_warden::duration(action).is_some(){send_elapsed(host,e,action,elapsed,true);}
+}
 /// Restore a saved ceremony's current source frame without restarting it every
 /// twenty ticks. A tiny two-tick scheduling tolerance avoids periodic packets.
 pub fn send_blue_phase(host:&mut dyn ServerHost,e:EntityRef,action:u16,elapsed:i64){
@@ -460,7 +464,7 @@ pub fn sync_server(host:&mut dyn ServerHost,tick:u64){
  assert!(accept_frame(Some(frame),stale,104,9).is_none());
  let mount=Packet{action:super::rig_combo::MOUNT_ATTACK,..p};
  assert_eq!(decode(&encode(mount).unwrap()).unwrap(),mount);
- let invalid=Packet{action:301,..p};
+ let invalid=Packet{action:311,..p};
  assert!(decode(&encode(invalid).unwrap()).is_none());
 }
 
@@ -492,4 +496,13 @@ pub fn sync_server(host:&mut dyn ServerHost,tick:u64){
   assert_eq!(decode(&encode(p).unwrap()),Some(p));assert_eq!(old_wire(p,Wire::V2).action,CLEAR);
  }
  assert_eq!(elite_bite_pose(0),None);assert_eq!(elite_bite_pose(11),None);
+}
+
+#[test]fn warden_original_v3_series_packets_keep_legacy_clear(){
+ for action in 301..=310{
+  let total=duration(action).unwrap();
+  let p=Packet{id:19,action,stamp:Some(Stamp{uuid:31,dimension:42,seq:3,elapsed:(total-1) as u16}),wire:Wire::V3};
+  assert_eq!(decode(&encode(p).unwrap()),Some(p));assert_eq!(old_wire(p,Wire::V2).action,CLEAR);assert_eq!(old_wire(p,Wire::Legacy).action,CLEAR);
+  assert_eq!(active(100,100+total-1,action),Some((action,(total-1) as i32)));assert!(active(100,100+total,action).is_none());
+ }
 }

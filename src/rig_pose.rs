@@ -116,7 +116,9 @@ const MOUNT:PoseTable=PoseTable(include_bytes!("rig_mount_data.bin"));
 const FIST_EXTRA:PoseTable=PoseTable(include_bytes!("rig_fist_extra_data.bin"));
 const STAFF_ULT:PoseTable=PoseTable(include_bytes!("rig_staff_ult_data.bin"));
 const SICKLE_ULT:PoseTable=PoseTable(include_bytes!("rig_sickle_ult_data.bin"));
+const GLAIVE_ULT:PoseTable=PoseTable(include_bytes!("rig_glaive_ult_data.bin"));
 fn combat_table(code:u16)->Option<(&'static PoseTable,u8)>{
+ if super::rig_combo::glaive_ult(code){return Some((&GLAIVE_ULT,u8::try_from(code-311).ok()?))}
  if code==super::rig_combo::MOUNT_ATTACK{return Some((&MOUNT,1))}
  if code==super::rig_combo::DUAL_OBSIDIAN_EXTRA{return Some((&OBSIDIAN_SPECIAL,4))}
  if (291..=294).contains(&code){return Some((&OBSIDIAN_ULTIMATE,u8::try_from(code-290).ok()?))}
@@ -706,4 +708,15 @@ pub fn closing_distance(code:u16,end:u8)->f64{
   assert_eq!(sample(code,26.).unwrap().get(Anchor::Body).rot,rig.get(Anchor::Body).rot);
   last=rig.get(Anchor::Body).rot;
  }
+}
+
+#[test]fn glaive_original_ultimate_clips_sample_full_duration(){
+ for (code,duration) in [(super::rig_combo::GLAIVE_ULT,49),(super::rig_combo::GLAIVE_EXTRA_ULT,54)]{
+  let first=sample(code,0.).unwrap();let mut moved=false;
+  for tick in 0..=duration{let frame=sample(code,tick as f32).unwrap();for anchor in ANCHORS{
+   let a=frame.get(anchor);assert!(a.pos.iter().chain(a.rot.iter()).all(|v|v.is_finite()));
+   moved|=a.pos!=first.get(anchor).pos||a.rot!=first.get(anchor).rot;
+  }}assert!(moved);
+ }
+ assert!(sample(314,0.).is_none());
 }

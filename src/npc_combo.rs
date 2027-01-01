@@ -39,6 +39,11 @@ impl State{
   let bit=1u128.checked_shl(age.try_into().ok()?)?;
   if self.slam_frames&bit!=0{return None}self.slam_frames|=bit;Some(offset)
  }
+ fn claim_glaive_slice(&mut self,age:u64)->bool{
+  if !rig_combo::glaive_role(&self.kind,&self.sig.main,self.sig.style)||!rig_combo::glaive_slice_hook(self.spec.code,age){return false}
+  let bit=1u128<<age;if self.slam_frames&bit!=0{return false}
+  self.slam_frames|=bit;true
+ }
  fn claim_black_fire(&mut self,age:u64)->bool{
   if !rig_combo::black_fire_hook(self.spec.code,age)||self.slam_frames&(1u128<<age)!=0{return false}
   self.slam_frames|=1u128<<age;true
@@ -334,7 +339,27 @@ impl Combos{
   if rig_combo::woopie_ult(code){let direction=motion_direction(h,o,t);start_woopie_wind(h,o,code,direction);}
   true
  }
- pub fn tick(&self,h:&mut dyn ServerHost,now:u64,legendary_fx:&super::rig_legendary::Fx,legendary:&super::legendary::Legendary,earth:&super::earth::Earth,stun:&super::rig_stun::Stuns,arsenal:&super::arsenal::Arsenal,ranged:&super::ranged_npc::RangedNpc,viewer:&super::inventory_viewer::Viewer,black_fire:&super::black_fire::BlackFire,obsidian:&super::obsidian_blocks::ObsidianBlocks,blocked:impl Fn(&dyn ServerHost,EntityRef)->bool){
+ // Reuse the existing skill's range and cooldown admission, but start an
+ // actual source animation and scoped immunity instead of shooting instantly.
+ pub fn begin_glaive_ultimate(&self,h:&mut dyn ServerHost,o:EntityRef,t:EntityRef,now:u64,damage:f32,code:u16)->bool{
+  let Some(kind)=super::kind_of(h,o)else{return false};
+  if !rig_combo::glaive_ult(code)||!target_valid(h,o,t)||!visible_within(h,o,t,16.)||!damage.is_finite()||damage<=0.{return false}
+  let (Some(owner),Some(target),Some(sig),Some(spec))=(o.known_uuid(h),t.known_uuid(h),signature(h,o,&kind),rig_combo::by_code(code))else{return false};
+  if !rig_combo::glaive_role(&kind,&sig.main,sig.style)||o.is_passenger(h)!=Some(false)||o.vehicle(h).is_some()||h.mob(o).is_none_or(|m|m.no_ai(h)!=Some(false))||super::boss_phase::form(h,o)==1{return false}
+  {
+   let Ok(mut map)=self.states.lock()else{return false};
+   if map.get(&o.id()).is_some_and(|s|s.active&&s.owner==owner)||map.values().filter(|v|v.active).count()>=MAX_ACTIVE{return false}
+   if map.len()>=MAX_STATES{map.retain(|_,v|v.active||now.saturating_sub(v.last)<1200);}
+   if map.len()>=MAX_STATES&&!map.contains_key(&o.id()){return false}
+   let index=map.get(&o.id()).filter(|s|s.owner==owner&&s.sig==sig).map_or(0,|s|s.next_index);
+   map.insert(o.id(),State{owner,mount:None,target_id:t.id(),target,kind:kind.clone(),sig,spec,start:now,chain:NORMALS_PER_CHAIN,next_index:index,attempted:0,visual:0,slam_frames:0,obsidian_frames:0,active:true,last:now,damage,forward:motion_direction(h,o,t),vertical_origin:None,trail:[None;2],hit_targets:std::array::from_fn(|_|Vec::new()),last_ult:now});
+  }
+  self.protection.begin(h,o,&kind,code,now);
+  if !self.protection.has(o.id()){self.protection.stop(h,o);self.forget_entity(o.id());return false}
+  if let Ok(mut ids)=self.active_ids.lock(){ids.insert(o.id());}
+  start_pose(h,o,t,spec);true
+ }
+ pub fn tick(&self,h:&mut dyn ServerHost,now:u64,legendary_fx:&super::rig_legendary::Fx,legendary:&super::legendary::Legendary,earth:&super::earth::Earth,stun:&super::rig_stun::Stuns,arsenal:&super::arsenal::Arsenal,ranged:&super::ranged_npc::RangedNpc,viewer:&super::inventory_viewer::Viewer,black_fire:&super::black_fire::BlackFire,obsidian:&super::obsidian_blocks::ObsidianBlocks,vacuum:&super::vacuum_slice::Vacuum,blocked:impl Fn(&dyn ServerHost,EntityRef)->bool){
   let mut map=self.states.lock().map(|mut q|std::mem::take(&mut *q)).unwrap_or_default();
   let mut trail_budget=12usize;let mut sweep_budget=24usize;let mut attract_budget=64usize;
   map.retain(|id,s|{
@@ -365,6 +390,11 @@ impl Combos{
    }
    if let Some(hook)=s.claim_obsidian(age){obsidian.fist(h,o,t,&s.sig.main,s.spec.code,at,facing,scale,hook,now,legendary_fx);}
    if s.spec.code==rig_combo::NULL_JUMP&&matches!(age,1|7|9|10|11){let bit=1u128<<age;if s.slam_frames&bit==0{s.slam_frames|=bit;legendary_fx.null_jump_hook(h,o,age);}}
+   if s.claim_glaive_slice(age){
+    // Source EnderGlaiveItem uses the current native owner look and bounding
+    // box center; the existing real vacuum entity preserves enchantments.
+    if vacuum.shoot(h,o,None){let _=o.play_sound(h,"annoying_villagers_nclr:blade_clash",0.7,1.);}
+   }
    if s.claim_black_fire(age){
     // Claim once even if native spawn is refused. Sample the source
     // weapon anchor rather than the player's generic eye/hand offset.
@@ -562,7 +592,7 @@ impl Combos{
    }else if s.finished(now){
     if super::rig_legendary::invulnerable(s.spec.code){self.protection.stop(h,o);}
     let roll=((s.owner as u64).wrapping_mul(1103515245)^now.wrapping_mul(2654435761))%100;
-    if s.mount.is_none()&&!rig_combo::dodge(s.spec.code)&&s.chain==NORMALS_PER_CHAIN&&in_reach(h,o,t,s.sig.style)
+    if s.mount.is_none()&&!rig_combo::glaive_ult(s.spec.code)&&!rig_combo::dodge(s.spec.code)&&s.chain==NORMALS_PER_CHAIN&&in_reach(h,o,t,s.sig.style)
       &&let Some(code)=if rig_combo::null_role(&s.kind){null_evade_code(roll)}else{evade_code(roll)}{
        s.spec=rig_combo::by_code(code).unwrap();s.start=now;s.attempted=0;s.visual=0;s.slam_frames=0;s.obsidian_frames=0;s.vertical_origin=None;s.forward=motion_direction(h,o,t);s.trail=[None;2];s.hit_targets=std::array::from_fn(|_|Vec::new());
        start_pose(h,o,t,s.spec);
@@ -902,4 +932,23 @@ mod tests{
  let mut s=State{owner:1,mount:Some((7,18)),target_id:2,target:3,kind:"npc".into(),sig:Signature{main:"minecraft:iron_sword".into(),off:String::new(),style:Style::Sword},spec,start:100,chain:0,next_index:1,attempted:0,visual:0,slam_frames:0,obsidian_frames:0,active:true,last:100,damage:5.,forward:[0.,1.],vertical_origin:None,trail:[None;2],hit_targets:std::array::from_fn(|_|Vec::new()),last_ult:0};
  assert!(!s.window_open(0,101));assert!(s.window_open(0,102));s.attempted=1;assert!(!s.window_open(0,103));
  assert!(!s.chain_ready(112));assert!(s.finished(112));
+}
+
+#[cfg(test)]
+#[test]fn glaive_source_ultimates_have_separate_exact_windows_and_hook(){
+ let role="annoying_villagers_nclr:glaive_herobrine";
+ let main="annoying_villagers_nclr:ender_glaive";
+ for (code,duration,start,end,hook) in [(rig_combo::GLAIVE_ULT,49,17,22,23),(rig_combo::GLAIVE_EXTRA_ULT,54,23,26,27)]{
+  let spec=rig_combo::by_code(code).unwrap();
+  assert_eq!(spec.duration,duration);assert_eq!(spec.windows.len(),1);
+  assert_eq!((spec.start(),spec.release(),spec.windows[0].hands),(start,end,rig_combo::RIGHT));
+  assert_eq!(rig_combo::damage_multiplier(code),2.);
+  assert_eq!(rig_combo::critical_chance(code),0.7);
+  assert!(super::rig_legendary::invulnerable(code));
+  let mut s=State{owner:1,mount:None,target_id:2,target:3,kind:role.into(),sig:Signature{main:main.into(),off:String::new(),style:Style::Spear},spec,start:100,chain:NORMALS_PER_CHAIN,next_index:0,attempted:0,visual:0,slam_frames:0,obsidian_frames:0,active:true,last:100,damage:5.,forward:[0.,1.],vertical_origin:None,trail:[None;2],hit_targets:std::array::from_fn(|_|Vec::new()),last_ult:100};
+  assert!(!s.chain_ready(100+u64::from(end)));
+  assert!(!s.claim_glaive_slice(hook-1));assert!(s.claim_glaive_slice(hook));assert!(!s.claim_glaive_slice(hook));assert!(!s.claim_glaive_slice(hook+1));
+  s.slam_frames=0;s.sig.main="annoying_villagers_nclr:diamond_spear".into();assert!(!s.claim_glaive_slice(hook));
+  assert!(!s.finished(100+u64::from(duration)-1));assert!(s.finished(100+u64::from(duration)));
+ }
 }

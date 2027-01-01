@@ -7,7 +7,7 @@ const NS:&str="annoying_villagers_nclr";
 const PAYLOAD:&str="annoying_villagers_nclr:legendary_afterimage_v1";
 const LIMIT:usize=64;
 const LIFE:i64=20;
-pub fn invulnerable(code:u16)->bool{matches!(code,62|159|210|211|233|249|super::rig_combo::NULL_JUMP|super::rig_combo::WOOPIE_FLY)||super::rig_combo::obsidian_ultimate(code)}
+pub fn invulnerable(code:u16)->bool{matches!(code,62|159|210|211|233|249|super::rig_combo::NULL_JUMP|super::rig_combo::WOOPIE_FLY)||super::rig_combo::obsidian_ultimate(code)||super::rig_combo::glaive_ult(code)}
 pub fn ghost_frame(code:u16,age:u64)->bool{
  match code{210=>matches!(age,3|5|7|9|11),211=>matches!(age,3|5|7|9|11|13|15|17),super::rig_combo::HACKER_ULT=>matches!(age,0|7|17|27|37),_=>false}
 }

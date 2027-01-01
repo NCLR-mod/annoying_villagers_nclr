@@ -212,12 +212,28 @@ impl Skills{
         let Some(uuid)=entity.known_uuid(host)else{return false};
         self.state.lock().is_ok_and(|s|s.barrages.iter().any(|b|b.owner_uuid==uuid&&b.volleys>1&&b.left>0))
     }
+    pub fn glaive_ultimate(&self,host:&mut dyn ServerHost,entity:EntityRef,target:EntityRef,distance2:f64,now:u64,damage:f32,combos:&super::npc_combo::Combos)->bool{
+        if !skill_range_ready("annoying_villagers_nclr:glaive_herobrine",distance2){return false}
+        let Some(owner)=entity.known_uuid(host)else{return false};
+        if !self.state.lock().is_ok_and(|s|s.boss_cd.get(&owner).is_none_or(|&until|until<=now)){return false}
+        // Half-and-half source goal animation choice. Keep existing NCLR
+        // ability admission (4–16 blocks/600 ticks); full temporary form
+        // action accounting is a separate mechanism, not the healing ritual.
+        let Some(code)=entity.level(host).and_then(|l|l.with_random(host,|r|if r.next_float()<0.5{super::rig_combo::GLAIVE_ULT}else{super::rig_combo::GLAIVE_EXTRA_ULT}))else{return false};
+        if !combos.begin_glaive_ultimate(host,entity,target,now,damage,code){return false}
+        if let Ok(mut s)=self.state.lock(){
+            if s.boss_cd.len()>512{s.boss_cd.retain(|_,v|*v>now);}
+            s.boss_cd.insert(owner,now.saturating_add(600));
+        }
+        self.voice(host,entity,"annoying_villagers_nclr:glaive_herobrine",Voice::Fight);
+        true
+    }
     pub fn combat(&self,host:&mut dyn ServerHost,entity:EntityRef,kind:&str,target:EntityRef,distance2:f64){
         self.voice(host,entity,kind,Voice::Fight);
         if !is_boss(kind)&&kind!="annoying_villagers_nclr:blue_demon"{return}
         // Zombie templates can burn in sunlight; these story NPCs do not inherit that trait.
         if entity.fire_ticks(host).unwrap_or(0)>0{let _=entity.set_remaining_fire_ticks(host,0);}
-        if matches!(kind,"annoying_villagers_nclr:null"|"annoying_villagers_nclr:reaper_herobrine"|"annoying_villagers_nclr:blue_demon"){return;} // dedicated persistent summon controllers
+        if matches!(kind,"annoying_villagers_nclr:null"|"annoying_villagers_nclr:reaper_herobrine"|"annoying_villagers_nclr:blue_demon"|"annoying_villagers_nclr:glaive_herobrine"){return;} // dedicated persistent summon controllers
         // Distant targets must not consume the nearby electric-field cooldown.
         if !skill_range_ready(kind,distance2)||!safe_target(host,target)||super::friends(host,entity,target){return}
         let (Some(owner_uuid),Some(target_uuid))=(entity.known_uuid(host),target.known_uuid(host))else{return};
@@ -226,7 +242,7 @@ impl Skills{
             if s.boss_cd.get(&owner_uuid).is_some_and(|t|*t>now){false}
             else{
                 if s.boss_cd.len()>512{s.boss_cd.retain(|_,v|*v>now);}
-                s.boss_cd.insert(owner_uuid,now+if kind=="annoying_villagers_nclr:glaive_herobrine"{600}else if kind=="annoying_villagers_nclr:sledgehammer_herobrine"{1200}else{barrage_cooldown(kind,now,entity.id())});true
+                s.boss_cd.insert(owner_uuid,now+if kind=="annoying_villagers_nclr:sledgehammer_herobrine"{1200}else{barrage_cooldown(kind,now,entity.id())});true
             }
         }else{false};
         if !admitted{return}
@@ -236,8 +252,6 @@ impl Skills{
                 else{let next=s.tick+1;s.barrages.push(Barrage{owner:entity.id(),owner_uuid,target:target.id(),target_uuid,next,left:duration,interval,volleys});true}
             }else{false};
             if admitted{let _=super::dialogue::play(host,entity,"shadow_herobrine_say_obsidian_machine_gun",true);}else if let Ok(mut s)=self.state.lock(){let next=s.tick+20;s.boss_cd.insert(owner_uuid,next);}
-        }else if kind=="annoying_villagers_nclr:glaive_herobrine"&&distance2>=16.0&&distance2<=256.0{
-            if self.vacuum.shoot(host,entity,Some(target)){sound(host,entity,"blade_clash",0.7);}
         }else if kind=="annoying_villagers_nclr:sledgehammer_herobrine"&&distance2<=256.0{
             let _=self.start_wave(host,entity);
         }else if kind=="annoying_villagers_nclr:aegis_herobrine"{super::story::effect(host,entity,"minecraft:resistance",35,0);

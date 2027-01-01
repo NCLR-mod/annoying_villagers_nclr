@@ -453,3 +453,18 @@ pub(crate) fn has_source_colliders(code:u16,i:usize)->bool{!data::colliders(code
  assert!(!contact(code,0,6.,pos,pos,facing,1.,bb));
  assert!(!contact(code,0,4.,pos,pos,facing,1.,[[8.,8.,8.],[9.,9.,9.]]));
 }
+
+#[test]fn glaive_ultimate_source_colliders_are_active_only_in_authored_window(){
+ let pos=[2.,64.,-4.];let dir=[0.,1.];
+ for (code,start,end) in [(312,17.,22.),(313,23.,26.)]{
+  let c=data::colliders(code,0);assert_eq!(c.len(),1);
+  assert_eq!(c[0].anchor,Anchor::RightTool);assert_eq!(c[0].half,[0.17,0.17,1.025]);
+  assert_eq!(c[0].center,[0.,0.,-0.95]);
+  let b=world_box(code,rig_pose::sample(code,start).unwrap(),&c[0],pos,dir,1.);
+  let target=[b.center.map(|v|v-0.05),b.center.map(|v|v+0.05)];
+  assert!(contact(code,0,start,pos,pos,dir,1.,target));
+  assert!(!contact(code,0,start-1.,pos,pos,dir,1.,target));
+  assert!(!contact(code,0,end,pos,pos,dir,1.,target));
+  assert!(data::colliders(code,1).is_empty());
+ }
+}

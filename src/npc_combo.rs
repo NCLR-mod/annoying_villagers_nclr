@@ -17,7 +17,7 @@ fn signature(h:&dyn Host,e:EntityRef,kind:&str)->Option<Signature>{
  let style=rig_combo::classify(&main,&off,kind);Some(Signature{main,off,style})
 }
 #[derive(Clone)]
-struct State{owner:u128,target_id:u32,target:u128,kind:String,sig:Signature,spec:Spec,start:u64,chain:u8,next_index:u8,attempted:u16,visual:u16,slam_frames:u128,obsidian_frames:u128,active:bool,last:u64,damage:f32,forward:[f64;2],vertical_origin:Option<f64>,trail:[Option<super::rig_pose::Edge>;2],hit_targets:[Vec<u128>;16],last_ult:u64}
+struct State{owner:u128,mount:Option<(u32,u128)>,target_id:u32,target:u128,kind:String,sig:Signature,spec:Spec,start:u64,chain:u8,next_index:u8,attempted:u16,visual:u16,slam_frames:u128,obsidian_frames:u128,active:bool,last:u64,damage:f32,forward:[f64;2],vertical_origin:Option<f64>,trail:[Option<super::rig_pose::Edge>;2],hit_targets:[Vec<u128>;16],last_ult:u64}
 impl State{
  fn claim_slam(&mut self,age:u64)->Option<super::rig_legendary::HeavySlam>{
   let hook=super::rig_legendary::heavy_slam_frame(self.spec.code,age)?;
@@ -45,7 +45,7 @@ impl State{
  }
  fn age(&self,now:u64)->u64{now.saturating_sub(self.start)}
  fn window_open(&self,i:usize,now:u64)->bool{let w=self.spec.windows[i];let age=self.age(now);(u64::from(w.start)..u64::from(w.end)).contains(&age)&&self.attempted&(1<<i)==0}
- fn chain_ready(&self,now:u64)->bool{self.chain<NORMALS_PER_CHAIN&&self.age(now)>=u64::from(if super::rig_legendary::invulnerable(self.spec.code){self.spec.duration}else{self.spec.release()})}
+ fn chain_ready(&self,now:u64)->bool{self.mount.is_none()&&self.chain<NORMALS_PER_CHAIN&&self.age(now)>=u64::from(if super::rig_legendary::invulnerable(self.spec.code){self.spec.duration}else{self.spec.release()})}
  fn finished(&self,now:u64)->bool{self.age(now)>=u64::from(self.spec.duration)}
  fn start_next(&mut self,now:u64){let seq=rig_combo::equipped_sequence(&self.kind,&self.sig.main,&self.sig.off,self.sig.style);self.spec=seq[self.next_index as usize%seq.len()];self.next_index=(self.spec.index+1)%seq.len()as u8;self.chain+=1;self.start=now;self.vertical_origin=None;self.attempted=0;self.visual=0;self.slam_frames=0;self.obsidian_frames=0;self.last=now;self.trail=[None;2];self.hit_targets=std::array::from_fn(|_|Vec::new());}
 }
@@ -90,8 +90,16 @@ fn pick_approach(kind:&str,main:&str,style:Style,gap:f64,roll:u64)->Option<Spec>
  if (roll%100<35||!covers(dash))&&covers(jump){Some(jump)}
  else if covers(dash){Some(dash)}else{None}
 }
+fn mount_identity(h:&dyn ServerHost,o:EntityRef)->Option<(u32,u128)>{
+ let m=super::villager_society::mount(h,o)?;
+ if o.is_passenger(h)!=Some(true)||m.level(h)!=o.level(h)||m.is_alive(h)!=Some(true)||h.mob(m).is_none_or(|m|m.no_ai(h)!=Some(false)){return None}
+ Some((m.id(),m.known_uuid(h)?))
+}
+fn same_mount(expected:Option<(u32,u128)>,actual:Option<(u32,u128)>,passenger:bool)->bool{
+ match expected{Some(id)=>passenger&&actual==Some(id),None=>!passenger}
+}
 fn target_valid(h:&dyn ServerHost,o:EntityRef,t:EntityRef)->bool{
- t.id()!=o.id()&&o.is_alive(h)==Some(true)&&t.is_alive(h)==Some(true)&&o.level(h)==t.level(h)&&super::skills::safe_target(h,t)&&!super::friends(h,o,t)&&h.living(t).is_some()
+ t.id()!=o.id()&&o.vehicle(h)!=Some(t)&&o.is_alive(h)==Some(true)&&t.is_alive(h)==Some(true)&&o.level(h)==t.level(h)&&super::skills::safe_target(h,t)&&!super::friends(h,o,t)&&h.living(t).is_some()
 }
 fn visible_within(h:&dyn ServerHost,o:EntityRef,t:EntityRef,range:f64)->bool{
  let (Some(l),Some(a),Some(b),Some(from))=(o.level(h),o.position(h),t.position(h),o.eye_position(h))else{return false};
@@ -214,9 +222,13 @@ fn start_woopie_wind(h:&mut dyn ServerHost,o:EntityRef,code:u16,forward:[f64;2])
  if code==rig_combo::WOOPIE_FLY{let _=o.set_velocity(h,[0.;3]);p[1]=at[1]+0.05;}
  super::woopie::wind(h,o,p);
 }
-fn evade_code(roll:u64)->Option<u16>{let r=roll%100;(r<15).then_some([178,180,182,183][(r%4)as usize])}
+fn evade_code(roll:u64)->Option<u16>{let r=roll%100;(r<15).then_some([179,178,181,180,182,183][(r%6)as usize])}
 fn null_evade_code(roll:u64)->Option<u16>{let r=roll%100;(r<15).then_some([180,181,182,183][(r%4)as usize])}
-fn start_pose(h:&mut dyn ServerHost,o:EntityRef,t:EntityRef,spec:Spec){face(h,o,t);if rig_combo::jump_on_start(spec.code)&&o.on_ground(h)==Some(true){if let Some(m)=h.mob(o){let _=m.jump(h);}}super::poses::send(h,o,spec.code);}
+fn face_mount(h:&mut dyn ServerHost,o:EntityRef,t:EntityRef){
+ face(h,o,t);
+ if let Some(vehicle)=super::villager_society::mount(h,o){if let Some(m)=h.mob(vehicle){m.stop(h);let _=m.set_target(h,None);if let Some(at)=t.position(h){let _=m.look_at(h,at);}}}
+}
+fn start_pose(h:&mut dyn ServerHost,o:EntityRef,t:EntityRef,spec:Spec){if spec.code==rig_combo::MOUNT_ATTACK{face_mount(h,o,t)}else{face(h,o,t)};if rig_combo::jump_on_start(spec.code)&&o.on_ground(h)==Some(true){if let Some(m)=h.mob(o){let _=m.jump(h);}}super::poses::send(h,o,spec.code);}
 impl Combos{
  /// Scoped real block contact: do not suppress the original mobAttack as a
  /// stray native melee swing while its owner is playing a combo.
@@ -252,6 +264,28 @@ impl Combos{
  pub fn begin(&self,h:&mut dyn ServerHost,o:EntityRef,t:EntityRef,kind:&str,now:u64,damage:f32)->bool{
   let (Some(owner),Some(target),Some(sig))=(o.known_uuid(h),t.known_uuid(h),signature(h,o,kind))else{return false};
   if !target_valid(h,o,t)||!damage.is_finite()||damage<=0.{return false}
+  let mount=mount_identity(h,o);
+  if o.is_passenger(h)==Some(true)&&mount.is_none(){return false}
+  if let Some(mount)=mount{
+   if !visible_within(h,o,t,2.8){return false}
+   let spec=rig_combo::by_code(rig_combo::MOUNT_ATTACK).unwrap();
+   if !predict(h,o,t,spec){return false}
+   {
+    let Ok(mut map)=self.states.lock()else{return false};
+    if let Some(s)=map.get(&o.id()).filter(|s|s.owner==owner){
+     if s.active{return s.mount==Some(mount)}
+     if now.saturating_sub(s.last)<8{return true}
+    }
+    if map.values().filter(|v|v.active).count()>=MAX_ACTIVE{return false}
+    if map.len()>=MAX_STATES{map.retain(|_,v|v.active||now.saturating_sub(v.last)<1200);}
+    if map.len()>=MAX_STATES&&!map.contains_key(&o.id()){return false}
+    let index=map.get(&o.id()).filter(|s|s.owner==owner&&s.sig==sig).map_or(0,|s|s.next_index);
+    let last_ult=map.get(&o.id()).filter(|s|s.owner==owner).map_or(0,|s|s.last_ult);
+    map.insert(o.id(),State{owner,mount:Some(mount),target_id:t.id(),target,kind:kind.into(),sig,spec,start:now,chain:0,next_index:index,attempted:0,visual:0,slam_frames:0,obsidian_frames:0,active:true,last:now,damage,forward:motion_direction(h,o,t),vertical_origin:None,trail:[None;2],hit_targets:std::array::from_fn(|_|Vec::new()),last_ult});
+   }
+   if let Ok(mut ids)=self.active_ids.lock(){ids.insert(o.id());}
+   start_pose(h,o,t,spec);return true
+  }
   let reach=rig_combo::reach(sig.style);
   let gap=match (o.position(h),t.position(h)){(Some(a),Some(b))=>(super::dist2(a,b).sqrt()-reach).max(0.),_=>return false};
   if !visible_within(h,o,t,reach+max_approach(kind,&sig)){return false}
@@ -271,7 +305,7 @@ impl Combos{
    let last_ult=map.get(&o.id()).filter(|s|s.owner==owner).map_or(0,|s|s.last_ult);
    let spec=if let Some(spec)=approach{spec}else{let Some(normal)=choose_normal(h,o,t,kind,&sig,index)else{return false};normal};
    let next_index=if approach.is_some(){index}else{(spec.index+1)%rig_combo::equipped_sequence(kind,&sig.main,&sig.off,sig.style).len()as u8};
-   map.insert(o.id(),State{owner,target_id:t.id(),target,kind:kind.into(),sig,spec,start:now,chain:1,next_index,attempted:0,visual:0,slam_frames:0,obsidian_frames:0,active:true,last:now,damage,forward:motion_direction(h,o,t),vertical_origin:o.position(h).map(|a|a[1]),trail:[None;2],hit_targets:std::array::from_fn(|_|Vec::new()),last_ult});
+   map.insert(o.id(),State{owner,mount:None,target_id:t.id(),target,kind:kind.into(),sig,spec,start:now,chain:1,next_index,attempted:0,visual:0,slam_frames:0,obsidian_frames:0,active:true,last:now,damage,forward:motion_direction(h,o,t),vertical_origin:o.position(h).map(|a|a[1]),trail:[None;2],hit_targets:std::array::from_fn(|_|Vec::new()),last_ult});
    spec
   };
   if let Ok(mut ids)=self.active_ids.lock(){ids.insert(o.id());}
@@ -289,7 +323,7 @@ impl Combos{
    if map.len()>=MAX_STATES{map.retain(|_,v|v.active||now.saturating_sub(v.last)<1200);}
    if map.len()>=MAX_STATES&&!map.contains_key(&o.id()){return false}
    let index=map.get(&o.id()).filter(|s|s.owner==owner&&s.sig==sig).map_or(0,|s|s.next_index);
-   map.insert(o.id(),State{owner,target_id:t.id(),target,kind:kind.into(),sig,spec,start:now,chain:NORMALS_PER_CHAIN,next_index:index,attempted:0,visual:0,slam_frames:0,obsidian_frames:0,active:true,last:now,damage,forward:motion_direction(h,o,t),vertical_origin:o.position(h).map(|a|a[1]),trail:[None;2],hit_targets:std::array::from_fn(|_|Vec::new()),last_ult:now});
+   map.insert(o.id(),State{owner,mount:None,target_id:t.id(),target,kind:kind.into(),sig,spec,start:now,chain:NORMALS_PER_CHAIN,next_index:index,attempted:0,visual:0,slam_frames:0,obsidian_frames:0,active:true,last:now,damage,forward:motion_direction(h,o,t),vertical_origin:o.position(h).map(|a|a[1]),trail:[None;2],hit_targets:std::array::from_fn(|_|Vec::new()),last_ult:now});
   }
   if super::rig_legendary::invulnerable(code){
    self.protection.begin(h,o,kind,code,now);
@@ -307,10 +341,10 @@ impl Combos{
    if !s.active{return now.saturating_sub(s.last)<1200}
    let Some(o)=h.entity(*id).filter(|e|e.known_uuid(h)==Some(s.owner)&&e.is_alive(h)==Some(true))else{self.protection.forget(*id);return false};
    let t=h.entity(s.target_id).filter(|e|e.known_uuid(h)==Some(s.target)&&target_valid(h,o,*e));
-   if blocked(h,o)||h.mob(o).is_none_or(|m|m.no_ai(h)==Some(true))||o.is_passenger(h)==Some(true)||signature(h,o,&s.kind).as_ref()!=Some(&s.sig)||t.is_none(){
+   if blocked(h,o)||h.mob(o).is_none_or(|m|m.no_ai(h)==Some(true))||!same_mount(s.mount,mount_identity(h,o),o.is_passenger(h)==Some(true))||signature(h,o,&s.kind).as_ref()!=Some(&s.sig)||t.is_none(){
     if super::rig_legendary::invulnerable(s.spec.code){self.protection.stop(h,o);}s.active=false;s.last=now;if !blocked(h,o)&&h.mob(o).is_some_and(|m|m.no_ai(h)==Some(false)){super::poses::send(h,o,super::poses::CLEAR);}return true
    }
-   let t=t.unwrap();face(h,o,t);
+   let t=t.unwrap();if s.mount.is_some(){face_mount(h,o,t)}else{face(h,o,t)};
    let old=o.position(h).unwrap_or([0.;3]);root_step(h,o,t,s.spec,s.age(now),s.forward,s.vertical_origin);
    if rig_combo::woopie_rush_motion(s.spec.code,s.age(now)){
     let n=s.forward[0].hypot(s.forward[1]);
@@ -374,7 +408,7 @@ impl Combos{
      let hand=if i==0{rig_combo::RIGHT}else{rig_combo::LEFT};
      let item=if i==0{&s.sig.main}else{&s.sig.off};
      let current=if !rig_combo::null_role(&s.kind)&&rig_combo::melee_item(item)&&!item.is_empty()&&!rig_combo::kick(s.spec.code)&&!rig_combo::dodge(s.spec.code){
-      super::rig_pose::blade_edge(s.spec.code,age as f32,i==1,s.sig.style,at,facing)
+      super::rig_pose::blade_edge(s.spec.code,age as f32,i==1,if s.mount.is_some(){Style::Basic}else{s.sig.style},at,facing)
      }else{None};
      let active=s.spec.windows.iter().any(|w|w.hands&hand!=0&&age>=u64::from(w.start)&&age<u64::from(w.end));
      if active&&age%2==0&&trail_budget>0{
@@ -528,7 +562,7 @@ impl Combos{
    }else if s.finished(now){
     if super::rig_legendary::invulnerable(s.spec.code){self.protection.stop(h,o);}
     let roll=((s.owner as u64).wrapping_mul(1103515245)^now.wrapping_mul(2654435761))%100;
-    if !rig_combo::dodge(s.spec.code)&&s.chain==NORMALS_PER_CHAIN&&in_reach(h,o,t,s.sig.style)
+    if s.mount.is_none()&&!rig_combo::dodge(s.spec.code)&&s.chain==NORMALS_PER_CHAIN&&in_reach(h,o,t,s.sig.style)
       &&let Some(code)=if rig_combo::null_role(&s.kind){null_evade_code(roll)}else{evade_code(roll)}{
        s.spec=rig_combo::by_code(code).unwrap();s.start=now;s.attempted=0;s.visual=0;s.slam_frames=0;s.obsidian_frames=0;s.vertical_origin=None;s.forward=motion_direction(h,o,t);s.trail=[None;2];s.hit_targets=std::array::from_fn(|_|Vec::new());
        start_pose(h,o,t,s.spec);
@@ -553,7 +587,7 @@ mod tests{
  }
 
  #[test]fn source_chain_is_three_attacks_with_real_contact_windows(){
-  let style=Style::Basic;let spec=rig_combo::next(style,0);let mut s=State{owner:1,target_id:2,target:3,kind:"test".into(),sig:Signature{main:"minecraft:iron_sword".into(),off:String::new(),style},spec,start:100,chain:1,next_index:1,attempted:0,visual:0,slam_frames:0,obsidian_frames:0,active:true,last:100,damage:5.,forward:[0.,1.],vertical_origin:None,trail:[None;2],hit_targets:std::array::from_fn(|_|Vec::new()),last_ult:0};
+  let style=Style::Basic;let spec=rig_combo::next(style,0);let mut s=State{owner:1,mount:None,target_id:2,target:3,kind:"test".into(),sig:Signature{main:"minecraft:iron_sword".into(),off:String::new(),style},spec,start:100,chain:1,next_index:1,attempted:0,visual:0,slam_frames:0,obsidian_frames:0,active:true,last:100,damage:5.,forward:[0.,1.],vertical_origin:None,trail:[None;2],hit_targets:std::array::from_fn(|_|Vec::new()),last_ult:0};
   assert!(!s.window_open(0,102));assert!(s.window_open(0,103));assert!(s.window_open(0,107));assert!(!s.window_open(0,108));
   s.attempted=1;assert!(!s.window_open(0,104));
   assert!(!s.chain_ready(107));assert!(s.chain_ready(108));s.slam_frames=1;s.start_next(108);assert_eq!(s.slam_frames,0);
@@ -564,7 +598,7 @@ mod tests{
   let style=Style::Legendary;
   for (code,duration) in [(210,25),(211,53)]{
    let spec=rig_combo::by_code(code).unwrap();
-   let mut s=State{owner:1,target_id:2,target:3,kind:"test".into(),sig:Signature{main:"annoying_villagers_nclr:legendary_sword".into(),off:String::new(),style},spec,start:100,chain:1,next_index:0,attempted:0,visual:0,slam_frames:0,obsidian_frames:0,active:true,last:100,damage:5.,forward:[0.,1.],vertical_origin:None,trail:[None;2],hit_targets:std::array::from_fn(|_|Vec::new()),last_ult:0};
+   let mut s=State{owner:1,mount:None,target_id:2,target:3,kind:"test".into(),sig:Signature{main:"annoying_villagers_nclr:legendary_sword".into(),off:String::new(),style},spec,start:100,chain:1,next_index:0,attempted:0,visual:0,slam_frames:0,obsidian_frames:0,active:true,last:100,damage:5.,forward:[0.,1.],vertical_origin:None,trail:[None;2],hit_targets:std::array::from_fn(|_|Vec::new()),last_ult:0};
    assert!(!s.chain_ready(100+u64::from(spec.release())));assert!(!s.chain_ready(100+duration-1));assert!(s.chain_ready(100+duration));
    s.start_next(100+duration);assert!(!crate::rig_legendary::invulnerable(s.spec.code));
   }
@@ -637,7 +671,7 @@ mod tests{
  }
 }
 #[test]fn hammer_claims_all_three_real_ground_slam_frames_once(){
- let spec=rig_combo::by_code(111).unwrap();let mut s=State{owner:1,target_id:2,target:3,kind:"test".into(),sig:Signature{main:"annoying_villagers_nclr:obsidian_sledgehammer".into(),off:String::new(),style:Style::Greataxe},spec,start:0,chain:1,next_index:0,attempted:0,visual:0,slam_frames:0,obsidian_frames:0,active:true,last:0,damage:5.,forward:[0.,1.],vertical_origin:None,trail:[None;2],hit_targets:std::array::from_fn(|_|Vec::new()),last_ult:0};
+ let spec=rig_combo::by_code(111).unwrap();let mut s=State{owner:1,mount:None,target_id:2,target:3,kind:"test".into(),sig:Signature{main:"annoying_villagers_nclr:obsidian_sledgehammer".into(),off:String::new(),style:Style::Greataxe},spec,start:0,chain:1,next_index:0,attempted:0,visual:0,slam_frames:0,obsidian_frames:0,active:true,last:0,damage:5.,forward:[0.,1.],vertical_origin:None,trail:[None;2],hit_targets:std::array::from_fn(|_|Vec::new()),last_ult:0};
  let mut hits=Vec::new();
  for age in 0..51{if let Some(h)=s.claim_slam(age){hits.push(age);assert_eq!((h.count,h.fracture_radius),(35,2.));}assert!(s.claim_slam(age).is_none());}
  assert_eq!(hits,[10,17,28]);
@@ -790,7 +824,7 @@ mod tests{
 
 #[test]fn black_fire_hook_claimed_once_and_never_after_window(){
  let spec=rig_combo::by_code(rig_combo::BLACK_FIRE_ULT).unwrap();
- let mut s=State{owner:1,target_id:2,target:3,kind:"test".into(),sig:Signature{main:"annoying_villagers_nclr:black_fire_sword".into(),off:String::new(),style:Style::Sword},spec,start:100,chain:NORMALS_PER_CHAIN,next_index:0,attempted:0,visual:0,slam_frames:0,obsidian_frames:0,active:true,last:100,damage:5.,forward:[0.,1.],vertical_origin:None,trail:[None;2],hit_targets:std::array::from_fn(|_|Vec::new()),last_ult:100};
+ let mut s=State{owner:1,mount:None,target_id:2,target:3,kind:"test".into(),sig:Signature{main:"annoying_villagers_nclr:black_fire_sword".into(),off:String::new(),style:Style::Sword},spec,start:100,chain:NORMALS_PER_CHAIN,next_index:0,attempted:0,visual:0,slam_frames:0,obsidian_frames:0,active:true,last:100,damage:5.,forward:[0.,1.],vertical_origin:None,trail:[None;2],hit_targets:std::array::from_fn(|_|Vec::new()),last_ult:100};
  assert!(!s.chain_ready(104));let mut frames=Vec::new();
  for age in 0..=30{if s.claim_black_fire(age){frames.push(age);}assert!(!s.claim_black_fire(age));}
  assert_eq!(frames,[8]);assert!(!s.claim_black_fire(u64::MAX));assert!(s.finished(130));
@@ -819,7 +853,7 @@ mod tests{
 
 #[test]fn obsidian_original_hooks_claim_once_per_attack_and_only_for_true_profile(){
  let spec=rig_combo::by_code(64).unwrap();
- let mut s=State{owner:1,target_id:2,target:3,kind:"npc".into(),sig:Signature{main:"annoying_villagers_nclr:obsidian_weapon".into(),off:String::new(),style:Style::Fist},spec,start:0,chain:1,next_index:1,attempted:0,visual:0,slam_frames:0,obsidian_frames:0,active:true,last:0,damage:5.,forward:[0.,1.],vertical_origin:None,trail:[None;2],hit_targets:std::array::from_fn(|_|Vec::new()),last_ult:0};
+ let mut s=State{owner:1,mount:None,target_id:2,target:3,kind:"npc".into(),sig:Signature{main:"annoying_villagers_nclr:obsidian_weapon".into(),off:String::new(),style:Style::Fist},spec,start:0,chain:1,next_index:1,attempted:0,visual:0,slam_frames:0,obsidian_frames:0,active:true,last:0,damage:5.,forward:[0.,1.],vertical_origin:None,trail:[None;2],hit_targets:std::array::from_fn(|_|Vec::new()),last_ult:0};
  assert!(s.claim_obsidian(3).is_none());assert!(s.claim_obsidian(4).is_some());assert!(s.claim_obsidian(4).is_none());
  s.start_next(10);assert_eq!(s.spec.code,65);assert!(s.claim_obsidian(4).is_some());
  s.slam_frames=0;s.sig.main="annoying_villagers_nclr:diamond_claw".into();assert!(s.claim_obsidian(4).is_none());
@@ -831,7 +865,7 @@ mod tests{
  let sword="annoying_villagers_nclr:shadow_obsidian_sword";
  let pillar="annoying_villagers_nclr:shadow_obsidian_pillar";
  let spec=rig_combo::by_code(234).unwrap();
- let mut s=State{owner:1,target_id:2,target:3,kind:"npc".into(),sig:Signature{main:sword.into(),off:String::new(),style:Style::Obsidian},spec,start:0,chain:1,next_index:1,attempted:0,visual:0,slam_frames:0,obsidian_frames:0,active:true,last:0,damage:5.,forward:[0.,1.],vertical_origin:None,trail:[None;2],hit_targets:std::array::from_fn(|_|Vec::new()),last_ult:0};
+ let mut s=State{owner:1,mount:None,target_id:2,target:3,kind:"npc".into(),sig:Signature{main:sword.into(),off:String::new(),style:Style::Obsidian},spec,start:0,chain:1,next_index:1,attempted:0,visual:0,slam_frames:0,obsidian_frames:0,active:true,last:0,damage:5.,forward:[0.,1.],vertical_origin:None,trail:[None;2],hit_targets:std::array::from_fn(|_|Vec::new()),last_ult:0};
  for age in [10,17,28]{
   assert_eq!(s.claim_obsidian_slam(age),Some(1.4));
   assert_eq!(s.claim_obsidian(age),Some(super::obsidian_blocks::FistHook::Wall));
@@ -852,4 +886,20 @@ mod tests{
   let expected=(10..25).map(|r|if r%2==0{throw}else{rig_combo::OBSIDIAN_WALL}).collect::<Vec<_>>();
   assert_eq!(got,expected);
  }
+}
+
+#[test]fn original_mounted_contact_and_lifecycle(){
+ let spec=rig_combo::by_code(rig_combo::MOUNT_ATTACK).unwrap();
+ assert_eq!((spec.duration,spec.windows.len(),spec.windows[0].start,spec.windows[0].end,spec.windows[0].hands),(12,1,2,6,rig_combo::RIGHT));
+ assert!(same_mount(Some((7,18)),Some((7,18)),true));
+ assert!(!same_mount(Some((7,18)),Some((7,20)),true));
+ assert!(!same_mount(Some((7,18)),Some((8,18)),true));
+ assert!(!same_mount(Some((7,18)),None,false));
+ assert!(!same_mount(None,Some((7,18)),true));
+ assert!(same_mount(None,None,false));
+ let set:std::collections::HashSet<_>=(0..100).filter_map(evade_code).collect();
+ assert_eq!(set,(178..=183).collect());
+ let mut s=State{owner:1,mount:Some((7,18)),target_id:2,target:3,kind:"npc".into(),sig:Signature{main:"minecraft:iron_sword".into(),off:String::new(),style:Style::Sword},spec,start:100,chain:0,next_index:1,attempted:0,visual:0,slam_frames:0,obsidian_frames:0,active:true,last:100,damage:5.,forward:[0.,1.],vertical_origin:None,trail:[None;2],hit_targets:std::array::from_fn(|_|Vec::new()),last_ult:0};
+ assert!(!s.window_open(0,101));assert!(s.window_open(0,102));s.attempted=1;assert!(!s.window_open(0,103));
+ assert!(!s.chain_ready(112));assert!(s.finished(112));
 }

@@ -11,7 +11,7 @@ const ANCHORS:[Anchor;12]=[Anchor::Body,Anchor::Head,Anchor::RightArm,Anchor::Ri
 #[derive(Clone,Copy,Debug,Default)]
 pub struct Pose{pub pos:[f32;3],pub rot:[f32;3]}
 #[derive(Clone,Copy)]
-pub struct Frame{parts:[Pose;12],vertical:bool}
+pub struct Frame{parts:[Pose;12],vertical:bool,mounted:bool}
 impl Frame{pub fn get(self,a:Anchor)->Pose{self.parts[a as usize]}}
 // Combat and client-only locomotion use independent indexed tables. The
 // existing action packet u8 IDs and combat binary remain byte-for-byte stable.
@@ -42,7 +42,7 @@ impl PoseTable{
    let pos=self.track(p+4,n,t)?;let rot=self.track(p+4+n*16,m,t)?;
    parts[a as usize]=Pose{pos,rot};
   }
-  Some(Frame{parts,vertical})
+  Some(Frame{parts,vertical,mounted:false})
  }
 }
 const COMBAT:PoseTable=PoseTable(DATA);
@@ -112,10 +112,12 @@ const HACKER_ULT:PoseTable=PoseTable(include_bytes!("rig_hacker_ult_data.bin"));
 const BLACK_FIRE_ULT:PoseTable=PoseTable(include_bytes!("rig_black_fire_ult_data.bin"));
 const OBSIDIAN_ULTIMATE:PoseTable=PoseTable(include_bytes!("rig_obsidian_ultimate_data.bin"));
 const OBSIDIAN_SPECIAL:PoseTable=PoseTable(include_bytes!("rig_obsidian_special_data.bin"));
+const MOUNT:PoseTable=PoseTable(include_bytes!("rig_mount_data.bin"));
 const FIST_EXTRA:PoseTable=PoseTable(include_bytes!("rig_fist_extra_data.bin"));
 const STAFF_ULT:PoseTable=PoseTable(include_bytes!("rig_staff_ult_data.bin"));
 const SICKLE_ULT:PoseTable=PoseTable(include_bytes!("rig_sickle_ult_data.bin"));
 fn combat_table(code:u16)->Option<(&'static PoseTable,u8)>{
+ if code==super::rig_combo::MOUNT_ATTACK{return Some((&MOUNT,1))}
  if code==super::rig_combo::DUAL_OBSIDIAN_EXTRA{return Some((&OBSIDIAN_SPECIAL,4))}
  if (291..=294).contains(&code){return Some((&OBSIDIAN_ULTIMATE,u8::try_from(code-290).ok()?))}
  if super::rig_combo::obsidian_special(code){return Some((&OBSIDIAN_SPECIAL,u8::try_from(code-287).ok()?))}
@@ -144,7 +146,7 @@ pub fn sample(code:u16,tick:f32)->Option<Frame>{
  if code==super::poses::NULL_CHARGE{return NULL_HOLE.sample(u8::try_from(code).ok()?,tick/20.,false)}
  if code==super::poses::NULL_SUMMON{return NULL_SUMMON.sample(u8::try_from(code).ok()?,tick/20.,false)}
  if code==super::poses::NULL_RELEASE{return NULL_RELEASE.sample(u8::try_from(code).ok()?,tick/20.,false)}
- let (table,local)=combat_table(code)?;table.sample(local,tick/20.,super::rig_combo::vertical(code))
+ let (table,local)=combat_table(code)?;let mut frame=table.sample(local,tick/20.,super::rig_combo::vertical(code))?;frame.mounted=code==super::rig_combo::MOUNT_ATTACK;Some(frame)
 }
 #[test]fn authored_null_release_uses_original_hand_and_free_wire(){
  let code=super::poses::NULL_RELEASE;
@@ -221,7 +223,7 @@ pub fn layer_utility(base:Option<Frame>,code:u8,tick:f32,pitch:f32,mirror:bool)-
  let t=if matches!(clip,5..=7){tick.rem_euclid(length)}else{tick.min(length)};
  let a=UTILITY.sample(clip,t/20.,false)?;
  let a=if mirror&&bow_utility(code){mirror_frame(a)}else{a};
- let mut base=base.unwrap_or(Frame{parts:[Pose::default();12],vertical:false});
+ let mut base=base.unwrap_or(Frame{parts:[Pose::default();12],vertical:false,mounted:false});
  let weight=if matches!(clip,8..=10){(tick/2.).clamp(0.,1.)}else{1.};
  for i in 0..12{
   let mask=match clip{1=>matches!(i,5..=7),2=>matches!(i,2..=4),7=>true,_=>i<=7};
@@ -270,7 +272,7 @@ fn rotated(draw:&mut dyn BlockEntityDrawContext,p:Pose,delta:[f32;3],pivot:[f32;
 // Y-down rig. Converting to world Y-up therefore restores the authored Y.
 pub fn top(draw:&mut dyn BlockEntityDrawContext,frame:Frame,a:Anchor,pivot:[f32;3]){
  let p=frame.get(a);let body=frame.get(Anchor::Body);
- rotated(draw,p,[(p.pos[0]-body.pos[0])/16.,(p.pos[1]-if frame.vertical{body.pos[1]}else{0.})/16.,-(p.pos[2]-body.pos[2])/16.],pivot)
+ rotated(draw,p,[(p.pos[0]-if frame.mounted{0.}else{body.pos[0]})/16.,(p.pos[1]-if frame.vertical{body.pos[1]}else{0.})/16.,-(p.pos[2]-if frame.mounted{0.}else{body.pos[2]})/16.],pivot)
 }
 pub fn child(draw:&mut dyn BlockEntityDrawContext,frame:Frame,a:Anchor,pivot:[f32;3]){
  let p=frame.get(a);rotated(draw,p,[p.pos[0]/16.,p.pos[1]/16.,-p.pos[2]/16.],pivot)
@@ -301,7 +303,7 @@ fn weapon_point_frame(frame:Frame,left:bool,at:[f64;3],forward:[f64;2],z:f64)->O
  let mut p=[0.,0.,z*16.];
  for (a,pivot,top) in [(tool,[0.,6.,0.],false),(hand,[0.,4.,0.],false),(arm,[x,2.,0.],true)]{
    let pose=frame.get(a);p=rotate_source(p,pose.rot);
-   let delta=[f64::from(pose.pos[0]-if top{body.pos[0]}else{0.}),f64::from(-pose.pos[1]+if top&&frame.vertical{body.pos[1]}else{0.}),f64::from(pose.pos[2]-if top{body.pos[2]}else{0.})];
+   let delta=[f64::from(pose.pos[0]-if top&&!frame.mounted{body.pos[0]}else{0.}),f64::from(-pose.pos[1]+if top&&frame.vertical{body.pos[1]}else{0.}),f64::from(pose.pos[2]-if top&&!frame.mounted{body.pos[2]}else{0.})];
    p=std::array::from_fn(|i|p[i]+pivot[i]+delta[i]);
  }
  let local=[-p[0]/16.,1.5-p[1]/16.,-p[2]/16.];
@@ -319,7 +321,7 @@ pub fn blade_edge(code:u16,tick:f32,left:bool,style:super::rig_combo::Style,at:[
 type Cube=[[f64;3];8];
 fn render_point(frame:Frame,a:Anchor,top:bool,pivot:[f64;3],point:[f64;3])->[f64;3]{
  let p=frame.get(a);let body=frame.get(Anchor::Body);
- let delta=if top{[(p.pos[0]-body.pos[0])/16.,(p.pos[1]-if frame.vertical{body.pos[1]}else{0.})/16.,-(p.pos[2]-body.pos[2])/16.]}else{[p.pos[0]/16.,p.pos[1]/16.,-p.pos[2]/16.]};
+ let delta=if top{[(p.pos[0]-if frame.mounted{0.}else{body.pos[0]})/16.,(p.pos[1]-if frame.vertical{body.pos[1]}else{0.})/16.,-(p.pos[2]-if frame.mounted{0.}else{body.pos[2]})/16.]}else{[p.pos[0]/16.,p.pos[1]/16.,-p.pos[2]/16.]};
  let from=std::array::from_fn(|i|point[i]-pivot[i]);
  let r=rotate_source(from,[p.rot[0],-p.rot[1],-p.rot[2]]);
  std::array::from_fn(|i|r[i]+pivot[i]+f64::from(delta[i].clamp(-6.,6.)))
@@ -384,7 +386,7 @@ fn root(code:u16,tick:f32)->Option<[f32;3]>{
  let mut v=table.track(at,n,time)?;if !super::rig_combo::dodge(code)&&!super::poses::authored_reaction(code){v[2]=if forward{z.min(v[2])}else{z.max(v[2])};}Some(v)
 }
 pub fn root_delta(code:u16,previous:f32,current:f32,forward:[f64;2])->Option<[f64;3]>{
- if !previous.is_finite()||!current.is_finite()||current<previous{return None}
+ if code==super::rig_combo::MOUNT_ATTACK||!previous.is_finite()||!current.is_finite()||current<previous{return None}
  let a=root(code,previous)?;let b=root(code,current)?;
  let length=forward[0].hypot(forward[1]);if !length.is_finite()||length<0.001{return None}
  let f=[forward[0]/length,forward[1]/length];
@@ -508,7 +510,7 @@ pub fn closing_distance(code:u16,end:u8)->f64{
   let a=sample(code,0.).unwrap();let b=sample(code,spec.release()as f32).unwrap();
   assert!(a.get(Anchor::RightArm).rot!=b.get(Anchor::RightArm).rot||a.get(Anchor::LeftArm).rot!=b.get(Anchor::LeftArm).rot,"{code}");
  }
- assert!(sample(296,1.).is_none());assert!(sample(u16::MAX,1.).is_none());
+ assert!(sample(297,1.).is_none());assert!(sample(u16::MAX,1.).is_none());
  assert!(vertical_offset(261,7.).unwrap()>4.0);assert_eq!(vertical_offset(261,10.),Some(0.));
  assert!(vertical_offset(260,7.).is_none());
 }
@@ -595,7 +597,7 @@ pub fn closing_distance(code:u16,end:u8)->f64{
   }}
   assert!(changed);assert!(sample(code,f32::NAN).is_none());
  }
- assert!(sample(296,0.).is_none());
+ assert!(sample(297,0.).is_none());
 }
 
 #[test]fn hacker_source_pose_and_afterimage_all_five_frames(){
@@ -674,4 +676,13 @@ pub fn closing_distance(code:u16,end:u8)->f64{
  assert_ne!(a.get(Anchor::LeftHand).rot,b.get(Anchor::LeftHand).rot);
  for t in 0..=42{let f=sample(c,t as f32).unwrap();for anchor in ANCHORS{let v=f.get(anchor);assert!(v.pos.iter().chain(v.rot.iter()).all(|x|x.is_finite()));}}
  assert!(sample(c,f32::NAN).is_none());
+}
+
+#[test]fn original_mounted_pose_keeps_rider_motion_relative(){
+ let code=super::rig_combo::MOUNT_ATTACK;let f=sample(code,6.).unwrap();
+ assert!(f.mounted);assert!((f.get(Anchor::Body).rot[0]-70.809).abs()<0.001);
+ assert!((f.get(Anchor::Body).pos[2]+10.608).abs()<0.001);
+ assert!(root_delta(code,2.,3.,[0.,1.]).is_none());
+ for t in 0..=12{assert!(sample(code,t as f32).is_some());}
+ assert!(sample(code,f32::NAN).is_none());
 }

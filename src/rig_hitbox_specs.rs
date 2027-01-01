@@ -291,6 +291,7 @@ pub fn colliders(code:u16,index:usize)->&'static[Collider]{match(code,index){
  (253,1)=>&[RIGHT_SPEAR], // SPEAR_EXTRA_ATTACK 10..13
  (253,2)=>&[RIGHT_SPEAR], // SPEAR_EXTRA_ATTACK 15..22
  (254,0)=>&[RIGHT_ELBOW], // DAGGER_EXTRA_ATTACK 2..12
+ (super::super::rig_combo::MOUNT_ATTACK,0)=>&[RIGHT_SWORD], // BASIC_MOUNT_ATTACK 2..6
  (255,0)=>&[RIGHT_TACHI], // TACHI_EXTRA_ATTACK 13..22
  _=>&[]
 }}

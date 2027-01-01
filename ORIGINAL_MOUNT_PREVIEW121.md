@@ -1,0 +1,7 @@
+# Original mounted attack (preview.121)
+GPL-3.0 AnnoyingLib d9aadbfe012bc4f3387ffe63e817ea42ec28b598: RigBasicAttackPoseData2 blob 5e4adfed06e44c1a1482c6a6eb693a41e54cb2a9, RigAnimationSpecs 2a77f0c6fc6a99d95e9a121113a5087b102be3af, RigCombatProfile 9c8fee50eb1b3d82978cf30c066539242b271824. 101 authored position/rotation keys; independent 2736-byte pose table local 1 / wire 296. Reproducible extractor verifies source blob.
+- BASIC_MOUNT_ATTACK: 12 ticks, right sword contact only ticks 2..6, actual source OBB. Existing owned scout mount AI now uses this attack instead of an immediate generic hit. Mounted attack has no ground chain/ultimate/dodge; actor, target, weapon and native mount ID+UUID must remain current; cancel on dismount, target loss or mount replacement. Keep existing 20-tick pacing (12 + 8). Native mount stays attached, no teleport; authored rider-relative X/Z positions are used in visual and collider sampling instead of walking root motion.
+- Source non-Null rolling list includes all six rolls/steps; recover previously omitted forward roll and forward step within existing 15% post-chain selection (not a claim of exact Java interrupt order/probabilities). Native swept movement remains bounded; no new dodge immunity.
+- Native tests 318 passed (exact source keyframe, actual source collision window, rider identity, old wire compatibility included). No iPad gameplay acceptance yet.
+
+WASM 38.59s; ZIP 1603 files, 1502 resources unchanged; all three native shared-library links, package API/init and registration passed.

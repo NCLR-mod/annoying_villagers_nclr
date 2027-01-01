@@ -594,7 +594,7 @@ impl Hooks for VillageCombat {
                         if visible && tier.is_some_and(|t|tactics::fight(host,*entity,t,*at,op,best,tick,&self.shields)){continue}
                         let normal_reach=if golem_actor(kind){3.6}else if mounted.is_some(){2.8}else{npc_combo::approach_reach(host,*entity,kind)};
                         if best > normal_reach*normal_reach || !visible { let _=mob.move_to(host,if visible{additions::flank(kind,*at,op,&nearby)}else{op},tiers::tier(kind).map(tiers::speed).unwrap_or(if guard_balance::profile(kind).is_some(){1.30}else{1.12})); }
-                        else if !golem_actor(kind)&&mounted.is_none(){
+                        else if !golem_actor(kind)&&(mounted.is_none()||npc_combo::supports_actor(kind)){
                             if !self.npc_combo.begin(host,*entity,other,kind,tick,strike_damage(kind)){let _=mob.move_to(host,op,tiers::tier(kind).map(tiers::speed).unwrap_or(1.12));}
                         }
                         else if let Some(combo_beat)=entity.known_uuid(host).and_then(|uuid|self.melee.admit(uuid,tick,tiers::tier(kind).map(tiers::delay).or_else(||guard_balance::profile(kind).map(|p|p.delay)).unwrap_or(if kind==IRON||bedrock_extras::golem(kind)||animation_cast::golem(kind){30}else{20}))) {

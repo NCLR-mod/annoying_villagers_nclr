@@ -35,7 +35,7 @@ fn point(frame:Frame,code:u16,mut a:Anchor,local:V,at:V,dir:[f64;2],scale:f64)->
  loop{
   let (par,pivot)=parent(a);let pose=frame.get(a);p=rotate(p,pose.rot);
   let top=par.is_none();
-  let d=[f64::from(pose.pos[0]-if top{body.pos[0]}else{0.}),f64::from(-pose.pos[1]+if top&&super::rig_combo::vertical(code){body.pos[1]}else{0.}),f64::from(pose.pos[2]-if top{body.pos[2]}else{0.})];
+  let d=[f64::from(pose.pos[0]-if top&&code!=super::rig_combo::MOUNT_ATTACK{body.pos[0]}else{0.}),f64::from(-pose.pos[1]+if top&&super::rig_combo::vertical(code){body.pos[1]}else{0.}),f64::from(pose.pos[2]-if top&&code!=super::rig_combo::MOUNT_ATTACK{body.pos[2]}else{0.})];
   p=add(p,add(pivot,d));
   if let Some(par)=par{a=par}else{break}
  }
@@ -441,4 +441,15 @@ pub(crate) fn has_source_colliders(code:u16,i:usize)->bool{!data::colliders(code
  }
  assert!(data::colliders(292,0).is_empty());
  for age in 0..51{assert!(!contact(292,0,age as f32,base,base,dir,1.,[[-100.;3],[100.;3]]));}
+}
+
+#[test]fn mounted_sword_verifies_actual_pose_contact_only_in_window(){
+ let code=super::rig_combo::MOUNT_ATTACK;let pos=[0.,1.5,0.];let facing=[0.,1.];
+ let frame=rig_pose::sample(code,4.).unwrap();let c=&data::colliders(code,0)[0];
+ let b=world_box(code,frame,c,pos,facing,1.);
+ let bb=[b.center.map(|x|x-0.05),b.center.map(|x|x+0.05)];
+ assert!(contact(code,0,4.,pos,pos,facing,1.,bb));
+ assert!(!contact(code,0,1.,pos,pos,facing,1.,bb));
+ assert!(!contact(code,0,6.,pos,pos,facing,1.,bb));
+ assert!(!contact(code,0,4.,pos,pos,facing,1.,[[8.,8.,8.],[9.,9.,9.]]));
 }

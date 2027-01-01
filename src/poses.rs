@@ -444,7 +444,9 @@ pub fn sync_server(host:&mut dyn ServerHost,tick:u64){
  assert!(accept_frame(Some(frame),fallback,104,9).is_none());
  let stale=Packet{stamp:Some(Stamp{seq:4,..stamp}),..p};
  assert!(accept_frame(Some(frame),stale,104,9).is_none());
- let invalid=Packet{action:296,..p};
+ let mount=Packet{action:super::rig_combo::MOUNT_ATTACK,..p};
+ assert_eq!(decode(&encode(mount).unwrap()).unwrap(),mount);
+ let invalid=Packet{action:297,..p};
  assert!(decode(&encode(invalid).unwrap()).is_none());
 }
 

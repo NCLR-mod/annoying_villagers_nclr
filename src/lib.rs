@@ -86,6 +86,7 @@ mod render;
 mod character_visuals;
 mod armor;
 mod skills;
+mod glaive_form;
 mod voice_catalog;
 mod dialogue;
 mod story;
@@ -513,6 +514,7 @@ impl Hooks for VillageCombat {
                 if hero_life::hero(kind){self.hero_life.observe(host,*entity);if self.hero_life.transforming(host,*entity){continue;}}
                 self.null_arms.observe(host,*entity,kind);
                 if self.heart.observe(host,*entity,kind,tick)||self.phases.observe(host,*entity,kind)||self.greg.observe(host,*entity,kind){continue;}
+                if tick%10==0&&kind=="annoying_villagers_nclr:glaive_herobrine"{glaive_form::observe(host,*entity);}
                 ranged_npc::observe(host,*entity,kind,&nearby,tick);
                 if rider_mob.no_ai(host)==Some(true)||mob.no_ai(host)==Some(true)||entity.is_passenger(host)==Some(true)&&mounted.is_none()||self.skills.barrage_active(host,*entity){continue;}
                 if (kind!=IRON&&!bedrock_extras::golem(kind)&&self.elite.intercept(host,*entity,kind,&shots,tick,&self.shields))||tick%10!=0{continue}

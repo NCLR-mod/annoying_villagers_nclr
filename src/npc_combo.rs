@@ -351,11 +351,12 @@ impl Combos{
    if map.get(&o.id()).is_some_and(|s|s.active&&s.owner==owner)||map.values().filter(|v|v.active).count()>=MAX_ACTIVE{return false}
    if map.len()>=MAX_STATES{map.retain(|_,v|v.active||now.saturating_sub(v.last)<1200);}
    if map.len()>=MAX_STATES&&!map.contains_key(&o.id()){return false}
+   if !super::glaive_form::prepare(h,o,spec.duration){return false}
    let index=map.get(&o.id()).filter(|s|s.owner==owner&&s.sig==sig).map_or(0,|s|s.next_index);
    map.insert(o.id(),State{owner,mount:None,target_id:t.id(),target,kind:kind.clone(),sig,spec,start:now,chain:NORMALS_PER_CHAIN,next_index:index,attempted:0,visual:0,slam_frames:0,obsidian_frames:0,active:true,last:now,damage,forward:motion_direction(h,o,t),vertical_origin:None,trail:[None;2],hit_targets:std::array::from_fn(|_|Vec::new()),last_ult:now});
   }
   self.protection.begin(h,o,&kind,code,now);
-  if !self.protection.has(o.id()){self.protection.stop(h,o);self.forget_entity(o.id());return false}
+  if !self.protection.has(o.id()){self.protection.stop(h,o);self.forget_entity(o.id());super::glaive_form::stop(h,o);return false}
   if let Ok(mut ids)=self.active_ids.lock(){ids.insert(o.id());}
   start_pose(h,o,t,spec);true
  }
@@ -367,7 +368,7 @@ impl Combos{
    let Some(o)=h.entity(*id).filter(|e|e.known_uuid(h)==Some(s.owner)&&e.is_alive(h)==Some(true))else{self.protection.forget(*id);return false};
    let t=h.entity(s.target_id).filter(|e|e.known_uuid(h)==Some(s.target)&&target_valid(h,o,*e));
    if blocked(h,o)||h.mob(o).is_none_or(|m|m.no_ai(h)==Some(true))||!same_mount(s.mount,mount_identity(h,o),o.is_passenger(h)==Some(true))||signature(h,o,&s.kind).as_ref()!=Some(&s.sig)||t.is_none(){
-    if super::rig_legendary::invulnerable(s.spec.code){self.protection.stop(h,o);}s.active=false;s.last=now;if !blocked(h,o)&&h.mob(o).is_some_and(|m|m.no_ai(h)==Some(false)){super::poses::send(h,o,super::poses::CLEAR);}return true
+    if super::rig_legendary::invulnerable(s.spec.code){self.protection.stop(h,o);}if rig_combo::glaive_ult(s.spec.code){super::glaive_form::stop(h,o);}s.active=false;s.last=now;if !blocked(h,o)&&h.mob(o).is_some_and(|m|m.no_ai(h)==Some(false)){super::poses::send(h,o,super::poses::CLEAR);}return true
    }
    let t=t.unwrap();if s.mount.is_some(){face_mount(h,o,t)}else{face(h,o,t)};
    let old=o.position(h).unwrap_or([0.;3]);root_step(h,o,t,s.spec,s.age(now),s.forward,s.vertical_origin);
@@ -390,7 +391,7 @@ impl Combos{
    }
    if let Some(hook)=s.claim_obsidian(age){obsidian.fist(h,o,t,&s.sig.main,s.spec.code,at,facing,scale,hook,now,legendary_fx);}
    if s.spec.code==rig_combo::NULL_JUMP&&matches!(age,1|7|9|10|11){let bit=1u128<<age;if s.slam_frames&bit==0{s.slam_frames|=bit;legendary_fx.null_jump_hook(h,o,age);}}
-   if s.claim_glaive_slice(age){
+   if s.claim_glaive_slice(age)&&super::glaive_form::hook(h,o){
     // Source EnderGlaiveItem uses the current native owner look and bounding
     // box center; the existing real vacuum entity preserves enchantments.
     if vacuum.shoot(h,o,None){let _=o.play_sound(h,"annoying_villagers_nclr:blade_clash",0.7,1.);}
@@ -590,6 +591,7 @@ impl Combos{
      start_woopie_wind(h,o,s.spec.code,s.forward);
     }
    }else if s.finished(now){
+    if rig_combo::glaive_ult(s.spec.code){super::glaive_form::stop(h,o);}
     if super::rig_legendary::invulnerable(s.spec.code){self.protection.stop(h,o);}
     let roll=((s.owner as u64).wrapping_mul(1103515245)^now.wrapping_mul(2654435761))%100;
     if s.mount.is_none()&&!rig_combo::glaive_ult(s.spec.code)&&!rig_combo::dodge(s.spec.code)&&s.chain==NORMALS_PER_CHAIN&&in_reach(h,o,t,s.sig.style)

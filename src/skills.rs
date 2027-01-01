@@ -214,17 +214,8 @@ impl Skills{
     }
     pub fn glaive_ultimate(&self,host:&mut dyn ServerHost,entity:EntityRef,target:EntityRef,distance2:f64,now:u64,damage:f32,combos:&super::npc_combo::Combos)->bool{
         if !skill_range_ready("annoying_villagers_nclr:glaive_herobrine",distance2){return false}
-        let Some(owner)=entity.known_uuid(host)else{return false};
-        if !self.state.lock().is_ok_and(|s|s.boss_cd.get(&owner).is_none_or(|&until|until<=now)){return false}
-        // Half-and-half source goal animation choice. Keep existing NCLR
-        // ability admission (4–16 blocks/600 ticks); full temporary form
-        // action accounting is a separate mechanism, not the healing ritual.
         let Some(code)=entity.level(host).and_then(|l|l.with_random(host,|r|if r.next_float()<0.5{super::rig_combo::GLAIVE_ULT}else{super::rig_combo::GLAIVE_EXTRA_ULT}))else{return false};
         if !combos.begin_glaive_ultimate(host,entity,target,now,damage,code){return false}
-        if let Ok(mut s)=self.state.lock(){
-            if s.boss_cd.len()>512{s.boss_cd.retain(|_,v|*v>now);}
-            s.boss_cd.insert(owner,now.saturating_add(600));
-        }
         self.voice(host,entity,"annoying_villagers_nclr:glaive_herobrine",Voice::Fight);
         true
     }

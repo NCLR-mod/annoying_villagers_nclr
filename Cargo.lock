@@ -378,7 +378,7 @@ dependencies = [
 
 [[package]]
 name = "mod-annoying-villagers-nclr"
-version = "0.7.0-preview.129"
+version = "0.7.0-preview.130"
 dependencies = [
  "horizon-mod-api",
 ]

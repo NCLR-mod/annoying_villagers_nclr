@@ -31,7 +31,7 @@ fn choose(h:&mut dyn ServerHost,o:EntityRef)->Option<EntityRef>{
  let l=h.living(o)?;for t in [l.last_hurt_mob(h).map(|v|v.0),l.last_attacker(h)].into_iter().flatten(){if target_ok(h,o,t){return Some(t)}}
  let pos=o.position(h)?;level.entities_in(h,pos.map(|x|x-48.),pos.map(|x|x+48.))?.into_iter().take(96).filter(|t|target_ok(h,o,*t)&&super::kind_of(h,*t).is_some_and(|k|h.entity_type_is_enemy(&k)||super::team(&k).is_some())).filter_map(|t|Some((super::dist2(pos,t.position(h)?),t))).min_by(|a,b|a.0.total_cmp(&b.0)).map(|(_,t)|t)
 }
-#[derive(Clone,Copy)]struct Motion{uuid:u128,rise:i64,recall:i64,landing:bool,beam:i64,thunder:bool,owner_id:u32,dragon_id:u32,target:Option<(u32,u128)>}
+#[derive(Clone,Copy)]struct Motion{uuid:u128,rise:i64,recall:i64,landing:bool,beam:i64,thunder:bool,owner_id:u32,dragon_id:u32,hover:Option<super::reaper_dragons::AttackHover>}
 #[derive(Default)]struct State{actors:HashMap<u128,Motion>,inputs:HashMap<u128,i32>,cleanup:VecDeque<u32>,meteors:VecDeque<(LevelRef,[f64;3],u128,u128)>}
 #[derive(Default)]pub struct PlayerDragons(Mutex<State>);
 impl PlayerDragons{
@@ -59,11 +59,11 @@ impl PlayerDragons{
   // Active lifetime is enforced in the persistent claim, not a vanilla cooldown
   // that would swallow the mobile right-click meteor/recall controls.
   let _=d.play_sound(h,"minecraft:entity.ender_dragon.growl",1.5,0.8);
-  if let Ok(mut s)=self.0.lock(){s.actors.insert(p.uuid(),Motion{uuid,rise:now+120,recall:0,landing:false,beam:0,thunder:false,owner_id:o.id(),dragon_id:d.id(),target:None});}true
+  if let Ok(mut s)=self.0.lock(){s.actors.insert(p.uuid(),Motion{uuid,rise:now+120,recall:0,landing:false,beam:0,thunder:false,owner_id:o.id(),dragon_id:d.id(),hover:None});}true
  }
  fn command(&self,h:&mut dyn ServerHost,p:PlayerRef,mut c:Claim,d:EntityRef,t:EntityRef,beam:bool,now:i64,dragons:&super::reaper_dragons::ReaperDragons){
-  if now<c.command||!target_ok(h,p.entity(),t){return}let Some(tid)=t.uuid(h)else{return};if !beam&&!dragons.meteor(h,d,t){return}
-  if let Ok(mut s)=self.0.lock(){let a=s.actors.entry(p.uuid()).or_insert(Motion{uuid:c.dragon.unwrap_or(0),rise:0,recall:0,landing:false,beam:0,thunder:false,owner_id:p.entity().id(),dragon_id:d.id(),target:None});a.rise=0;a.recall=0;a.landing=false;a.beam=if beam{now+100}else{now+20};a.thunder=beam;a.target=Some((t.id(),tid));}
+  if now<c.command||!target_ok(h,p.entity(),t){return}let Some(hover)=super::reaper_dragons::AttackHover::begin(h,d,t,now,beam)else{return};if !beam&&!dragons.meteor(h,d,t){return}
+  if let Ok(mut s)=self.0.lock(){let a=s.actors.entry(p.uuid()).or_insert(Motion{uuid:c.dragon.unwrap_or(0),rise:0,recall:0,landing:false,beam:0,thunder:false,owner_id:p.entity().id(),dragon_id:d.id(),hover:None});a.rise=0;a.recall=0;a.landing=false;a.beam=if beam{now+100}else{now+20};a.thunder=beam;a.hover=Some(hover);}
   if let Some(l)=h.living(p.entity()){let _=l.swing(h,Hand::Off,true);let _=l.hurt_and_break(h,EquipmentSlot::MainHand,1);}
   c.command=now+CMD;let _=save(h,p,c);let _=d.play_sound(h,"minecraft:entity.ender_dragon.shoot",1.5,0.9);
  }
@@ -73,7 +73,7 @@ impl PlayerDragons{
   let o=p.entity();if p.game_mode(h)==Some(GameMode::Spectator){return Some(Flow::Cancel)}let Some(now)=p.level(h).and_then(|l|l.game_time(h))else{return Some(Flow::Cancel)};let c=read(h,p);let sneak=o.is_shift_key_down(h)==Some(true);
   if let Some(d)=resolve(h,p,c){
    if held(h,o).is_none_or(|s|token(&s)!=c.dragon){self.retire(h,p,c,now);return Some(Flow::Cancel)}
-   if sneak||o.vehicle(h)==Some(d)&&o.rotation(h).is_some_and(|rot|rot[1]>65.){if let Ok(mut s)=self.0.lock(){let a=s.actors.entry(p.uuid()).or_insert(Motion{uuid:c.dragon.unwrap_or(0),rise:0,recall:0,landing:false,beam:0,thunder:false,owner_id:p.entity().id(),dragon_id:d.id(),target:None});a.rise=0;a.recall=now+120;a.landing=o.vehicle(h)==Some(d);a.beam=0;a.thunder=false;a.target=None;}}
+   if sneak||o.vehicle(h)==Some(d)&&o.rotation(h).is_some_and(|rot|rot[1]>65.){if let Ok(mut s)=self.0.lock(){let a=s.actors.entry(p.uuid()).or_insert(Motion{uuid:c.dragon.unwrap_or(0),rise:0,recall:0,landing:false,beam:0,thunder:false,owner_id:p.entity().id(),dragon_id:d.id(),hover:None});a.rise=0;a.recall=now+120;a.landing=o.vehicle(h)==Some(d);a.beam=0;a.thunder=false;a.hover=None;}}
    else if let Some(t)=choose(h,o){self.command(h,p,c,d,t,false,now,dragons);}
   }else if c.dragon.is_some(){self.retire(h,p,c,now);}
   else if let Some(mut stack)=held(h,o).filter(|s|token(s).is_some()){
@@ -109,13 +109,15 @@ impl PlayerDragons{
    let o=p.entity();let c=read(h,p);let Some(uuid)=c.dragon else{continue};let (Some(level),Some(at),Some(now))=(p.level(h),o.position(h),p.level(h).and_then(|l|l.game_time(h)))else{continue};
    let Some(d)=resolve(h,p,c)else{self.retire(h,p,c,now);continue};
    if o.is_alive(h)!=Some(true)||now>=c.until||d.level(h)!=Some(level)||held(h,o).is_none_or(|s|token(&s)!=Some(uuid)){self.retire(h,p,c,now);continue}
-   let mut a=motions.remove(&p.uuid()).filter(|v|v.uuid==uuid).unwrap_or(Motion{uuid,rise:0,recall:0,landing:false,beam:0,thunder:false,owner_id:o.id(),dragon_id:d.id(),target:None});super::reaper_dragons::body(h,d);
+   let mut a=motions.remove(&p.uuid()).filter(|v|v.uuid==uuid).unwrap_or(Motion{uuid,rise:0,recall:0,landing:false,beam:0,thunder:false,owner_id:o.id(),dragon_id:d.id(),hover:None});super::reaper_dragons::body(h,d);
    a.owner_id=o.id();a.dragon_id=d.id();let mounted=o.vehicle(h)==Some(d);let dp=d.position(h).unwrap_or(at);
+   let hover=a.hover.and_then(|v|v.target(h,d,now).filter(|&t|target_ok(h,o,t)).map(|t|(v,t)));
+   if hover.is_none(){a.hover=None;a.beam=0;a.thunder=false;}
    if a.recall>now{
     let near=if a.landing{dp}else{[at[0]+3.,at[1],at[2]]};let land=level.clip(h,[near[0],near[1]+2.,near[2]],[near[0],near[1]-40.,near[2]],ClipBlock::Collider,ClipFluid::None).filter(|v|!v.miss).map(|v|[near[0],v.location[1]+0.05,near[2]]);
     if let Some(q)=land.filter(|q|super::reaper_dragons::clear(h,level,*q)){super::reaper_dragons::fly(h,d,level,q,0.8);if super::dist2(dp,q)<1.5{if a.landing&&mounted{let _=o.stop_riding(h);}else if !mounted&&super::dist2(dp,at)<25.{let _=o.start_riding(h,d,true);}a.recall=0;}}
    }else if a.rise>now{super::reaper_dragons::fly(h,d,level,[at[0]+3.,at[1]+15.,at[2]],0.55);}
-   else if a.beam>now{if a.thunder&&now_tick%5==0{if let Some(t)=a.target.and_then(|(id,u)|h.entity(id).filter(|t|t.known_uuid(h)==Some(u)&&target_ok(h,o,*t))){dragons.ray_beam(h,o,d,t);}}}
+   else if let Some((v,t))=hover{v.step(h,d,t,now,1);if a.thunder&&a.beam>now&&now_tick%5==0{dragons.ray_beam(h,o,d,t);}}
    else if mounted{
     let v=o.view_vector(h).unwrap_or([0.,0.,1.]);let flags=inputs.get(&p.uuid()).copied();let (forward,strafe,up,boost)=if let Some(f)=flags{(f64::from(f&1!=0)-f64::from(f&2!=0),f64::from(f&8!=0)-f64::from(f&4!=0),if f&16!=0{0.6}else{0.},f&64!=0)}else{(1.,0.,0.,o.is_sprinting(h)==Some(true))};
     let n=v[0].hypot(v[2]).max(0.01);let speed=if boost{1.5}else{0.9};let dir=[v[0]*forward-v[2]/n*strafe,v[1]*forward+up,v[2]*forward+v[0]/n*strafe];let q=std::array::from_fn(|i|dp[i]+dir[i]*speed);

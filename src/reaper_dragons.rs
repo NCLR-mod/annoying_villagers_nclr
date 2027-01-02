@@ -211,6 +211,70 @@ fn npc_orbit(h:&mut dyn ServerHost,d:EntityRef,l:LevelRef,leader:EntityRef,ridin
   }
  }
 }
+// Source breathHoverTimeToLiveTicks is independent of the 100-tick
+// thunder beam; meteorite hovers for 20 ticks after the projectile spawns.
+const THUNDER_HOVER:i64=110;
+const METEOR_HOVER:i64=20;
+#[derive(Clone,Copy,Debug)]
+pub(crate) struct AttackHover{dragon:u128,target:Link,level:LevelRef,start:i64,end:i64,anchor:[f64;3]}
+fn hover_anchor(mut at:[f64;3],ground:bool)->Option<[f64;3]>{
+ if !at.into_iter().all(f64::is_finite){return None}
+ if ground{at[1]+=10.;}
+ Some(at)
+}
+fn hover_active(start:i64,end:i64,now:i64)->bool{now>=start&&now<end}
+fn hover_goal(mut anchor:[f64;3],age:i64)->[f64;3]{
+ // Java uses tickCount; use elapsed hover age for a continuous local phase.
+ anchor[1]+=(age as f64*0.25).sin()*0.25;anchor
+}
+fn angular_step(from:f32,to:f32,max:f32)->f32{
+ from+((to-from+180.).rem_euclid(360.)-180.).clamp(-max,max)
+}
+fn hover_delta(from:[f64;3],to:[f64;3],ticks:u8)->Option<[f64;3]>{
+ let delta:[f64;3]=std::array::from_fn(|i|to[i]-from[i]);
+ let n=delta.iter().map(|v|v*v).sum::<f64>().sqrt();
+ if !n.is_finite()||n<0.001{return None}
+ let speed=0.12*f64::from(ticks.clamp(1,5));
+ Some(delta.map(|v|v*(speed/n).min(1.)))
+}
+impl AttackHover{
+ pub(crate) fn begin(h:&mut dyn ServerHost,d:EntityRef,t:EntityRef,now:i64,thunder:bool)->Option<Self>{
+  let level=d.level(h)?;
+  if t.level(h)!=Some(level)||t.is_alive(h)!=Some(true){return None}
+  let dragon=d.known_uuid(h)?;
+  let anchor=hover_anchor(d.position(h)?,d.on_ground(h)==Some(true))?;
+  let target=link(h,t)?;
+  Some(Self{dragon,target,level,start:now,end:now.checked_add(if thunder{THUNDER_HOVER}else{METEOR_HOVER})?,anchor})
+ }
+ pub(crate) fn target(self,h:&dyn ServerHost,d:EntityRef,now:i64)->Option<EntityRef>{
+  if !hover_active(self.start,self.end,now)||d.known_uuid(h)!=Some(self.dragon)||d.level(h)!=Some(self.level)||d.is_alive(h)!=Some(true){return None}
+  resolve(h,self.target).filter(|t|t.level(h)==Some(self.level)&&t.is_alive(h)==Some(true))
+ }
+ pub(crate) fn step(self,h:&mut dyn ServerHost,d:EntityRef,t:EntityRef,now:i64,ticks:u8){
+  if self.target(h,d,now)!=Some(t){return}
+  let Some(at)=d.position(h)else{return};
+  let ticks=ticks.clamp(1,5);
+  let goal=hover_goal(self.anchor,now-self.start);
+  if let Some(delta)=hover_delta(at,goal,ticks){
+   let q=std::array::from_fn(|i|at[i]+delta[i]);
+   // No flying through unloaded terrain or squeezing a rider into blocks.
+   if let Some(passengers)=d.passengers(h){
+    if orbit_free(h,self.level,q)&&swept_orbit_clear(h,self.level,at,q,if passengers.is_empty(){2.75}else{4.5}){
+     let _=super::compat_fly_step(h,d,delta);
+     let _=d.set_velocity(h,[0.;3]);
+    }
+   }
+  }
+  if let (Some(a),Some(b),Some([yaw,pitch]))=(d.eye_position(h),t.eye_position(h),d.rotation(h)){
+   let delta:[f64;3]=std::array::from_fn(|i|b[i]-a[i]);
+   if delta.into_iter().all(f64::is_finite)&&yaw.is_finite()&&pitch.is_finite()&&delta.iter().any(|v|v.abs()>0.0001){
+    let want_yaw=(-delta[0].atan2(delta[2])).to_degrees()as f32;
+    let want_pitch=(-delta[1].atan2(delta[0].hypot(delta[2]))).to_degrees()as f32;
+    let _=d.set_rotation(h,angular_step(yaw,want_yaw,10.*f32::from(ticks)),angular_step(pitch,want_pitch,6.*f32::from(ticks)).clamp(-90.,90.));
+   }
+  }
+ }
+}
 pub(crate) fn body(h:&mut dyn ServerHost,e:EntityRef){if let Some(m)=h.mob(e){if m.no_ai(h)!=Some(true){let _=m.set_no_ai(h,true);}let _=m.set_persistence_required(h);let _=m.set_can_pick_up_loot(h,false);let _=m.set_target(h,None);}if e.no_gravity(h)!=Some(true){let _=e.set_no_gravity(h,true);}}
 fn owned(h:&dyn ServerHost,owner:u128,r:usize,id:u128)->Option<EntityRef>{h.entity_by_uuid(EntityUuid(id)).filter(|e|super::kind_of(h,*e).as_deref()==Some(DRAGON)&&member(h,*e)==Some((r,owner))&&e.is_alive(h)==Some(true))}
 fn crystal(h:&dyn ServerHost,dragon:EntityRef)->Option<EntityRef>{let id=dragon.known_uuid(h)?;dragon.passengers(h)?.into_iter().find(|&e|super::kind_of(h,e).as_deref()==Some(CRYSTAL)&&e.is_alive(h)==Some(true)&&e.tags(h).is_some_and(|t|t.iter().any(|s|s.strip_prefix(CROWN).and_then(uuid)==Some(id))))}
@@ -221,7 +285,7 @@ fn mount_crystal(h:&mut dyn ServerHost,d:EntityRef)->bool{
 }
 pub(crate) fn retire_actor(h:&mut dyn ServerHost,e:EntityRef){for p in e.passengers(h).unwrap_or_default(){if super::kind_of(h,p).as_deref()==Some(CRYSTAL){let _=p.discard(h);}else{let _=p.stop_riding(h);}}let _=e.discard(h);}
 #[derive(Clone,Copy,Default)]
-struct Slot{uuid:Option<u128>,entity_id:Option<u32>,missing:i64,rise:i64,beam:i64,attack:i64,orbit:Option<OrbitState>}
+struct Slot{uuid:Option<u128>,entity_id:Option<u32>,missing:i64,rise:i64,beam:i64,attack:i64,orbit:Option<OrbitState>,hover:Option<AttackHover>}
 // Original ReaperHerobrineEntity starts the authored 58-tick ULT and
 // completePendingDragonSummon runs exactly at frame 22. Keep ownership
 // until the entire animation ends, independently of the 5-tick dragon AI.
@@ -266,7 +330,7 @@ pub(crate) fn mounted_owner(h:&dyn ServerHost,e:EntityRef)->bool{
 }
 fn command_dragon(h:&dyn ServerHost,e:EntityRef,u:u128,r:usize,slot:Slot,now:i64)->Option<EntityRef>{
  let d=owned(h,u,r,slot.uuid?)?;
- if d.level(h)!=e.level(h)||slot.rise>now||r==0&&slot.beam>now||r==2&&!d.passengers(h).is_some_and(|p|p.is_empty()){return None}
+ if d.level(h)!=e.level(h)||slot.rise>now||slot.hover.is_some_and(|v|hover_active(v.start,v.end,now))||r==2&&!d.passengers(h).is_some_and(|p|p.is_empty()){return None}
  Some(d)
 }
 #[derive(Clone,Copy)]
@@ -383,10 +447,10 @@ impl ReaperDragons{
             let (Some(e),Some(t),Some(now),Some(d))=(actor,resolve(h,c.target),c.level.game_time(h),resolve(h,c.dragon))else{continue};
             if command_dragon(h,e,u,c.role,slots[c.role],now)!=Some(d){continue}
             match c.role{
-                0=>{let _=d.play_sound(h,"minecraft:entity.ender_dragon.shoot",1.5,0.8);
-                    if let Ok(mut s)=self.state.lock(){if let Some(o)=s.owners.get_mut(&u){o.slots[0].beam=now+100;o.slots[0].attack=now+320;}}}
-                1=>{if self.meteor(h,d,t){let _=d.play_sound(h,"minecraft:entity.ender_dragon.shoot",1.5,1.);
-                    if let Ok(mut s)=self.state.lock(){if let Some(o)=s.owners.get_mut(&u){o.slots[1].attack=now+280;}}}}
+                0=>{let Some(hover)=AttackHover::begin(h,d,t,now,true)else{continue};let _=d.play_sound(h,"minecraft:entity.ender_dragon.shoot",1.5,0.8);
+                    if let Ok(mut s)=self.state.lock(){if let Some(o)=s.owners.get_mut(&u){o.slots[0].beam=now+100;o.slots[0].attack=now+320;o.slots[0].hover=Some(hover);o.slots[0].rise=0;}}}
+                1=>{let Some(hover)=AttackHover::begin(h,d,t,now,false)else{continue};if self.meteor(h,d,t){let _=d.play_sound(h,"minecraft:entity.ender_dragon.shoot",1.5,1.);
+                    if let Ok(mut s)=self.state.lock(){if let Some(o)=s.owners.get_mut(&u){o.slots[1].attack=now+280;o.slots[1].hover=Some(hover);o.slots[1].rise=0;}}}}
                 2=>{if mount_crystal(h,d){if let Ok(mut s)=self.state.lock(){if let Some(o)=s.owners.get_mut(&u){o.slots[2].attack=now+600;}}}}
                 _=>{}
             }
@@ -437,7 +501,6 @@ impl ReaperDragons{
         if !valid(h,owner,t){return;}let (Some(l),Some(a),Some(b))=(d.level(h),d.eye_position(h),t.eye_position(h))else{return;};
         let Some(hit)=l.clip(h,a,b,ClipBlock::Collider,ClipFluid::None)else{return;};let end=hit.location;
         if let Some(key)=self.particles.lock().ok().and_then(|p|p.as_ref().map(|v|v[0])){let ps:Vec<_>=(1..=10).map(|i|std::array::from_fn(|j|a[j]+(end[j]-a[j])*i as f64/10.)).collect();let _=l.send_particles_at(h,&ParticleOptions::simple(key),None,&ps,[0.06;3],0.01,1);}
-        let delta:[f64;3]=std::array::from_fn(|i|b[i]-a[i]);let _=d.set_rotation(h,(-delta[0].atan2(delta[2])).to_degrees()as f32,(-delta[1].atan2(delta[0].hypot(delta[2]))).to_degrees()as f32);
         if let Some(hits)=l.ray_trace_entities(h,a,end,0.45,Some(d)){for hit in hits.into_iter().filter(|x|x.entity.id()!=d.id()).take(4){if valid(h,owner,hit.entity){let amount=2.+scythe_bonus(h,owner);let _=hit.entity.hurt(h,"minecraft:indirect_magic",amount,Some(d),Some(owner));}}}
     }
     pub(crate) fn meteor(&self,h:&mut dyn ServerHost,d:EntityRef,t:EntityRef)->bool{
@@ -460,7 +523,7 @@ impl ReaperDragons{
         for (u,mut o) in owners{
             if super::null_weapons::retired(h,u){for (r,s) in o.slots.iter().enumerate(){if let Some(d)=s.uuid.and_then(|id|owned(h,u,r,id)){retire_actor(h,d);}}continue;}let Some(e)=resolve(h,o.link)else{continue;};if e.is_alive(h)!=Some(true){continue;}let (Some(l),Some(at),Some(now))=(e.level(h),e.position(h),e.level(h).and_then(|l|l.game_time(h)))else{continue;};let form=super::boss_phase::form(h,e);let target=o.target.and_then(|t|resolve(h,t)).filter(|&t|valid(h,e,t));if target.is_none(){o.target=None;}
             let can_act=form!=1&&h.mob(e).is_some_and(|m|m.no_ai(h)!=Some(true));let actual=claims(h,e);
-            for r in 0..3{o.slots[r].uuid=actual[r];if let Some(id)=actual[r]{if let Some(d)=owned(h,u,r,id){o.slots[r].missing=now+200;o.slots[r].entity_id=Some(d.id());if d.level(h)!=Some(l){retire_actor(h,d);let _=set_claim(h,e,r,None);o.slots[r]=Slot::default();}}else if now>=o.slots[r].missing{if set_claim(h,e,r,None){o.slots[r]=Slot::default();o.next=cooldown(form,now,u);let _=tagged(h,e,DELAY,Some(format!("{DELAY}{}",o.next)),None);}}}}
+            for r in 0..3{if o.slots[r].uuid!=actual[r]{o.slots[r]=Slot{uuid:actual[r],missing:now+200,..Slot::default()};}if let Some(id)=actual[r]{if let Some(d)=owned(h,u,r,id){o.slots[r].missing=now+200;o.slots[r].entity_id=Some(d.id());if d.level(h)!=Some(l){retire_actor(h,d);let _=set_claim(h,e,r,None);o.slots[r]=Slot::default();}}else if now>=o.slots[r].missing{if set_claim(h,e,r,None){o.slots[r]=Slot::default();o.next=cooldown(form,now,u);let _=tagged(h,e,DELAY,Some(format!("{DELAY}{}",o.next)),None);}}}}
             if can_act&&!started&&o.pending.is_none()&&now>=o.next&&o.recall==0{
                 let low=h.living(e).is_some_and(|x|x.health(h).zip(x.max_health(h)).is_some_and(|(hp,max)|hp<=max/2.));
                 if let Some(r)=candidate(form,low,o.init,o.slots.map(|s|s.uuid)){
@@ -479,17 +542,26 @@ impl ReaperDragons{
             let recalled=if o.recall>0{(0..2).find(|&r|o.slots[r].uuid.and_then(|id|owned(h,u,r,id)).is_some())}else{None};
             let healer=o.slots[2].uuid.and_then(|id|owned(h,u,2,id));let healing=healer.and_then(|d|crystal(h,d));
             for r in 0..3{let slot=&mut o.slots[r];let Some(d)=slot.uuid.and_then(|id|owned(h,u,r,id))else{continue;};
-                if d.position(h).is_some_and(|p|l.is_loaded(h,p.map(|v|v.floor()as i32))&&l.has_collisions(h,[p[0]-1.375,p[1],p[2]-1.375,p[0]+1.375,p[1]+2.75,p[2]+1.375])==Some(true)){if let Some(q)=spawn_pos(h,e){let _=d.teleport_to(h,q,None);slot.orbit=None;}}
-                if recalled==Some(r){slot.orbit=None;let q=[at[0]+3.,at[1]+0.1,at[2]];fly(h,d,l,q,0.9);if d.position(h).is_some_and(|p|super::dist2(at,p)<25.)&&e.start_riding(h,d,true){o.recall=0;}continue;}
+                if d.position(h).is_some_and(|p|l.is_loaded(h,p.map(|v|v.floor()as i32))&&l.has_collisions(h,[p[0]-1.375,p[1],p[2]-1.375,p[0]+1.375,p[1]+2.75,p[2]+1.375])==Some(true)){if let Some(q)=spawn_pos(h,e){if d.teleport_to(h,q,None){slot.orbit=None;slot.hover=None;slot.beam=0;}}}
+                if recalled==Some(r){slot.orbit=None;slot.hover=None;slot.beam=0;let q=[at[0]+3.,at[1]+0.1,at[2]];fly(h,d,l,q,0.9);if d.position(h).is_some_and(|p|super::dist2(at,p)<25.)&&e.start_riding(h,d,true){o.recall=0;}continue;}
+                let hover=slot.hover.and_then(|v|v.target(h,d,now).filter(|&t|valid(h,e,t)).map(|t|(v,t))).filter(|_|can_act);
+                if hover.is_none(){slot.hover=None;slot.beam=0;}
                 if slot.rise>now{slot.orbit=None;fly(h,d,l,[at[0]+3.,at[1]+15.,at[2]],0.65);}
-                else if slot.beam>now{slot.orbit=None;}
+                else if let Some((v,t))=hover{
+                    slot.orbit=None;v.step(h,d,t,now,5);
+                    if r==0&&slot.beam>now{self.ray_beam(h,e,d,t);}
+                }
                 else if let Some(leader)=orbit_leader(e,target,mounted){let riding=e.vehicle(h)==Some(d);npc_orbit(h,d,l,leader,riding,now,&mut slot.orbit);}
                 else{slot.orbit=None;}
                 if r!=2&&healing.is_some_and(|c|c.position(h).zip(d.position(h)).is_some_and(|(a,b)|super::dist2(a,b)<=1024.))&&tick%10==0{if let Some(lv)=h.living(d){let _=lv.heal(h,1.);}}
                 if !mounted&&r==2&&form==2&&healing.is_none()&&can_act&&target.is_some()&&now>=slot.attack{if mount_crystal(h,d){slot.attack=now+600;}}
                 if slot.rise>now||!can_act||target.is_none(){continue;}let t=target.unwrap();
-                if r==0&&slot.beam>now{self.ray_beam(h,e,d,t);}
-                if !mounted&&now>=slot.attack&&r<2{if r==0{slot.beam=now+100;slot.attack=now+320;let _=d.play_sound(h,"minecraft:entity.ender_dragon.shoot",1.5,0.8);}else if self.meteor(h,d,t){slot.attack=now+280;let _=d.play_sound(h,"minecraft:entity.ender_dragon.shoot",1.5,1.);}}
+                if !mounted&&now>=slot.attack&&r<2&&slot.hover.is_none(){
+                    if let Some(hover)=AttackHover::begin(h,d,t,now,r==0){
+                        if r==0{slot.beam=now+100;slot.attack=now+320;slot.hover=Some(hover);slot.rise=0;let _=d.play_sound(h,"minecraft:entity.ender_dragon.shoot",1.5,0.8);}
+                        else if self.meteor(h,d,t){slot.attack=now+280;slot.hover=Some(hover);slot.rise=0;let _=d.play_sound(h,"minecraft:entity.ender_dragon.shoot",1.5,1.);}
+                    }
+                }
             }
             saved.insert(u,o);
         }
@@ -564,5 +636,33 @@ mod orbit_tests{
   assert_eq!(y_candidates(127.,6,120,true).collect::<Vec<_>>(),vec![120,119,118,116,112]);
   assert_eq!(y_candidates(-100.,-58,314,false).collect::<Vec<_>>(),vec![-58,-57,-56,-54,-50]);
   assert_eq!(swept_orbit_box([0.,60.,0.],[2.,61.,-1.],4.5),[-1.375,60.,-2.375,3.375,65.5,1.375]);
+ }
+}
+
+#[cfg(test)]
+mod attack_hover_tests{
+ use super::*;
+ #[test]fn source_ground_lift_and_separate_hover_window(){
+  assert_eq!(hover_anchor([1.,64.,2.],true),Some([1.,74.,2.]));
+  assert_eq!(hover_anchor([1.,64.,2.],false),Some([1.,64.,2.]));
+  assert_eq!((THUNDER_HOVER,METEOR_HOVER),(110,20));
+  assert!(hover_active(100,210,200)&&hover_active(100,210,209));
+  assert!(!hover_active(100,210,210)&&!hover_active(100,210,99));
+  assert!(hover_anchor([f64::NAN,64.,0.],true).is_none());
+ }
+ #[test]fn anchor_bob_holds_horizontal_position(){
+  for n in 0..1000{let q=hover_goal([7.,64.,-3.],n);assert_eq!((q[0],q[2]),(7.,-3.));assert!((q[1]-64.).abs()<=0.25);}
+ }
+ #[test]fn bounded_movement_and_swept_rider_clearance(){
+  for n in 1..=5{let a=hover_delta([0.;3],[0.,10.,0.],n).unwrap();assert!((a[1]-0.12*f64::from(n)).abs()<1e-9);}
+  assert_eq!(hover_delta([0.;3],[0.,0.05,0.],5),Some([0.,0.05,0.]));
+  assert!(hover_delta([0.;3],[f64::NAN,0.,0.],5).is_none());
+  assert_eq!(swept_orbit_box([0.,64.,0.],[0.,64.6,0.],4.5),[-1.375,64.,-1.375,1.375,69.1,1.375]);
+ }
+ #[test]fn turn_uses_source_shortest_arc_and_max_step(){
+  assert_eq!(angular_step(179.,-179.,10.),181.);
+  assert_eq!(angular_step(-179.,179.,10.),-181.);
+  assert_eq!(angular_step(0.,135.,10.),10.);
+  assert_eq!(angular_step(0.,-80.,6.),-6.);
  }
 }

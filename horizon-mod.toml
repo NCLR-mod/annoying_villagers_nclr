@@ -1,6 +1,6 @@
 id = "annoying_villagers_nclr"
 name = "烦人的村民"
-version = "0.7.0-preview.135"
+version = "0.7.0-preview.136"
 description = "烦人的村民黑客之剑 NPC 原版五段连斩与白色残影还原"
 authors = ["NCLR port project", "Based on gameplay concepts of Annoying Villagers by pla_is_me"]
 license = "GPL-3.0-only"
@@ -10,5 +10,5 @@ capabilities = ["registries"]
 wasm_memory_mib = 64
 
 [wasm]
-sha512 = "984d385f8984d16e8b738d15b801f54379307e22b7790d3dd2ff2fd075e55c760245ea1d5662d253c3ec08242477e19c546b94af4fbc0b5b43ca269c099fcde7"
+sha512 = "796e78545245d08ca869d9e51e4ccf9c955a70bcb31dac835e3b535b4f54138ff1d8d17e2a699a529cb5aa25be73a5fa56027b320c575e5041dfa6ffac724faf"
 toolchain = "1.99.1 58cf8f9c35b355199727627d07ae34a4e2846d67"

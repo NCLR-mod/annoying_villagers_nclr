@@ -335,15 +335,59 @@ fn command_dragon(h:&dyn ServerHost,e:EntityRef,u:u128,r:usize,slot:Slot,now:i64
 }
 #[derive(Clone,Copy)]
 struct Owner{link:Link,slots:[Slot;3],target:Option<Link>,pending:Option<Summon>,next:i64,init:bool,mount_at:i64,recall:i64,command:Option<Command>,command_next:i64}
+// Original HerobrineDragonEntity / DragonMeteoriteEntity: launch ahead
+// of the current look vector, then travel to a fixed point at 1.8/tick.
+const METEOR_SPEED:f64=1.8;
+const METEOR_LIFE:i64=100;
+const MAX_METEORS:usize=24;
+#[derive(Clone,Copy,Debug,PartialEq,Eq)]
+enum MeteorStep{Travel,Arrive,Expire,ExternalMove}
+fn meteor_spawn(eye:[f64;3],look:[f64;3],width:f64,scale:f64)->Option<[f64;3]>{
+ if !eye.iter().chain(look.iter()).all(|v|v.is_finite())||!width.is_finite()||!scale.is_finite()||width<=0.||scale<=0.{return None}
+ let n=look.iter().map(|v|v*v).sum::<f64>().sqrt();let forward=(width*0.6).max(1.)+7.5*scale;
+ if n<1e-4||!n.is_finite()||forward>64.{return None}
+ let mut at=std::array::from_fn(|i|eye[i]+look[i]*forward/n);at[1]-=scale;
+ at.iter().all(|v|v.is_finite()).then_some(at)
+}
+fn meteor_aim(mut at:[f64;3],height:f64)->Option<[f64;3]>{
+ if !at.iter().all(|v|v.is_finite())||!height.is_finite()||height<=0.{return None}at[1]+=height*0.5;Some(at)
+}
+fn meteor_velocity(at:[f64;3],aim:[f64;3])->Option<[f64;3]>{
+ let delta:[f64;3]=std::array::from_fn(|i|aim[i]-at[i]);let n=delta.iter().map(|v|v*v).sum::<f64>().sqrt();
+ (n>1e-4&&n.is_finite()).then(||delta.map(|v|v*METEOR_SPEED/n))
+}
+fn meteor_step(last:[f64;3],at:[f64;3],aim:[f64;3],born:i64,now:i64)->MeteorStep{
+ if !last.iter().chain(at.iter()).chain(aim.iter()).all(|v|v.is_finite())||now<born||now.saturating_sub(born)>=METEOR_LIFE{return MeteorStep::Expire}
+ if super::dist2(last,at)>9.{return MeteorStep::ExternalMove}
+ if super::dist2(at,aim)<1.{MeteorStep::Arrive}else{MeteorStep::Travel}
+}
+fn meteor_loaded(h:&dyn ServerHost,l:LevelRef,a:[f64;3],b:[f64;3])->bool{
+ let d=super::dist2(a,b).sqrt();if !d.is_finite()||d>65.{return false}
+ let n=d.ceil().max(1.)as usize;(0..=n).all(|i|{let p:[f64;3]=std::array::from_fn(|j|a[j]+(b[j]-a[j])*i as f64/n as f64);l.is_loaded(h,p.map(|v|v.floor()as i32))})
+}
+fn accept_meteor_impact(done:&mut HashMap<u128,u64>,uuid:u128,tick:u64)->bool{
+ if uuid==0||done.contains_key(&uuid)||done.len()>=96{return false}
+ done.insert(uuid,tick.saturating_add(120));true
+}
+#[derive(Clone,Copy)]struct MeteorFlight{projectile:Link,dragon:Link,owner:Link,level:LevelRef,aim:[f64;3],vel:[f64;3],last:[f64;3],born:i64,player:bool}
+#[derive(Clone,Copy)]struct MeteorHit{level:LevelRef,at:[f64;3],owner:Link,dragon:Link,player:bool}
+fn meteor_owner(h:&mut dyn ServerHost,d:EntityRef)->Option<(EntityRef,bool)>{
+ if super::kind_of(h,d).as_deref()!=Some(DRAGON)||d.is_alive(h)!=Some(true){return None}
+ let (u,player)=if let Some(u)=super::player_dragon::owner(h,d){(u,true)}else{let (r,u)=member(h,d)?;if r!=1{return None}(u,false)};
+ let o=h.entity_by_uuid(EntityUuid(u))?;if o.is_alive(h)!=Some(true)||o.level(h)!=d.level(h){return None}
+ if player{if !super::player_dragon::meteor_claim(h,d,u){return None}}
+ else if claims(h,o)[1]!=d.known_uuid(h){return None}
+ Some((o,player))
+}
 #[derive(Default)]
-struct Runtime{owners:HashMap<u128,Owner>,queue:VecDeque<u32>,actors:HashMap<u128,Link>,tick:u64,meteor_hits:VecDeque<(LevelRef,[f64;3],Link,Link)>}
+struct Runtime{owners:HashMap<u128,Owner>,queue:VecDeque<u32>,actors:HashMap<u128,Link>,tick:u64,meteor_hits:VecDeque<MeteorHit>,meteor_flights:HashMap<u32,MeteorFlight>,meteor_done:HashMap<u128,u64>}
 #[derive(Default)]
 pub struct ReaperDragons{state:Mutex<Runtime>,particles:Mutex<Option<[ParticleKey;3]>>}
 impl ReaperDragons{
     pub fn reset(&self){if let Ok(mut s)=self.state.lock(){*s=Runtime::default();}}
     pub fn register(&self,r:&mut dyn Registrar){if let Ok(mut p)=self.particles.lock(){*p=Some([r.particle_key("minecraft:electric_spark"),r.particle_key("minecraft:portal"),r.particle_key("minecraft:explosion")]);}}
     fn particles(&self,h:&mut dyn ServerHost,l:LevelRef,kind:usize,at:[f64;3],count:i32){if let Some(p)=self.particles.lock().ok().and_then(|v|v.as_ref().map(|v|v[kind])){let _=l.send_particles(h,&ParticleOptions::simple(p),None,at,[0.25,0.25,0.25],0.03,count);}}
-    pub fn hears(&self)->bool{self.state.lock().is_ok_and(|s|s.owners.values().any(|o|o.slots[1].uuid.is_some())||!s.meteor_hits.is_empty())}
+    pub fn hears(&self)->bool{self.state.lock().is_ok_and(|s|s.owners.values().any(|o|o.slots[1].uuid.is_some())||!s.meteor_hits.is_empty()||!s.meteor_flights.is_empty())}
     pub fn join(&self,e:&EntityJoinLevelEvent<'_>){if matches!(e.kind,REAPER|DRAGON|CRYSTAL){if let Ok(mut s)=self.state.lock(){if s.queue.len()<128{s.queue.push_back(e.entity);}}}}
     fn track(&self,h:&mut dyn ServerHost,e:EntityRef){if let Some(l)=link(h,e){if let Ok(mut s)=self.state.lock(){if s.actors.len()<MAX_OWNERS*12||s.actors.contains_key(&l.uuid){s.actors.insert(l.uuid,l);}}}}
     fn clean_actors(&self,h:&mut dyn ServerHost){
@@ -504,18 +548,86 @@ impl ReaperDragons{
         if let Some(hits)=l.ray_trace_entities(h,a,end,0.45,Some(d)){for hit in hits.into_iter().filter(|x|x.entity.id()!=d.id()).take(4){if valid(h,owner,hit.entity){let amount=2.+scythe_bonus(h,owner);let _=hit.entity.hurt(h,"minecraft:indirect_magic",amount,Some(d),Some(owner));}}}
     }
     pub(crate) fn meteor(&self,h:&mut dyn ServerHost,d:EntityRef,t:EntityRef)->bool{
-        let (Some(a),Some(b),Some(l),Ok(kind),Some(ammo))=(d.eye_position(h),t.eye_position(h),h.living(d),Identifier::parse(METEOR),super::make_stack(h,METEOR))else{return false;};let delta:[f64;3]=std::array::from_fn(|i|b[i]-a[i]);let yaw=(-delta[0].atan2(delta[2])).to_degrees()as f32;let pitch=(-delta[1].atan2(delta[0].hypot(delta[2]))).to_degrees()as f32;let _=d.set_rotation(h,yaw,pitch);h.spawn_projectile_from_rotation(l,&kind,&ammo,0.,1.6,0.).is_some()
+        if !self.state.lock().is_ok_and(|s|s.meteor_flights.len()<MAX_METEORS){return false}
+        let (Some((o,player)),Some(level),Some(living),Some(eye),Some(view),Some([width,_]),Some(tp),Some([_,height]),Ok(kind),Some(ammo))=(meteor_owner(h,d),d.level(h),h.living(d),d.eye_position(h),d.view_vector(h),d.dimensions(h),t.position(h),t.dimensions(h),Identifier::parse(METEOR),super::make_stack(h,METEOR))else{return false};
+        if t.level(h)!=Some(level)||t.is_alive(h)!=Some(true)||t==o||super::friends(h,o,t){return false}
+        let scale=living.attribute_value(h,"minecraft:scale").unwrap_or(width/2.75);
+        let (Some(at),Some(aim),Some(born),Some(dragon),Some(owner))=(meteor_spawn(eye,view,width,scale),meteor_aim(tp,height),level.game_time(h),link(h,d),link(h,o))else{return false};
+        let Some(vel)=meteor_velocity(at,aim)else{return false};
+        if !meteor_loaded(h,level,eye,at)||!level.clip(h,eye,at,ClipBlock::Collider,ClipFluid::None).is_some_and(|r|r.miss){return false}
+        let yaw=(-vel[0].atan2(vel[2])).to_degrees()as f32;let pitch=(-vel[1].atan2(vel[0].hypot(vel[2]))).to_degrees()as f32;
+        let Some(p)=h.spawn_projectile_from_rotation(living,&kind,&ammo,0.,METEOR_SPEED as f32,0.).map(|p|p.entity())else{return false};
+        let Some(projectile)=link(h,p)else{let _=p.discard(h);return false};
+        // Set native projectile state, not the dragon's rotation. The hover
+        // from preview.135 remains responsible for turning the dragon.
+        if !p.teleport_to(h,at,Some([yaw,pitch]))||!p.set_no_gravity(h,true)||p.no_gravity(h)!=Some(true)||!p.set_velocity(h,vel){let _=p.discard(h);return false}
+        let f=MeteorFlight{projectile,dragon,owner,level,aim,vel,last:at,born,player};
+        if !self.state.lock().is_ok_and(|mut s|{if s.meteor_flights.len()>=MAX_METEORS||s.meteor_flights.contains_key(&p.id()){false}else{s.meteor_flights.insert(p.id(),f);true}}){let _=p.discard(h);return false}
+        true
+    }
+    fn finish_meteor(&self,projectile:Link,hit:Option<MeteorHit>){
+        if let Ok(mut s)=self.state.lock(){
+            if s.meteor_flights.get(&projectile.id).is_some_and(|f|f.projectile==projectile){s.meteor_flights.remove(&projectile.id);}
+            if let Some(hit)=hit{let tick=s.tick;
+                if accept_meteor_impact(&mut s.meteor_done,projectile.uuid,tick){
+                    if s.meteor_hits.len()<32{s.meteor_hits.push_back(hit);}
+                }
+            }
+        }
     }
     pub fn impact(&self,h:&mut dyn ServerHost,e:&ProjectileImpactEvent<'_>)->Flow{
-        if e.kind!=METEOR{return Flow::Continue;}let Some(d)=h.entity(e.owner)else{return Flow::Continue;};let Some((r,u))=member(h,d)else{return Flow::Continue;};if r!=1{return Flow::Continue;}let Some(o)=h.entity_by_uuid(EntityUuid(u)).filter(|o|o.is_alive(h)==Some(true))else{return Flow::Continue;};
-        if let Some(t)=e.entity.and_then(|id|h.entity(id)){if super::friends(h,o,t){return Flow::Cancel;}}let at=if e.entity.is_none(){std::array::from_fn(|i|e.at[i]+0.18*f64::from(e.face[i]))}else{e.at};
-        if let (Some(l),Some(owner),Some(dragon))=(d.level(h),link(h,o),link(h,d)){if let Ok(mut s)=self.state.lock(){if s.meteor_hits.len()<16{s.meteor_hits.push_back((l,at,owner,dragon));}}}Flow::Continue
+        if e.kind!=METEOR{return Flow::Continue}
+        let Some(d)=h.entity(e.owner)else{return Flow::Continue};let Some((o,player))=meteor_owner(h,d)else{return Flow::Continue};
+        if let Some(t)=e.entity.and_then(|id|h.entity(id)){if t==o||t==d||super::friends(h,o,t){return Flow::Cancel}}
+        let (Some(p),Some(level),Some(owner),Some(dragon))=(h.entity(e.projectile),d.level(h),link(h,o),link(h,d))else{return Flow::Continue};
+        if super::kind_of(h,p).as_deref()!=Some(METEOR)||p.level(h)!=Some(level){return Flow::Continue}
+        let Some(projectile)=link(h,p)else{return Flow::Continue};if self.state.lock().is_ok_and(|s|s.meteor_flights.get(&e.projectile).is_some_and(|f|f.projectile!=projectile||f.dragon!=dragon||f.owner!=owner||f.level!=level)){return Flow::Continue}
+        let at=if e.entity.is_none()&&!player{std::array::from_fn(|i|e.at[i]+0.18*f64::from(e.face[i]))}else{e.at};
+        self.finish_meteor(projectile,at.iter().all(|v|v.is_finite()).then_some(MeteorHit{level,at,owner,dragon,player}));
+        Flow::Continue
+    }
+    fn tick_meteor_flights(&self,h:&mut dyn ServerHost){
+        let flights=self.state.lock().map(|s|s.meteor_flights.values().copied().collect::<Vec<_>>()).unwrap_or_default();
+        for mut f in flights{
+            let Some(p)=resolve(h,f.projectile)else{self.finish_meteor(f.projectile,None);continue};
+            if super::kind_of(h,p).as_deref()!=Some(METEOR){self.finish_meteor(f.projectile,None);continue}
+            let alive=p.level(h)==Some(f.level)&&resolve(h,f.dragon).and_then(|d|meteor_owner(h,d)).is_some_and(|(o,player)|resolve(h,f.owner)==Some(o)&&player==f.player);
+            let (Some(at),Some(now))=(p.position(h),f.level.game_time(h))else{let _=p.discard(h);self.finish_meteor(f.projectile,None);continue};
+            if !alive||!meteor_loaded(h,f.level,at,at){let _=p.discard(h);self.finish_meteor(f.projectile,None);continue}
+            match meteor_step(f.last,at,f.aim,f.born,now){
+                MeteorStep::Expire=>{let _=p.discard(h);self.finish_meteor(f.projectile,None);}
+                // A native portal or other genuine external teleport may
+                // have changed its path. Do not overwrite that motion.
+                MeteorStep::ExternalMove=>{self.finish_meteor(f.projectile,None);}
+                MeteorStep::Arrive=>{if p.discard(h){self.finish_meteor(f.projectile,Some(MeteorHit{level:f.level,at,owner:f.owner,dragon:f.dragon,player:f.player}));}}
+                MeteorStep::Travel=>{
+                    let next=std::array::from_fn(|i|at[i]+f.vel[i]);
+                    if !meteor_loaded(h,f.level,at,next)||!p.set_velocity(h,f.vel){let _=p.discard(h);self.finish_meteor(f.projectile,None);continue}
+                    f.last=at;if let Ok(mut s)=self.state.lock(){if s.meteor_flights.get(&p.id()).is_some_and(|old|old.projectile==f.projectile){s.meteor_flights.insert(p.id(),f);}}
+                }
+            }
+        }
+    }
+    fn meteor_blast(&self,h:&mut dyn ServerHost,hit:MeteorHit){
+        let MeteorHit{level:l,at,owner,dragon,player}=hit;
+        let (Some(o),Some(d))=(resolve(h,owner),resolve(h,dragon))else{return};
+        if o.level(h)!=Some(l)||d.level(h)!=Some(l)||!l.is_loaded(h,at.map(|v|v.floor()as i32))||meteor_owner(h,d)!=Some((o,player)){return}
+        if player{let _=l.play_sound(h,"minecraft:entity.generic.explode",at,SoundSource::Players,1.2,0.8);}
+        else{self.particles(h,l,2,at,8);let _=l.play_sound(h,"minecraft:entity.generic.explode",at,SoundSource::Hostile,1.5,0.7);}
+        // Preserve each existing port blast radius, damage, safety/filter
+        // and sound. Original wider blast + terrain effects are a separate
+        // restoration; this release changes only launch and flight.
+        if let Some(es)=l.entities_in(h,at.map(|v|v-3.),at.map(|v|v+3.)){for t in es.into_iter().take(16){
+            let ok=if player{super::player_dragon::target_ok(h,o,t)}else{valid(h,o,t)&&t.eye_position(h).is_some_and(|p|l.clip(h,at,p,ClipBlock::Collider,ClipFluid::None).is_some_and(|x|x.miss))};
+            if ok&&t.position(h).is_some_and(|p|super::dist2(at,p)<=9.){let amount=if player{12.}else{12.+scythe_bonus(h,o)};let _=t.hurt(h,"minecraft:indirect_magic",amount,Some(d),Some(o));}
+        }}
     }
     pub fn tick(&self,h:&mut dyn ServerHost,tick:u64,combos:&super::npc_combo::Combos,fx:&super::rig_legendary::Fx){
-        let (queue,meteors)=self.state.lock().map(|mut s|{s.tick=tick;let n=s.queue.len().min(8);let m=s.meteor_hits.len().min(2);(s.queue.drain(..n).collect::<Vec<_>>(),s.meteor_hits.drain(..m).collect::<Vec<_>>())}).unwrap_or_default();
+        let (queue,meteors)=self.state.lock().map(|mut s|{s.tick=tick;s.meteor_done.retain(|_,until|*until>tick);let n=s.queue.len().min(8);let m=s.meteor_hits.len().min(2);(s.queue.drain(..n).collect::<Vec<_>>(),s.meteor_hits.drain(..m).collect::<Vec<_>>())}).unwrap_or_default();
         for id in queue{if let Some(e)=h.entity(id){self.observe(h,e);}}
         if tick%20==0{self.clean_actors(h);}
-        for (l,at,owner,d) in meteors{let (Some(o),Some(d))=(resolve(h,owner),resolve(h,d))else{continue;};if o.level(h)!=Some(l)||d.level(h)!=Some(l)||!l.is_loaded(h,at.map(|v|v.floor()as i32)){continue;}self.particles(h,l,2,at,8);let _=l.play_sound(h,"minecraft:entity.generic.explode",at,SoundSource::Hostile,1.5,0.7);if let Some(es)=l.entities_in(h,at.map(|v|v-3.),at.map(|v|v+3.)){for t in es.into_iter().take(16){if valid(h,o,t)&&t.position(h).is_some_and(|p|super::dist2(at,p)<=9.)&&t.eye_position(h).is_some_and(|p|l.clip(h,at,p,ClipBlock::Collider,ClipFluid::None).is_some_and(|x|x.miss)){let amount=12.+scythe_bonus(h,o);let _=t.hurt(h,"minecraft:indirect_magic",amount,Some(d),Some(o));}}}}
+        for hit in meteors{self.meteor_blast(h,hit);}
+        self.tick_meteor_flights(h);
         self.advance_summons(h,tick,combos,fx);
         self.advance_commands(h,tick,combos);
         if tick%5!=0{return;}
@@ -664,5 +776,36 @@ mod attack_hover_tests{
   assert_eq!(angular_step(-179.,179.,10.),-181.);
   assert_eq!(angular_step(0.,135.,10.),10.);
   assert_eq!(angular_step(0.,-80.,6.),-6.);
+ }
+}
+
+#[cfg(test)]
+mod meteor_flight_tests{
+ use super::*;
+ #[test]fn source_muzzle_respects_actual_look_width_and_scale(){
+  let at=meteor_spawn([1.,20.,3.],[0.,0.,1.],2.75,1.).unwrap();assert_eq!(at,[1.,19.,12.15]);
+  let at=meteor_spawn([0.,10.,0.],[2.,0.,0.],1.,2.).unwrap();assert_eq!(at,[16.,8.,0.]);
+  assert!(meteor_spawn([0.;3],[0.;3],2.75,1.).is_none());assert!(meteor_spawn([0.;3],[0.,0.,1.],1.,f64::NAN).is_none());
+ }
+ #[test]fn fixed_mid_body_aim_and_source_speed(){
+  assert_eq!(meteor_aim([4.,60.,9.],2.),Some([4.,61.,9.]));
+  let v=meteor_velocity([0.;3],[3.,4.,0.]).unwrap();assert!((v[0]-1.08).abs()<1e-9&&(v[1]-1.44).abs()<1e-9);assert!((v.iter().map(|x|x*x).sum::<f64>().sqrt()-1.8).abs()<1e-9);
+  assert!(meteor_velocity([0.;3],[0.;3]).is_none());
+ }
+ #[test]fn arrival_uses_source_strict_radius_and_no_retarget(){
+  assert_eq!(meteor_step([7.2,0.,0.],[9.,0.,0.],[9.8,0.,0.],5,10),MeteorStep::Arrive);
+  assert_eq!(meteor_step([7.2,0.,0.],[9.,0.,0.],[10.,0.,0.],5,10),MeteorStep::Travel);
+  assert_eq!(meteor_step([0.;3],[1.8,0.,0.],[40.,0.,0.],5,6),MeteorStep::Travel);
+ }
+ #[test]fn native_impact_and_fixed_point_share_one_bounded_receipt(){
+  let mut done=HashMap::new();assert!(accept_meteor_impact(&mut done,1,5));assert!(!accept_meteor_impact(&mut done,1,6));assert!(!accept_meteor_impact(&mut done,0,6));
+  assert_eq!(done[&1],125);done.retain(|_,end|*end>125);assert!(accept_meteor_impact(&mut done,1,125));
+  for i in 2..=96{assert!(accept_meteor_impact(&mut done,i,125));}assert!(!accept_meteor_impact(&mut done,97,125));
+ }
+ #[test]fn portal_or_other_external_movement_does_not_reset_velocity_and_lifetime_is_bounded(){
+  assert_eq!(meteor_step([0.;3],[20.,0.,0.],[20.,0.,0.],0,1),MeteorStep::ExternalMove);
+  assert_eq!(meteor_step([0.;3],[0.;3],[4.,0.,0.],10,9),MeteorStep::Expire);
+  assert_eq!(meteor_step([0.;3],[0.;3],[4.,0.,0.],10,110),MeteorStep::Expire);
+  assert_eq!(meteor_step([0.;3],[f64::NAN,0.,0.],[4.,0.,0.],10,11),MeteorStep::Expire);
  }
 }

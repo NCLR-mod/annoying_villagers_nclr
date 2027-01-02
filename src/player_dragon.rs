@@ -24,7 +24,10 @@ fn item_cd(stack:&ItemStack)->i64{match data(stack).get(&RECOVERY.into()){Some(T
 fn write(stack:&mut ItemStack,u:Option<u128>,cd:i64)->bool{let mut d=data(stack);if let Some(u)=u{d.insert(TOKEN.into(),Tag::String(format!("{u:032x}").as_str().into()));}else{d.remove(&TOKEN.into());}if cd>0{d.insert(RECOVERY.into(),Tag::Long(cd));}else{d.remove(&RECOVERY.into());}stack.apply_components(&Compound::from([("minecraft:custom_data".into(),Tag::Compound(d))])).is_ok()}
 fn held(h:&dyn Host,o:EntityRef)->Option<ItemStack>{h.living(o)?.equipment(h,EquipmentSlot::MainHand).filter(|s|s.item().id(h)==ITEM)}
 fn resolve(h:&dyn ServerHost,p:PlayerRef,c:Claim)->Option<EntityRef>{let u=c.dragon?;h.entity_by_uuid(EntityUuid(u)).filter(|d|super::kind_of(h,*d).as_deref()==Some(super::reaper_dragons::DRAGON)&&owner(h,*d)==Some(p.uuid())&&d.is_alive(h)==Some(true))}
-fn target_ok(h:&dyn ServerHost,o:EntityRef,t:EntityRef)->bool{o.level(h)==t.level(h)&&super::skills::safe_target(h,t)&&!super::friends(h,o,t)&&super::kind_of(h,t).as_deref()!=Some(super::reaper_dragons::DRAGON)&&o.position(h).zip(t.position(h)).is_some_and(|(a,b)|super::dist2(a,b)<=2304.)}
+pub(crate) fn target_ok(h:&dyn ServerHost,o:EntityRef,t:EntityRef)->bool{o.level(h)==t.level(h)&&super::skills::safe_target(h,t)&&!super::friends(h,o,t)&&super::kind_of(h,t).as_deref()!=Some(super::reaper_dragons::DRAGON)&&o.position(h).zip(t.position(h)).is_some_and(|(a,b)|super::dist2(a,b)<=2304.)}
+pub(crate) fn meteor_claim(h:&dyn ServerHost,d:EntityRef,u:u128)->bool{
+ h.players().server_players().into_iter().find(|p|p.uuid()==u).is_some_and(|p|resolve(h,p,read(h,p))==Some(d))
+}
 fn choose(h:&mut dyn ServerHost,o:EntityRef)->Option<EntityRef>{
  let (level,eye,dir)=(o.level(h)?,o.eye_position(h)?,o.view_vector(h)?);let end=std::array::from_fn(|i|eye[i]+48.*dir[i]);let clip=level.clip(h,eye,end,ClipBlock::Collider,ClipFluid::None)?;
  if let Some(hit)=level.ray_trace_entities(h,eye,clip.location,0.2,Some(o)).and_then(|es|es.into_iter().filter(|v|target_ok(h,o,v.entity)).min_by(|a,b|a.distance.total_cmp(&b.distance))){return Some(hit.entity)}
@@ -32,7 +35,7 @@ fn choose(h:&mut dyn ServerHost,o:EntityRef)->Option<EntityRef>{
  let pos=o.position(h)?;level.entities_in(h,pos.map(|x|x-48.),pos.map(|x|x+48.))?.into_iter().take(96).filter(|t|target_ok(h,o,*t)&&super::kind_of(h,*t).is_some_and(|k|h.entity_type_is_enemy(&k)||super::team(&k).is_some())).filter_map(|t|Some((super::dist2(pos,t.position(h)?),t))).min_by(|a,b|a.0.total_cmp(&b.0)).map(|(_,t)|t)
 }
 #[derive(Clone,Copy)]struct Motion{uuid:u128,rise:i64,recall:i64,landing:bool,beam:i64,thunder:bool,owner_id:u32,dragon_id:u32,hover:Option<super::reaper_dragons::AttackHover>}
-#[derive(Default)]struct State{actors:HashMap<u128,Motion>,inputs:HashMap<u128,i32>,cleanup:VecDeque<u32>,meteors:VecDeque<(LevelRef,[f64;3],u128,u128)>}
+#[derive(Default)]struct State{actors:HashMap<u128,Motion>,inputs:HashMap<u128,i32>,cleanup:VecDeque<u32>}
 #[derive(Default)]pub struct PlayerDragons(Mutex<State>);
 impl PlayerDragons{
  pub fn register(&self,r:&mut dyn Registrar){let k=r.item_key(ITEM);r.item_part(k,ScytheTooltip);}
@@ -40,7 +43,7 @@ impl PlayerDragons{
  pub fn join(&self,e:&EntityJoinLevelEvent<'_>){if e.kind==super::reaper_dragons::DRAGON&&e.loaded_from_disk{if let Ok(mut s)=self.0.lock(){if s.cleanup.len()<64{s.cleanup.push_back(e.entity)}}}}
  pub fn input(&self,e:&PlayerInputEvent<'_>){if let Ok(mut s)=self.0.lock(){if s.inputs.len()<32||s.inputs.contains_key(&e.player){s.inputs.insert(e.player,e.flags&127);}}}
  pub fn defend(&self,e:&LivingIncomingDamageEvent<'_>)->bool{e.kind==super::reaper_dragons::DRAGON&&e.source.causing>0&&!matches!(e.source.damage_type,"minecraft:generic_kill"|"minecraft:out_of_world")&&self.0.lock().is_ok_and(|s|s.actors.values().any(|a|a.owner_id==e.source.causing as u32&&a.dragon_id==e.entity as u32))}
- pub fn hears(&self)->bool{self.0.lock().is_ok_and(|s|!s.actors.is_empty()||!s.meteors.is_empty())}
+ pub fn hears(&self)->bool{self.0.lock().is_ok_and(|s|!s.actors.is_empty())}
  fn retire(&self,h:&mut dyn ServerHost,p:PlayerRef,c:Claim,now:i64){
   if let Some(d)=resolve(h,p,c){super::reaper_dragons::retire_actor(h,d);}
   let cd=now+REC;let _=save(h,p,Claim{recovery:cd,..Claim::default()});let _=p.set_item_cooldown(h,ITEM,REC as i32);
@@ -92,18 +95,9 @@ impl PlayerDragons{
   let HostSide::Server(h)=side else{return None};let h:&mut dyn ServerHost=&mut **h;if e.kind!=super::reaper_dragons::DRAGON{return None}
   let d=h.entity(e.entity.max(0)as u32)?;let u=owner(h,d)?;let p=h.players().acting_player()?;if p.uuid()==u&&resolve(h,p,read(h,p))==Some(d)&&held(h,p.entity()).is_some()&&p.entity().position(h).zip(d.position(h)).is_some_and(|(a,b)|super::dist2(a,b)<=25.){let _=p.entity().start_riding(h,d,true);}Some(InteractionResult::Consume)
  }
- pub fn impact(&self,h:&mut dyn ServerHost,e:&ProjectileImpactEvent<'_>)->Flow{
-  if e.kind!="annoying_villagers_nclr:dragon_meteorite_projectile"{return Flow::Continue}let Some(d)=h.entity(e.owner)else{return Flow::Continue};let Some(u)=owner(h,d)else{return Flow::Continue};let Some(level)=d.level(h)else{return Flow::Continue};let Some(uuid)=d.known_uuid(h)else{return Flow::Continue};
-  if let Some(o)=h.entity_by_uuid(EntityUuid(u)){if e.entity.and_then(|id|h.entity(id)).is_some_and(|t|super::friends(h,o,t)){return Flow::Cancel}}
-  if let Ok(mut s)=self.0.lock(){if s.meteors.len()<16{s.meteors.push_back((level,e.at,u,uuid));}}Flow::Continue
- }
  pub fn tick(&self,h:&mut dyn ServerHost,now_tick:u64,dragons:&super::reaper_dragons::ReaperDragons){
-  let (mut motions,inputs,cleanup,meteors)=if let Ok(mut s)=self.0.lock(){let n=s.cleanup.len().min(8);let m=s.meteors.len().min(2);(s.actors.clone(),s.inputs.clone(),s.cleanup.drain(..n).collect::<Vec<_>>(),s.meteors.drain(..m).collect::<Vec<_>>())}else{return};
+  let (mut motions,inputs,cleanup)=if let Ok(mut s)=self.0.lock(){let n=s.cleanup.len().min(8);(s.actors.clone(),s.inputs.clone(),s.cleanup.drain(..n).collect::<Vec<_>>())}else{return};
   for id in cleanup{if let Some(d)=h.entity(id).filter(|d|super::kind_of(h,*d).as_deref()==Some(super::reaper_dragons::DRAGON)){if let Some(u)=owner(h,d){let ok=h.players().server_players().into_iter().find(|p|p.uuid()==u).is_some_and(|p|resolve(h,p,read(h,p))==Some(d));if !ok{super::reaper_dragons::retire_actor(h,d);}}}}
-  for (level,at,u,uid)in meteors{let (Some(o),Some(d))=(h.entity_by_uuid(EntityUuid(u)),h.entity_by_uuid(EntityUuid(uid)))else{continue};if owner(h,d)!=Some(u)||o.level(h)!=Some(level){continue}
-   let _=level.play_sound(h,"minecraft:entity.generic.explode",at,SoundSource::Players,1.2,0.8);
-   if let Some(es)=level.entities_in(h,at.map(|x|x-3.),at.map(|x|x+3.)){for t in es.into_iter().take(16){if target_ok(h,o,t)&&t.position(h).is_some_and(|p|super::dist2(p,at)<=9.){let _=t.hurt(h,"minecraft:indirect_magic",12.,Some(d),Some(o));}}}
-  }
   let mut keep=HashMap::new();
   for p in h.players().server_players().into_iter().take(24){
    let o=p.entity();let c=read(h,p);let Some(uuid)=c.dragon else{continue};let (Some(level),Some(at),Some(now))=(p.level(h),o.position(h),p.level(h).and_then(|l|l.game_time(h)))else{continue};

@@ -87,6 +87,7 @@ impl PlayerMotion {
     pub fn register(&self,context:&mod_api::RegistrationContext){
         self.ysm_loaded.store(context.mods().get("ysm").is_some(),Ordering::Relaxed);
     }
+    pub fn enabled(&self)->bool{!self.ysm_loaded.load(Ordering::Relaxed)}
     pub fn clear(&self){if let Ok(mut s)=self.tracks.lock(){*s=[None,None];}}
     pub fn render(&self,host:&dyn ClientHost,event:&mut RenderHandEvent<'_,'_>)->Flow {
         let r=&mut event.render;

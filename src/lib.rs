@@ -1,4 +1,5 @@
 mod player_motion;
+mod player_third;
 mod npc_rods;
 mod hook_gun;
 mod fracture_fx;
@@ -336,6 +337,7 @@ impl Hooks for VillageCombat {
     fn standalone_models(&self,_:&mod_api::RegistrationContext,e:&mut mod_api::StandaloneModelsEvent<'_>){npc_rods::standalone_models(e);}
     fn client_level_unload(&self,_:&mut dyn mod_api::ClientHost,_:&mut mod_api::ClientLevelUnloadEvent<'_>){self.player_motion.clear();self.hook_gun.clear_visuals();self.skins.poses.clear();self.legendary_fx.clear();}
     fn client_disconnecting(&self,_:&dyn mod_api::ClientHost,_:&mut mod_api::ClientDisconnectingEvent){self.player_motion.clear();self.skins.poses.clear();self.legendary_fx.clear();}
+    fn living_model_posed(&self,_:&dyn mod_api::LoopContext,e:&mut mod_api::LivingModelPosedEvent<'_>){if self.player_motion.enabled(){player_third::posed(e)}}
     fn render_hand(&self,h:&dyn mod_api::ClientHost,e:&mut mod_api::RenderHandEvent<'_,'_>)->Flow{self.player_motion.render(h,e)}
     fn render_level_stage(&self,h:&dyn mod_api::ClientHost,e:&mut mod_api::RenderLevelStageEvent<'_>){self.weapon_fx.draw(h,e);self.fracture_fx.draw(h,e);self.legendary_fx.draw(h,e);self.hook_gun.draw(h,e);self.npc_rods.draw(h,e);}
     fn right_click_item(&self,mut side:mod_api::HostSide,event:&mut mod_api::RightClickItemEvent<'_>)->Flow{if let HostSide::Server(h)=&mut side{if let Some(p)=h.players().server_players().into_iter().find(|p|p.uuid()==event.click.player){if self.stun.player_locked(*h,p.entity())&&(universal_guard::weapon(&event.click.stack.item().id(*h))||story::is_grapple_rod(&event.click.stack.item().id(*h))){*event.cancellation_result=InteractionResult::Consume;return Flow::Cancel}}}if let Some(f)=self.hook_gun.click(&mut side,event,&self.stun){return f;}if let Some(f)=self.universal_guard.click(&mut side,event){return f;}
@@ -405,7 +407,7 @@ impl Hooks for VillageCombat {
     fn projectile_impact(&self,host:&mut dyn ServerHost,event:&mut mod_api::ProjectileImpactEvent<'_>)->Flow{if matches!(self.hook_gun.impact(host,event),Flow::Cancel)||matches!(self.player_dragon.impact(host,event),Flow::Cancel)||matches!(self.aegis.impact(host,event,&self.stun),Flow::Cancel)||matches!(self.blue_tridents.impact(host,event),Flow::Cancel){return Flow::Cancel;}self.rare_gear.impact(host,event);self.eggs.impact(event);self.story.impact(host,event);self.reaper_dragons.impact(host,event);self.enchanted_arrows.impact(host,event);if matches!(self.obsidian_blocks.impact(host,event,&self.stun),Flow::Cancel){return Flow::Cancel;}if matches!(self.shadow.impact(host,event),Flow::Cancel){Flow::Cancel}else{self.ranged.impact(host,event)}}
 
     fn register_entity_renderers(&self,_:&mod_api::RegistrationContext,event:&mut mod_api::RegisterEntityRenderersEvent<'_>){self.skins.register(event);self.obsidian_blocks.renderers(event);event.renderers.register(hook_gun::KIND.to_owned(),self.hook_gun.clone());}
-    fn register_entity_render_state_modifiers(&self,_:&mod_api::RegistrationContext,event:&mut mod_api::RegisterEntityRenderStateModifiersEvent<'_>){self.skins.modifiers(event);}
+    fn register_entity_render_state_modifiers(&self,_:&mod_api::RegistrationContext,event:&mut mod_api::RegisterEntityRenderStateModifiersEvent<'_>){self.skins.modifiers(event);if self.player_motion.enabled(){player_third::register(event)}}
 
     fn entity_leave_level(&self,_:&mut dyn ServerHost,event:&mut mod_api::EntityLeaveLevelEvent<'_>){self.npc_combo.forget_entity(event.entity);self.stun.leave(event.entity);self.legendary.leave(event.entity);}
     fn entity_join_level(&self, host: &mut dyn ServerHost, event: &mut EntityJoinLevelEvent<'_>) -> Flow {

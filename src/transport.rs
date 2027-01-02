@@ -93,9 +93,53 @@ fn configure(h:&mut dyn ServerHost,e:EntityRef,m:Meta)->bool{
 #[derive(Default)]pub struct Transport{state:Mutex<State>,spark:Mutex<Option<ParticleKey>>}
 fn npc_caster(k:&str)->bool{matches!(k,GREG|CASTER)}
 fn portal_user(k:&str)->bool{super::skills::is_boss(k)||super::null_weapons::is_weapon(k)}
+// DragonMeteoriteEntity is a PathfinderMob in the original, not a
+// Projectile, HerobrineMob or NullWeapon. The original Herobrine-owned
+// gate therefore does not transfer it, even when the dragon aims at its
+// center; a native port projectile must not accidentally bypass that rule.
+fn npc_gate_transfers(kind:&str,owner_kind:&str)->bool{
+ kind!=super::reaper_dragons::METEOR||!portal_user(owner_kind)
+}
+const METEOR_ENTRANCE:f64=24.;
+const METEOR_EXIT:f64=18.;
+fn center(at:V,height:f64)->Option<V>{
+ if !at.iter().all(|v|v.is_finite())||!height.is_finite()||height<=0.{return None}
+ Some(plus(at,[0.,height*0.5,0.]))
+}
+// Source AABB inflated by 24 intersects the entrance portal's actual AABB.
+// Exit-to-target is the original spherical 18-block check. The projectile
+// score is entrance distance squared + .35 * exit distance squared.
+fn meteor_route_score(source:V,source_size:[f64;2],entrance:V,entrance_size:[f64;2],exit:V,target:V)->Option<f64>{
+ if !source.iter().chain(entrance.iter()).chain(exit.iter()).chain(target.iter()).all(|n|n.is_finite())||
+ !source_size.iter().chain(entrance_size.iter()).all(|v|v.is_finite()&&*v>0.){return None}
+ let horizontal=METEOR_ENTRANCE+(source_size[0]+entrance_size[0])*0.5;
+ let vertical=METEOR_ENTRANCE+(source_size[1]+entrance_size[1])*0.5;
+ let d=sub(source,entrance);
+ if d[0].abs()>=horizontal||d[2].abs()>=horizontal||d[1].abs()>=vertical{return None}
+ let out=super::dist2(exit,target);if out>METEOR_EXIT*METEOR_EXIT{return None}
+ let score=super::dist2(source,entrance)+out*0.35;
+ score.is_finite().then_some(score)
+}
+fn active_pair(a:Meta,b:Meta,now:i64)->bool{
+ a.owner==b.owner&&now>=a.start&&now>=b.start&&now-a.start<LIFE&&now-b.start<LIFE
+}
+// Reject duplicate or malformed persistent pairing tags instead of using the
+// first one from an unordered set. This only narrows the new route selection.
+fn unique_tag<'a>(tags:impl Iterator<Item=&'a str>,prefix:&str)->Option<&'a str>{
+ let mut matching=tags.filter(|t|t.starts_with(prefix));let tag=matching.next()?;
+ matching.next().is_none().then_some(tag)
+}
+fn route_fields(h:&dyn Host,e:EntityRef)->Option<(Meta,u128)>{
+ let tags=e.tags(h)?;
+ let m=Meta::parse(unique_tag(tags.iter().map(|s|s.as_str()),MARK)?)?;
+ let id=unique_tag(tags.iter().map(|s|s.as_str()),LINK)?.strip_prefix(LINK)?;
+ if id.len()!=32{return None}
+ Some((m,u128::from_str_radix(id,16).ok().filter(|u|*u!=0)?))
+}
 fn eligible(h:&dyn ServerHost,o:EntityRef,t:EntityRef)->bool{
  if t.is_alive(h)!=Some(true)||t.vehicle(h).is_some()||!t.passengers(h).unwrap_or_default().is_empty(){return false}
  let Some(k)=super::kind_of(h,t)else{return false};if super::hazards::controlled(&k)||k==KIND||matches!(k.as_str(),super::reaper_dragons::DRAGON|super::reaper_dragons::CRYSTAL|super::golem_arms::KIND|super::black_fire::KIND|super::vacuum_slice::KIND)||super::elite_knocked::controlled(&k){return false}
+ if k==super::reaper_dragons::METEOR&&super::kind_of(h,o).is_some_and(|ok|!npc_gate_transfers(&k,&ok)){return false}
  if h.projectile(t).is_some(){return true}
  let Some(ok)=super::kind_of(h,o)else{return false};
  if npc_caster(&ok){return portal_user(&k)&&!npc_caster(&k)}
@@ -137,6 +181,39 @@ impl Transport{
    if super::dist2(at,p)>64.*64.||!l.clip(h,at,p,ClipBlock::Collider,ClipFluid::None).is_some_and(|v|v.miss){return None}
    Some(SnakeRoute{entry:u,exit,entrance:p,destination:q})
   }).min_by(|a,b|super::dist2(at,a.entrance).total_cmp(&super::dist2(at,b.entrance)))
+ }
+ // The DragonMeteorite source asks HerobrineUtil.getProjectilePortalAim
+ // once, before the actual launch. It does not retarget on portal expiry.
+ // Pick only real registered, loaded, reciprocal pairs, with source ownership
+ // and the port's existing faction safety. Original ownerless portals have
+ // no valid representation in this port and are not fabricated.
+ pub(crate) fn meteor_aim(&self,h:&dyn ServerHost,dragon:EntityRef,summoner:EntityRef,target:EntityRef)->Option<V>{
+  let l=dragon.level(h)?;let now=l.game_time(h)?;
+  if summoner.level(h)!=Some(l)||target.level(h)!=Some(l)||target.is_alive(h)!=Some(true){return None}
+  let sz=dragon.dimensions(h)?;let source=center(dragon.position(h)?,sz[1])?;
+  let target_center=center(target.position(h)?,target.dimensions(h)?[1])?;
+  let entries=self.state.lock().ok()?.entries.clone();
+  let mut best:Option<(f64,u128,V)>=None;
+  for (&id,&u) in &entries{
+   let candidate=(||{
+    let e=h.entity(id).filter(|e|e.known_uuid(h)==Some(u)&&e.level(h)==Some(l)&&e.is_alive(h)==Some(true)&&super::kind_of(h,*e).as_deref()==Some(KIND))?;
+    let (m,exit)=route_fields(h,e)?;
+    let owner=h.entity_by_uuid(EntityUuid(m.owner)).filter(|o|o.level(h)==Some(l)&&o.is_alive(h)==Some(true))?;
+    let owner_kind=super::kind_of(h,owner)?;
+    if !portal_user(&owner_kind)||!(owner.id()==summoner.id()||super::friends(h,summoner,owner)){return None}
+    if exit==u{return None}
+    let peer=h.entity_by_uuid(EntityUuid(exit)).filter(|p|entries.get(&p.id())==Some(&exit)&&p.known_uuid(h)==Some(exit)&&p.level(h)==Some(l)&&p.is_alive(h)==Some(true)&&super::kind_of(h,*p).as_deref()==Some(KIND))?;
+    let (other,back)=route_fields(h,peer)?;if back!=u||!active_pair(m,other,now){return None}
+    let es=e.dimensions(h)?;let p=center(e.position(h)?,es[1])?;
+    let q=center(peer.position(h)?,peer.dimensions(h)?[1])?;
+    if !l.is_loaded(h,p.map(|v|v.floor()as i32))||!l.is_loaded(h,q.map(|v|v.floor()as i32)){return None}
+    Some((meteor_route_score(source,sz,p,es,q,target_center)?,u,p))
+   })();
+   if let Some((score,u,p))=candidate{
+    if best.as_ref().is_none_or(|(s,id,_)|score.total_cmp(s).then_with(||u.cmp(id)).is_lt()){best=Some((score,u,p))}
+   }
+  }
+  best.map(|(_,_,p)|p)
  }
  pub fn snake_exit(&self,h:&dyn ServerHost,o:EntityRef,r:SnakeRoute)->Option<V>{
   let l=o.level(h)?;let now=l.game_time(h)?;let e=h.entity_by_uuid(EntityUuid(r.entry))?;let t=h.entity_by_uuid(EntityUuid(r.exit))?;
@@ -305,6 +382,33 @@ impl Transport{
  }
 }
 #[cfg(test)]mod tests{use super::*;
+ #[test]fn original_meteor_portal_source_box_exit_radius_and_weighted_score(){
+  let s=[0.;3];let size=[2.75,4.5];let psize=[2.2,2.2];let target=[50.,0.,0.];
+  assert_eq!(meteor_route_score(s,size,[10.,0.,0.],psize,[50.,0.,0.],target),Some(100.));
+  assert_eq!(meteor_route_score(s,size,[1.,0.,0.],psize,[68.,0.,0.],target),Some(1.+324.*0.35));
+  assert!(meteor_route_score(s,size,[1.,0.,0.],psize,[68.001,0.,0.],target).is_none());
+  assert!(meteor_route_score(s,size,[27.,0.,0.],psize,target,target).is_none());
+  assert!(meteor_route_score(s,size,[25.,25.,25.],psize,target,target).is_some()); // AABB, not spherical entrance
+  assert!(meteor_route_score(s,[f64::NAN,4.5],[1.,0.,0.],psize,target,target).is_none());
+  assert_eq!(center([2.,10.,4.],2.2),Some([2.,11.1,4.]));
+ }
+ #[test]fn meteor_gate_owner_and_pair_lifetime_match_source_class(){
+  let a=Meta{owner:9,start:12,yaw:0,order:0};
+  let b=Meta{owner:9,start:13,yaw:0,order:1};
+  assert!(active_pair(a,b,13));assert!(active_pair(a,b,211));
+  assert!(!active_pair(a,b,212));assert!(!active_pair(a,b,12));assert!(!active_pair(a,Meta{owner:8,..b},13));
+  assert!(!npc_gate_transfers(super::super::reaper_dragons::METEOR,GREG));
+  assert!(npc_gate_transfers(super::super::reaper_dragons::METEOR,"minecraft:player"));
+  assert!(npc_gate_transfers("minecraft:arrow",GREG));
+ }
+ #[test]fn route_rejects_ambiguous_or_missing_persistent_tags(){
+  let a="av_portal_link_v1_00000000000000000000000000000001";
+  let b="av_portal_link_v1_00000000000000000000000000000002";
+  assert_eq!(unique_tag([a,"other"].into_iter(),LINK),Some(a));
+  assert_eq!(unique_tag([a,b].into_iter(),LINK),None);
+  assert_eq!(unique_tag([a,"av_portal_link_v1_bad"].into_iter(),LINK),None);
+  assert_eq!(unique_tag(["other"].into_iter(),LINK),None);
+ }
  #[test]fn portal_source_bounds_and_movement(){assert_eq!((LIFE,TRAVEL_CD,SINK,OWNER_MAX,DUR),(200,30,40,6,300));let n=normal(0.);let o=normal(90.);let v=motion([0.,0.,2.],n,o,1.);assert!((v[0]+2.).abs()<1e-6);assert!(v[2].abs()<1e-6);assert!((len(motion([0.;3],n,o,-1.))-0.25).abs()<1e-5);let m=Meta{owner:9,start:12,yaw:-9000,order:5};assert_eq!(Meta::parse(&m.tag()),Some(m));assert!(Meta::parse(&Meta{order:6,..m}.tag()).is_none());}
  #[test]fn saved_location_stays_on_item(){let d=Compound::from([("unrelated".into(),Tag::Int(42))]);let loc=Location{dimension:"minecraft:overworld".into(),at:[12.5,64.,-4.5]};let out=encode(d.clone(),Some(&loc));assert_eq!(decode(&out),Some(loc));assert_eq!(encode(out,None),d);}
 }

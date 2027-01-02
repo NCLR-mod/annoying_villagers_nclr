@@ -64,20 +64,20 @@ impl PlayerDragons{
   let _=d.play_sound(h,"minecraft:entity.ender_dragon.growl",1.5,0.8);
   if let Ok(mut s)=self.0.lock(){s.actors.insert(p.uuid(),Motion{uuid,rise:now+120,recall:0,landing:false,beam:0,thunder:false,owner_id:o.id(),dragon_id:d.id(),hover:None});}true
  }
- fn command(&self,h:&mut dyn ServerHost,p:PlayerRef,mut c:Claim,d:EntityRef,t:EntityRef,beam:bool,now:i64,dragons:&super::reaper_dragons::ReaperDragons){
-  if now<c.command||!target_ok(h,p.entity(),t){return}let Some(hover)=super::reaper_dragons::AttackHover::begin(h,d,t,now,beam)else{return};if !beam&&!dragons.meteor(h,d,t){return}
+ fn command(&self,h:&mut dyn ServerHost,p:PlayerRef,mut c:Claim,d:EntityRef,t:EntityRef,beam:bool,now:i64,dragons:&super::reaper_dragons::ReaperDragons,portals:&super::transport::Transport){
+  if now<c.command||!target_ok(h,p.entity(),t){return}let Some(hover)=super::reaper_dragons::AttackHover::begin(h,d,t,now,beam)else{return};if !beam&&!dragons.meteor(h,d,t,portals){return}
   if let Ok(mut s)=self.0.lock(){let a=s.actors.entry(p.uuid()).or_insert(Motion{uuid:c.dragon.unwrap_or(0),rise:0,recall:0,landing:false,beam:0,thunder:false,owner_id:p.entity().id(),dragon_id:d.id(),hover:None});a.rise=0;a.recall=0;a.landing=false;a.beam=if beam{now+100}else{now+20};a.thunder=beam;a.hover=Some(hover);}
   if let Some(l)=h.living(p.entity()){let _=l.swing(h,Hand::Off,true);let _=l.hurt_and_break(h,EquipmentSlot::MainHand,1);}
   c.command=now+CMD;let _=save(h,p,c);let _=d.play_sound(h,"minecraft:entity.ender_dragon.shoot",1.5,0.9);
  }
- pub fn click(&self,side:&mut HostSide,e:&mut RightClickItemEvent<'_>,dragons:&super::reaper_dragons::ReaperDragons)->Option<Flow>{
+ pub fn click(&self,side:&mut HostSide,e:&mut RightClickItemEvent<'_>,dragons:&super::reaper_dragons::ReaperDragons,portals:&super::transport::Transport)->Option<Flow>{
   let HostSide::Server(h)=side else{return None};let h:&mut dyn ServerHost=&mut **h;if e.click.hand!=Hand::Main||e.click.stack.item().id(h)!=ITEM{return None}
   *e.cancellation_result=InteractionResult::SuccessServer;let Some(p)=h.players().server_players().into_iter().find(|p|p.uuid()==e.click.player)else{return Some(Flow::Cancel)};
   let o=p.entity();if p.game_mode(h)==Some(GameMode::Spectator){return Some(Flow::Cancel)}let Some(now)=p.level(h).and_then(|l|l.game_time(h))else{return Some(Flow::Cancel)};let c=read(h,p);let sneak=o.is_shift_key_down(h)==Some(true);
   if let Some(d)=resolve(h,p,c){
    if held(h,o).is_none_or(|s|token(&s)!=c.dragon){self.retire(h,p,c,now);return Some(Flow::Cancel)}
    if sneak||o.vehicle(h)==Some(d)&&o.rotation(h).is_some_and(|rot|rot[1]>65.){if let Ok(mut s)=self.0.lock(){let a=s.actors.entry(p.uuid()).or_insert(Motion{uuid:c.dragon.unwrap_or(0),rise:0,recall:0,landing:false,beam:0,thunder:false,owner_id:p.entity().id(),dragon_id:d.id(),hover:None});a.rise=0;a.recall=now+120;a.landing=o.vehicle(h)==Some(d);a.beam=0;a.thunder=false;a.hover=None;}}
-   else if let Some(t)=choose(h,o){self.command(h,p,c,d,t,false,now,dragons);}
+   else if let Some(t)=choose(h,o){self.command(h,p,c,d,t,false,now,dragons,portals);}
   }else if c.dragon.is_some(){self.retire(h,p,c,now);}
   else if let Some(mut stack)=held(h,o).filter(|s|token(s).is_some()){
     let cd=now+REC;let mut c=c;c.recovery=c.recovery.max(cd);let _=save(h,p,c);if let Some(n)=p.selected_slot(h){if write(&mut stack,None,cd){let _=p.update_inventory_slot(h,n as u32,stack);}}let _=p.set_item_cooldown(h,ITEM,REC as i32);
@@ -86,10 +86,10 @@ impl PlayerDragons{
   else{let _=p.action_bar(h,Text::literal("潜行右键召唤末影龙"));}
   Some(Flow::Cancel)
  }
- pub fn attack(&self,h:&mut dyn ServerHost,e:&AttackEntityEvent<'_>,dragons:&super::reaper_dragons::ReaperDragons)->Flow{
+ pub fn attack(&self,h:&mut dyn ServerHost,e:&AttackEntityEvent<'_>,dragons:&super::reaper_dragons::ReaperDragons,portals:&super::transport::Transport)->Flow{
   let Some(p)=h.players().acting_player()else{return Flow::Continue};let o=p.entity();if held(h,o).is_none(){return Flow::Continue}
   let c=read(h,p);let Some(d)=resolve(h,p,c)else{return Flow::Continue};if held(h,o).is_none_or(|s|token(&s)!=c.dragon){return Flow::Continue}
-  let Some(now)=p.level(h).and_then(|l|l.game_time(h))else{return Flow::Cancel};if let Some(t)=h.entity(e.entity.max(0)as u32).filter(|t|target_ok(h,o,*t)).or_else(||choose(h,o)){self.command(h,p,c,d,t,true,now,dragons);}Flow::Cancel
+  let Some(now)=p.level(h).and_then(|l|l.game_time(h))else{return Flow::Cancel};if let Some(t)=h.entity(e.entity.max(0)as u32).filter(|t|target_ok(h,o,*t)).or_else(||choose(h,o)){self.command(h,p,c,d,t,true,now,dragons,portals);}Flow::Cancel
  }
  pub fn interact(&self,side:&mut HostSide,e:&EntityInteractEvent<'_>)->Option<InteractionResult>{
   let HostSide::Server(h)=side else{return None};let h:&mut dyn ServerHost=&mut **h;if e.kind!=super::reaper_dragons::DRAGON{return None}

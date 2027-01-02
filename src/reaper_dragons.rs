@@ -7,7 +7,7 @@ use std::{collections::{HashMap,VecDeque},sync::Mutex};
 pub const REAPER:&str="annoying_villagers_nclr:reaper_herobrine";
 pub const DRAGON:&str="annoying_villagers_nclr:herobrine_dragon";
 pub const CRYSTAL:&str="annoying_villagers_nclr:reaper_dragon_crystal";
-const METEOR:&str="annoying_villagers_nclr:dragon_meteorite_projectile";
+pub(crate) const METEOR:&str="annoying_villagers_nclr:dragon_meteorite_projectile";
 const MEMBER:&str="av_reaper_dragon_owner_v1_";
 const CLAIM:&str="av_reaper_dragon_slot_v1_";
 const CROWN:&str="av_reaper_crystal_dragon_v1_";
@@ -469,7 +469,7 @@ impl ReaperDragons{
             }
         }
     }
-    fn advance_commands(&self,h:&mut dyn ServerHost,tick:u64,combos:&super::npc_combo::Combos){
+    fn advance_commands(&self,h:&mut dyn ServerHost,tick:u64,combos:&super::npc_combo::Combos,portals:&super::transport::Transport){
         let pending:Vec<_>=self.state.lock().map(|s|s.owners.iter().filter_map(|(&u,o)|Some((u,o.link,o.command?,o.slots))).collect()).unwrap_or_default();
         for (u,owner,mut c,slots) in pending{
             let actor=resolve(h,owner);let age=tick.checked_sub(c.start);
@@ -493,7 +493,7 @@ impl ReaperDragons{
             match c.role{
                 0=>{let Some(hover)=AttackHover::begin(h,d,t,now,true)else{continue};let _=d.play_sound(h,"minecraft:entity.ender_dragon.shoot",1.5,0.8);
                     if let Ok(mut s)=self.state.lock(){if let Some(o)=s.owners.get_mut(&u){o.slots[0].beam=now+100;o.slots[0].attack=now+320;o.slots[0].hover=Some(hover);o.slots[0].rise=0;}}}
-                1=>{let Some(hover)=AttackHover::begin(h,d,t,now,false)else{continue};if self.meteor(h,d,t){let _=d.play_sound(h,"minecraft:entity.ender_dragon.shoot",1.5,1.);
+                1=>{let Some(hover)=AttackHover::begin(h,d,t,now,false)else{continue};if self.meteor(h,d,t,portals){let _=d.play_sound(h,"minecraft:entity.ender_dragon.shoot",1.5,1.);
                     if let Ok(mut s)=self.state.lock(){if let Some(o)=s.owners.get_mut(&u){o.slots[1].attack=now+280;o.slots[1].hover=Some(hover);o.slots[1].rise=0;}}}}
                 2=>{if mount_crystal(h,d){if let Ok(mut s)=self.state.lock(){if let Some(o)=s.owners.get_mut(&u){o.slots[2].attack=now+600;}}}}
                 _=>{}
@@ -547,12 +547,16 @@ impl ReaperDragons{
         if let Some(key)=self.particles.lock().ok().and_then(|p|p.as_ref().map(|v|v[0])){let ps:Vec<_>=(1..=10).map(|i|std::array::from_fn(|j|a[j]+(end[j]-a[j])*i as f64/10.)).collect();let _=l.send_particles_at(h,&ParticleOptions::simple(key),None,&ps,[0.06;3],0.01,1);}
         if let Some(hits)=l.ray_trace_entities(h,a,end,0.45,Some(d)){for hit in hits.into_iter().filter(|x|x.entity.id()!=d.id()).take(4){if valid(h,owner,hit.entity){let amount=2.+scythe_bonus(h,owner);let _=hit.entity.hurt(h,"minecraft:indirect_magic",amount,Some(d),Some(owner));}}}
     }
-    pub(crate) fn meteor(&self,h:&mut dyn ServerHost,d:EntityRef,t:EntityRef)->bool{
+    pub(crate) fn meteor(&self,h:&mut dyn ServerHost,d:EntityRef,t:EntityRef,portals:&super::transport::Transport)->bool{
         if !self.state.lock().is_ok_and(|s|s.meteor_flights.len()<MAX_METEORS){return false}
         let (Some((o,player)),Some(level),Some(living),Some(eye),Some(view),Some([width,_]),Some(tp),Some([_,height]),Ok(kind),Some(ammo))=(meteor_owner(h,d),d.level(h),h.living(d),d.eye_position(h),d.view_vector(h),d.dimensions(h),t.position(h),t.dimensions(h),Identifier::parse(METEOR),super::make_stack(h,METEOR))else{return false};
         if t.level(h)!=Some(level)||t.is_alive(h)!=Some(true)||t==o||super::friends(h,o,t){return false}
         let scale=living.attribute_value(h,"minecraft:scale").unwrap_or(width/2.75);
         let (Some(at),Some(aim),Some(born),Some(dragon),Some(owner))=(meteor_spawn(eye,view,width,scale),meteor_aim(tp,height),level.game_time(h),link(h,d),link(h,o))else{return false};
+        // Original source chooses the actual portal center as a fixed point,
+        // not the exit or a homing target. Native collision and the existing
+        // guarded blast remain authoritative, with the direct point fallback.
+        let aim=portals.meteor_aim(h,d,o,t).filter(|p|meteor_loaded(h,level,at,*p)&&meteor_velocity(at,*p).is_some()).unwrap_or(aim);
         let Some(vel)=meteor_velocity(at,aim)else{return false};
         if !meteor_loaded(h,level,eye,at)||!level.clip(h,eye,at,ClipBlock::Collider,ClipFluid::None).is_some_and(|r|r.miss){return false}
         let yaw=(-vel[0].atan2(vel[2])).to_degrees()as f32;let pitch=(-vel[1].atan2(vel[0].hypot(vel[2]))).to_degrees()as f32;
@@ -622,14 +626,14 @@ impl ReaperDragons{
             if ok&&t.position(h).is_some_and(|p|super::dist2(at,p)<=9.){let amount=if player{12.}else{12.+scythe_bonus(h,o)};let _=t.hurt(h,"minecraft:indirect_magic",amount,Some(d),Some(o));}
         }}
     }
-    pub fn tick(&self,h:&mut dyn ServerHost,tick:u64,combos:&super::npc_combo::Combos,fx:&super::rig_legendary::Fx){
+    pub fn tick(&self,h:&mut dyn ServerHost,tick:u64,combos:&super::npc_combo::Combos,fx:&super::rig_legendary::Fx,portals:&super::transport::Transport){
         let (queue,meteors)=self.state.lock().map(|mut s|{s.tick=tick;s.meteor_done.retain(|_,until|*until>tick);let n=s.queue.len().min(8);let m=s.meteor_hits.len().min(2);(s.queue.drain(..n).collect::<Vec<_>>(),s.meteor_hits.drain(..m).collect::<Vec<_>>())}).unwrap_or_default();
         for id in queue{if let Some(e)=h.entity(id){self.observe(h,e);}}
         if tick%20==0{self.clean_actors(h);}
         for hit in meteors{self.meteor_blast(h,hit);}
         self.tick_meteor_flights(h);
         self.advance_summons(h,tick,combos,fx);
-        self.advance_commands(h,tick,combos);
+        self.advance_commands(h,tick,combos,portals);
         if tick%5!=0{return;}
         let owners=self.state.lock().map(|s|s.owners.clone()).unwrap_or_default();let mut saved=HashMap::new();let mut started=false;
         for (u,mut o) in owners{
@@ -671,7 +675,7 @@ impl ReaperDragons{
                 if !mounted&&now>=slot.attack&&r<2&&slot.hover.is_none(){
                     if let Some(hover)=AttackHover::begin(h,d,t,now,r==0){
                         if r==0{slot.beam=now+100;slot.attack=now+320;slot.hover=Some(hover);slot.rise=0;let _=d.play_sound(h,"minecraft:entity.ender_dragon.shoot",1.5,0.8);}
-                        else if self.meteor(h,d,t){slot.attack=now+280;slot.hover=Some(hover);slot.rise=0;let _=d.play_sound(h,"minecraft:entity.ender_dragon.shoot",1.5,1.);}
+                        else if self.meteor(h,d,t,portals){slot.attack=now+280;slot.hover=Some(hover);slot.rise=0;let _=d.play_sound(h,"minecraft:entity.ender_dragon.shoot",1.5,1.);}
                     }
                 }
             }

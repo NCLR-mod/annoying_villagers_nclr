@@ -49,6 +49,168 @@ pub(crate) fn fly(h:&mut dyn ServerHost,e:EntityRef,l:LevelRef,p:[f64;3],speed:f
     let _=super::compat_fly_step(h,e,next);let _=e.set_velocity(h,[0.;3]);let yaw=(-d[0].atan2(d[2])).to_degrees()as f32;let pitch=(-d[1].atan2(d[0].hypot(d[2]))).to_degrees()as f32;let _=e.set_rotation(h,yaw,pitch.clamp(-45.,45.));
 }
 pub(crate) fn orbit(at:[f64;3],r:usize,n:i64,u:u128)->[f64;3]{let a=(n.rem_euclid(4000)as f64)*0.025+r as f64*std::f64::consts::TAU/3.+(u%628)as f64*0.01;[at[0]+a.cos()*10.,at[1]+12.+(a*1.7).sin()*2.,at[2]+a.sin()*10.]}
+// Original DragonOrbitLeaderGoal: independent, changing ring, not a fixed
+// circle around the rider. Five-tick NCLR scheduler advances at most five
+// source steps; no catch-up loop after a gap, teleport or reload.
+const ORBIT_MIN:f64=20.;
+const ORBIT_MAX:f64=50.;
+const ORBIT_CATCH:f64=180.;
+#[derive(Clone,Copy,Debug)]
+struct OrbitState{
+ dragon:u128,leader:u128,last:i64,rng:u64,angle:f64,sign:f64,
+ radius:f64,radius_to:f64,omega:f64,omega_to:f64,height:f64,height_to:f64,
+ amp:f64,wave_speed:f64,wave:f64,jitter:f64,jitter_to:f64,ttl:u16,
+}
+impl OrbitState{
+ fn random(&mut self)->f64{
+  let mut n=self.rng;n^=n<<13;n^=n>>7;n^=n<<17;self.rng=n;
+  (n>>11) as f64/(1u64<<53) as f64
+ }
+ fn range(&mut self,a:f64,b:f64)->f64{a+(b-a)*self.random()}
+ fn new(dragon:u128,leader:u128,now:i64)->Self{
+  let rng=((dragon as u64)^(dragon>>64)as u64^leader as u64^(leader>>64)as u64^now as u64)|1;
+  let mut p=Self{dragon,leader,last:now,rng,angle:0.,sign:1.,radius:20.,radius_to:20.,omega:0.045,omega_to:0.045,height:14.,height_to:14.,amp:2.,wave_speed:0.018,wave:0.,jitter:0.,jitter_to:0.,ttl:80};
+  p.angle=p.range(0.,std::f64::consts::TAU);p.sign=if p.random()<0.5{-1.}else{1.};
+  p.radius=p.range(ORBIT_MIN,ORBIT_MAX);p.radius_to=p.radius;
+  p.omega=p.range(0.045,0.11);p.omega_to=p.omega;
+  p.height=14.+p.range(0.,14.).floor();p.height_to=p.height;
+  p.amp=p.range(2.,7.);p.wave_speed=p.range(0.018,0.045);
+  p.wave=p.range(0.,std::f64::consts::TAU);
+  p.ttl=80+p.range(0.,140.).floor() as u16;
+  p.jitter=p.range(-6.,6.);p.jitter_to=p.jitter;p
+ }
+ fn reroll(&mut self){
+  if self.random()<0.30{self.sign=-self.sign}
+  self.radius_to=self.range(20.,50.);self.omega_to=self.range(0.04,0.13);
+  self.height_to=14.+self.range(0.,18.).floor();
+  self.amp=self.range(2.,8.);self.wave_speed=self.range(0.016,0.05);
+  if self.random()<0.35{self.angle=self.range(0.,std::f64::consts::TAU)}
+  self.ttl=70+self.range(0.,160.).floor()as u16;
+  self.jitter_to=self.range(-10.,10.);
+ }
+ fn advance(&mut self,now:i64){
+  let n=now.saturating_sub(self.last).clamp(0,5);
+  for _ in 0..n{
+   self.angle=(self.angle+self.sign*self.omega).rem_euclid(std::f64::consts::TAU);
+   self.wave=(self.wave+self.wave_speed).rem_euclid(std::f64::consts::TAU);
+   self.ttl=self.ttl.saturating_sub(1);
+   if self.ttl==0||self.random()<1./220.{self.reroll()}
+   self.radius+=0.08*(self.radius_to-self.radius);
+   self.omega+=0.08*(self.omega_to-self.omega);
+   self.height+=0.08*(self.height_to-self.height);
+   self.jitter+=0.05*(self.jitter_to-self.jitter);
+  }
+  self.last=now;
+ }
+ fn goal(&self,at:[f64;3],dp:[f64;3])->Option<([f64;3],bool)>{
+  if !at.into_iter().chain(dp).all(f64::is_finite){return None}
+  let off:[f64;3]=std::array::from_fn(|i|dp[i]-at[i]);
+  let distance=(off[0]*off[0]+off[1]*off[1]+off[2]*off[2]).sqrt();
+  let y=at[1]+self.height+self.wave.sin()*self.amp+self.jitter;
+  if distance>=ORBIT_CATCH{return Some(([at[0],y+6.,at[2]],true))}
+  let (x,z)=if distance<ORBIT_MIN*0.80||distance>ORBIT_MAX*1.35{
+   let outward=if distance>1e-4{[off[0]/distance,off[2]/distance]}else{[1.,0.]};
+   (at[0]+outward[0]*self.radius_to,at[2]+outward[1]*self.radius_to)
+  }else{(at[0]+self.angle.cos()*self.radius,at[2]+self.angle.sin()*self.radius)};
+  Some(([x,y,z],false))
+ }
+}
+fn advance_orbit(old:&mut Option<OrbitState>,dragon:u128,leader:u128,now:i64)->OrbitState{
+ let mut state=old.filter(|p|p.dragon==dragon&&p.leader==leader&&now>=p.last&&now.saturating_sub(p.last)<=10)
+  .unwrap_or_else(||OrbitState::new(dragon,leader,now));
+ state.advance(now);*old=Some(state);state
+}
+// Source uses native dimension type and noCollision. A bounded, loaded-only
+// probe is used here instead of the Java navigation and 49-position search.
+// This never generates/loads a chunk; unknown state means do not move.
+fn orbit_bounds(h:&dyn ServerHost,l:LevelRef,x:f64,z:f64)->Option<(i32,i32,bool)>{
+ if !x.is_finite()||!z.is_finite()||x.abs()>30_000_000.||z.abs()>30_000_000.{return None}
+ let t=l.dimension_type(h)?;
+ let min=t.min_y.checked_add(6)?;let mut max=t.min_y.checked_add(t.height)?.checked_sub(6)?;
+ let [bx,bz]=[x.floor()as i32,z.floor()as i32];
+ let chunk=l.chunk_ref(h,[bx.div_euclid(16),bz.div_euclid(16)])?;
+ if !chunk.loaded(h){return None}
+ if t.has_ceiling{
+  let heights=chunk.heightmap(h,Heightmap::MotionBlockingNoLeaves)?;
+  if heights.len()!=256{return None}
+  let roof=i32::from(heights[(bx.rem_euclid(16)+16*bz.rem_euclid(16))as usize]);
+  max=max.min(roof.saturating_sub(5)); // original 2.75 body +2 clearance, floored
+ }
+ if max<min{return None}
+ Some((min,max,t.has_ceiling))
+}
+fn y_candidates(y:f64,min:i32,max:i32,down:bool)->impl Iterator<Item=i32>{
+ let base=y.floor().clamp(f64::from(min),f64::from(max))as i32;
+ let sign=if down{-1}else{1};
+ [0,sign,-sign,2*sign,-2*sign,4*sign,-4*sign,8*sign,-8*sign].into_iter()
+  .filter_map(move|d|base.checked_add(d)).filter(move|y|*y>=min&&*y<=max)
+}
+fn orbit_free(h:&dyn ServerHost,l:LevelRef,p:[f64;3])->bool{
+ // Check every horizontal chunk touching the actual body before asking
+ // collision or fluid queries, including negative chunk boundaries.
+ for x in [p[0]-1.375,p[0]+1.375]{for z in [p[2]-1.375,p[2]+1.375]{
+  if !l.is_loaded(h,[x.floor()as i32,p[1].floor()as i32,z.floor()as i32]){return false}
+ }}
+ if !clear(h,l,p){return false}
+ // AABB-wide liquid query is not exposed: use actual center feet/head
+ // rather than claim full Java containsAnyLiquid equivalence.
+ [p[1],p[1]+2.5].into_iter().all(|y|l.fluid_state(h,[p[0].floor()as i32,y.floor()as i32,p[2].floor()as i32]).is_some_and(|f|f.is_empty()))
+}
+// The existing combat target is valid inside 56 blocks of the rider, not
+// the dragon. Keep its source orbit inside 50 blocks of the target so
+// vertical seat height cannot cause the current target to drop each loop.
+const RIDER_ORBIT_LIMIT:f64=50.;
+fn rider_goal(at:[f64;3],mut goal:[f64;3])->[f64;3]{
+ let dy=(goal[1]-at[1]).clamp(-48.,48.);
+ let dx=goal[0]-at[0];let dz=goal[2]-at[2];
+ let n=dx.hypot(dz);
+ let max=(RIDER_ORBIT_LIMIT*RIDER_ORBIT_LIMIT-dy*dy).sqrt();
+ if n>max{goal[0]=at[0]+dx*max/n;goal[2]=at[2]+dz*max/n}
+ goal[1]=at[1]+dy;goal
+}
+fn orbit_leader<T:Copy>(owner:T,target:Option<T>,mounted:bool)->Option<T>{
+ if mounted{target}else{Some(owner)}
+}
+fn safe_orbit_goal(h:&dyn ServerHost,l:LevelRef,p:[f64;3],rider_center:Option<[f64;3]>)->Option<[f64;3]>{
+ let (min,max,down)=orbit_bounds(h,l,p[0],p[2])?;
+ y_candidates(p[1],min,max,down).map(|y|[p[0],f64::from(y),p[2]])
+  .find(|&q|rider_center.is_none_or(|at|super::dist2(at,q)<=RIDER_ORBIT_LIMIT.powi(2))&&orbit_free(h,l,q))
+}
+fn swept_orbit_box(a:[f64;3],b:[f64;3],height:f64)->[f64;6]{
+ [a[0].min(b[0])-1.375,a[1].min(b[1]),a[2].min(b[2])-1.375,
+  a[0].max(b[0])+1.375,a[1].max(b[1])+height,a[2].max(b[2])+1.375]
+}
+fn swept_orbit_clear(h:&dyn ServerHost,l:LevelRef,a:[f64;3],b:[f64;3],height:f64)->bool{
+ let r=swept_orbit_box(a,b,height);
+ if !r.into_iter().all(f64::is_finite){return false}
+ for x in [r[0],r[3]]{for z in [r[2],r[5]]{
+  if !l.is_loaded(h,[x.floor()as i32,r[1].floor()as i32,z.floor()as i32]){return false}
+ }}
+ l.has_collisions(h,r)==Some(false)
+}
+fn npc_orbit(h:&mut dyn ServerHost,d:EntityRef,l:LevelRef,leader:EntityRef,riding:bool,now:i64,state:&mut Option<OrbitState>){
+ let (Some(dragon),Some(center),Some(at),Some(dp))=(d.known_uuid(h),leader.known_uuid(h),leader.position(h),d.position(h))else{*state=None;return};
+ if leader.level(h)!=Some(l)||d.level(h)!=Some(l){*state=None;return}
+ let p=advance_orbit(state,dragon,center,now);
+ if let Some((goal,catch_up))=p.goal(at,dp){
+  // When the 20-50 block ring is outside the client's loaded area, favor a
+  // loaded leader column; never teleport to or request an unloaded chunk.
+  let goal=if riding{rider_goal(at,goal)}else{goal};
+  let center=riding.then_some(at);
+  let dest=safe_orbit_goal(h,l,goal,center).or_else(||safe_orbit_goal(h,l,[at[0],goal[1],at[2]],center));
+  if let Some(dest)=dest{
+   // Preserve port's tested direct-step speed, apply source catch-up factor.
+   // Refuse even the short step if its body overlaps an unloaded chunk.
+   let delta:[f64;3]=std::array::from_fn(|i|dest[i]-dp[i]);
+   let n=delta.iter().map(|v|v*v).sum::<f64>().sqrt();
+   let speed=if catch_up{1.2*1.65}else{1.2};
+   if n.is_finite()&&n>0.04{
+    let q=std::array::from_fn(|i|dp[i]+delta[i]*(speed/n).min(1.));
+    if orbit_free(h,l,q)&&swept_orbit_clear(h,l,dp,q,if riding{4.5}else{2.75}){fly(h,d,l,dest,speed);}
+   }
+  }
+ }
+}
 pub(crate) fn body(h:&mut dyn ServerHost,e:EntityRef){if let Some(m)=h.mob(e){if m.no_ai(h)!=Some(true){let _=m.set_no_ai(h,true);}let _=m.set_persistence_required(h);let _=m.set_can_pick_up_loot(h,false);let _=m.set_target(h,None);}if e.no_gravity(h)!=Some(true){let _=e.set_no_gravity(h,true);}}
 fn owned(h:&dyn ServerHost,owner:u128,r:usize,id:u128)->Option<EntityRef>{h.entity_by_uuid(EntityUuid(id)).filter(|e|super::kind_of(h,*e).as_deref()==Some(DRAGON)&&member(h,*e)==Some((r,owner))&&e.is_alive(h)==Some(true))}
 fn crystal(h:&dyn ServerHost,dragon:EntityRef)->Option<EntityRef>{let id=dragon.known_uuid(h)?;dragon.passengers(h)?.into_iter().find(|&e|super::kind_of(h,e).as_deref()==Some(CRYSTAL)&&e.is_alive(h)==Some(true)&&e.tags(h).is_some_and(|t|t.iter().any(|s|s.strip_prefix(CROWN).and_then(uuid)==Some(id))))}
@@ -59,7 +221,7 @@ fn mount_crystal(h:&mut dyn ServerHost,d:EntityRef)->bool{
 }
 pub(crate) fn retire_actor(h:&mut dyn ServerHost,e:EntityRef){for p in e.passengers(h).unwrap_or_default(){if super::kind_of(h,p).as_deref()==Some(CRYSTAL){let _=p.discard(h);}else{let _=p.stop_riding(h);}}let _=e.discard(h);}
 #[derive(Clone,Copy,Default)]
-struct Slot{uuid:Option<u128>,entity_id:Option<u32>,missing:i64,rise:i64,beam:i64,attack:i64}
+struct Slot{uuid:Option<u128>,entity_id:Option<u32>,missing:i64,rise:i64,beam:i64,attack:i64,orbit:Option<OrbitState>}
 // Original ReaperHerobrineEntity starts the authored 58-tick ULT and
 // completePendingDragonSummon runs exactly at frame 22. Keep ownership
 // until the entire animation ends, independently of the 5-tick dragon AI.
@@ -317,10 +479,12 @@ impl ReaperDragons{
             let recalled=if o.recall>0{(0..2).find(|&r|o.slots[r].uuid.and_then(|id|owned(h,u,r,id)).is_some())}else{None};
             let healer=o.slots[2].uuid.and_then(|id|owned(h,u,2,id));let healing=healer.and_then(|d|crystal(h,d));
             for r in 0..3{let slot=&mut o.slots[r];let Some(d)=slot.uuid.and_then(|id|owned(h,u,r,id))else{continue;};
-                if d.position(h).is_some_and(|p|!clear(h,l,p)){if let Some(q)=spawn_pos(h,e){let _=d.teleport_to(h,q,None);}}
-                if recalled==Some(r){let q=[at[0]+3.,at[1]+0.1,at[2]];fly(h,d,l,q,0.9);if d.position(h).is_some_and(|p|super::dist2(at,p)<25.)&&e.start_riding(h,d,true){o.recall=0;}continue;}
-                let riding=e.vehicle(h)==Some(d);let dest=if slot.rise>now{[at[0]+3.,at[1]+15.,at[2]]}else if riding{target.and_then(|t|t.position(h)).map(|p|orbit(p,r,now,u)).or_else(||d.position(h)).unwrap_or(at)}else{orbit(at,r,now,u)};
-                if slot.beam<=now{fly(h,d,l,dest,if slot.rise>now{0.65}else{1.2});}
+                if d.position(h).is_some_and(|p|l.is_loaded(h,p.map(|v|v.floor()as i32))&&l.has_collisions(h,[p[0]-1.375,p[1],p[2]-1.375,p[0]+1.375,p[1]+2.75,p[2]+1.375])==Some(true)){if let Some(q)=spawn_pos(h,e){let _=d.teleport_to(h,q,None);slot.orbit=None;}}
+                if recalled==Some(r){slot.orbit=None;let q=[at[0]+3.,at[1]+0.1,at[2]];fly(h,d,l,q,0.9);if d.position(h).is_some_and(|p|super::dist2(at,p)<25.)&&e.start_riding(h,d,true){o.recall=0;}continue;}
+                if slot.rise>now{slot.orbit=None;fly(h,d,l,[at[0]+3.,at[1]+15.,at[2]],0.65);}
+                else if slot.beam>now{slot.orbit=None;}
+                else if let Some(leader)=orbit_leader(e,target,mounted){let riding=e.vehicle(h)==Some(d);npc_orbit(h,d,l,leader,riding,now,&mut slot.orbit);}
+                else{slot.orbit=None;}
                 if r!=2&&healing.is_some_and(|c|c.position(h).zip(d.position(h)).is_some_and(|(a,b)|super::dist2(a,b)<=1024.))&&tick%10==0{if let Some(lv)=h.living(d){let _=lv.heal(h,1.);}}
                 if !mounted&&r==2&&form==2&&healing.is_none()&&can_act&&target.is_some()&&now>=slot.attack{if mount_crystal(h,d){slot.attack=now+600;}}
                 if slot.rise>now||!can_act||target.is_none(){continue;}let t=target.unwrap();
@@ -349,4 +513,56 @@ impl ReaperDragons{
  assert_eq!(COMMAND_DURATION,10);
  assert!(!command_hook(100,104,false));assert!(command_hook(100,105,false));assert!(!command_hook(100,105,true));assert!(!command_hook(100,106,false));
  assert_eq!(command_delay(0),200);assert_eq!(command_delay(200),400);
+}
+
+#[cfg(test)]
+mod orbit_tests{
+ use super::*;
+ #[test]fn original_orbit_ranges_timer_and_independent_state(){
+  let mut a=None;let mut b=None;
+  let p=advance_orbit(&mut a,123,456,100);let q=advance_orbit(&mut b,124,456,100);
+  assert!((20. ..50.).contains(&p.radius)&& (0.045..0.11).contains(&p.omega));
+  assert!((14. ..=27.).contains(&p.height)&&(80..=219).contains(&p.ttl));
+  assert!((2. ..7.).contains(&p.amp)&&(-6. ..6.).contains(&p.jitter));
+  assert_ne!(p.angle,q.angle);
+  let mut p=p;
+  for t in 101..2000{
+   p.advance(t);assert!((20. ..=50.).contains(&p.radius)&&(0.04..=0.13).contains(&p.omega));
+   assert!((14. ..=31.).contains(&p.height)&&p.ttl>0&&p.ttl<=229);
+   assert!(p.angle>=0.&&p.angle<std::f64::consts::TAU);
+  }
+  let p=advance_orbit(&mut a,123,456,105);assert_eq!(p.last,105);
+  let reset=advance_orbit(&mut a,123,789,110);assert_eq!(reset.leader,789);
+  let reset=advance_orbit(&mut a,125,789,115);assert_eq!(reset.dragon,125);
+  let reset=advance_orbit(&mut a,125,789,60);assert_eq!(reset.last,60);
+ }
+ #[test]fn original_ring_outward_catch_up_and_nonfinite_guard(){
+  let mut p=OrbitState::new(1,2,3);p.radius=30.;p.radius_to=40.;p.angle=0.;p.height=20.;p.wave=0.;p.jitter=0.;
+  let at=[10.,60.,20.];
+  assert_eq!(p.goal(at,at),Some(([50.,80.,20.],false)));
+  assert_eq!(p.goal(at,[10.,60.,30.]),Some(([10.,80.,60.],false)));
+  assert_eq!(p.goal(at,[10.,60.,55.]),Some(([40.,80.,20.],false)));
+  assert_eq!(p.goal(at,[10.,60.,100.]),Some(([10.,80.,60.],false)));
+  assert_eq!(p.goal(at,[190.,60.,20.]),Some(([10.,86.,20.],true)));
+  assert!(p.goal(at,[f64::NAN,0.,0.]).is_none());
+ }
+ #[test]fn mounted_formation_uses_target_and_keeps_real_target_live(){
+  assert_eq!(orbit_leader(1,Some(2),false),Some(1));
+  assert_eq!(orbit_leader(1,Some(2),true),Some(2));
+  assert_eq!(orbit_leader(1,None,true),None);
+  let at=[0.,64.,0.];
+  let p=rider_goal(at,[50.,94.,0.]);
+  assert!((p[0]-40.).abs()<1e-9);assert_eq!(p[1],94.);
+  assert!(super::super::dist2(at,p)<=2500.+1e-8);
+  let p=rider_goal(at,[10.,140.,20.]);
+  assert!(super::super::dist2(at,p)<=2500.+1e-8);
+  assert_eq!(p[1],112.);
+ }
+ #[test]fn vertical_search_bounded_source_preference(){
+  assert_eq!(y_candidates(60.8,0,120,false).collect::<Vec<_>>(),vec![60,61,59,62,58,64,56,68,52]);
+  assert_eq!(y_candidates(60.8,0,120,true).collect::<Vec<_>>(),vec![60,59,61,58,62,56,64,52,68]);
+  assert_eq!(y_candidates(127.,6,120,true).collect::<Vec<_>>(),vec![120,119,118,116,112]);
+  assert_eq!(y_candidates(-100.,-58,314,false).collect::<Vec<_>>(),vec![-58,-57,-56,-54,-50]);
+  assert_eq!(swept_orbit_box([0.,60.,0.],[2.,61.,-1.],4.5),[-1.375,60.,-2.375,3.375,65.5,1.375]);
+ }
 }

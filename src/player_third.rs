@@ -2,12 +2,22 @@
 //! No input, hit timing, camera, model replacement, or new geometry.
 use mod_api::{ClientHost,EntityRef,EntityRenderStateModifier,EntityRenderStateValues,EquipmentSlot,FrameModelPoseEdit,Pose,Tag};
 use std::sync::Arc;
-const KEY:&str="av_player_motion_131";
+const KEY:&str="av_player_motion_132";
 const SPRINT:i32=1;const AIR:i32=2;const USE:i32=4;
-const CHEST:i32=8;const LEGS:i32=16;
+const INDEPENDENT_CHEST:i32=8;
 const ENABLED:i32=32;
-const VERTICAL:&str="av_player_motion_y_131";
+const VERTICAL:&str="av_player_motion_y_132";
 
+// Player armor is rendered from the accepted body pose by the audited
+// NCLR avatar extra-layer path (not humanoid_armor's mob layer).
+// Wings/custom chest geometry may use their own pose, so preserve it.
+fn independent_chest(id:Option<&str>)->bool{
+    id.is_some_and(|id|!matches!(id,
+        "minecraft:leather_chestplate"|"minecraft:chainmail_chestplate"|
+        "minecraft:copper_chestplate"|"minecraft:iron_chestplate"|
+        "minecraft:golden_chestplate"|"minecraft:diamond_chestplate"|
+        "minecraft:netherite_chestplate"))
+}
 struct Capture;
 impl EntityRenderStateModifier for Capture {
     fn modify(&self,h:&dyn ClientHost,e:EntityRef,v:&mut EntityRenderStateValues)->Result<(),String>{
@@ -23,11 +33,9 @@ impl EntityRenderStateModifier for Capture {
         if sprint {flags|=SPRINT}
         if !ground {flags|=AIR}
         if l.used_item_hand(h).is_some(){flags|=USE}
-        // Independent armor layers cannot be assumed to share the body pose.
-        // Leave covered groups unchanged until the actual matching layer
-        // names and transfer ordering are confirmed on the target engine.
-        if l.equipment(h,EquipmentSlot::Chest).is_some_and(|x|x.count()>0){flags|=CHEST}
-        if [EquipmentSlot::Legs,EquipmentSlot::Feet].into_iter().any(|s|l.equipment(h,s).is_some_and(|x|x.count()>0)){flags|=LEGS}
+        let chest=l.equipment(h,EquipmentSlot::Chest).filter(|stack|stack.count()>0);
+        let chest_id=chest.as_ref().map(|stack|stack.item().id(h));
+        if independent_chest(chest_id.as_deref()){flags|=INDEPENDENT_CHEST}
         v.set(KEY,Tag::Int(flags));
         v.set(VERTICAL,Tag::Float((vertical.clamp(-0.5,0.5) as f32).to_bits()));
         Ok(())
@@ -55,17 +63,17 @@ fn delta(f:Frame)->Delta{
     let lift=if air {f.vertical.clamp(-0.5,0.5)*0.28}else{0.};
     let lean=if air {lift*0.5}else{pace*stride*0.055};
     let mut d=Delta::default();
-    if f.flags&CHEST==0 {
+    if f.flags&INDEPENDENT_CHEST==0 {
         d.body=[lean, gait*0.045, if air {0.}else{double*0.022}];
         if !using {
             d.right_arm=[-gait*0.09-lift*0.40,0.,gait*0.04+pace*stride*0.025];
             d.left_arm=[gait*0.09-lift*0.40,0.,gait*0.04-pace*stride*0.025];
         }
     }
-    if f.flags&LEGS==0 {
-        d.right_leg=[gait*0.10+lift,0.,gait*0.016];
-        d.left_leg=[-gait*0.10+lift,0.,gait*0.016];
-    }
+    // Even armored legs/boots receive exactly the same accepted body
+    // part poses. Do not dispatch a second additive edit to armor.
+    d.right_leg=[gait*0.10+lift,0.,gait*0.016];
+    d.left_leg=[-gait*0.10+lift,0.,gait*0.016];
     d
 }
 fn supported(layer:&str)->bool {matches!(layer,"minecraft:player#main"|"minecraft:player_slim#main")}
@@ -102,12 +110,34 @@ mod tests{
         assert_eq!(a.right_leg[0],a.left_leg[0]);assert!(a.right_leg[0]>0.&&b.right_leg[0]<0.);
         assert_eq!(a,delta(Frame{pos:1200.,..f(AIR)}));
     }
-    #[test]fn no_use_override_or_independent_armor_mismatch(){
+    #[test]fn use_pose_and_separate_wings_remain_native(){
         let a=delta(f(USE));assert_eq!(a.right_arm,[0.;3]);assert_eq!(a.left_arm,[0.;3]);
         assert_ne!(a.right_leg,[0.;3]);
-        let b=delta(f(CHEST|LEGS));assert_eq!(b,Delta::default());
-        let c=delta(f(CHEST));assert_eq!(c.body,[0.;3]);assert_ne!(c.right_leg,[0.;3]);
-        let d=delta(f(LEGS));assert_eq!(d.right_leg,[0.;3]);assert_ne!(d.body,[0.;3]);
+        let b=delta(f(INDEPENDENT_CHEST));assert_eq!(b.body,[0.;3]);
+        assert_eq!(b.right_arm,[0.;3]);assert_ne!(b.right_leg,[0.;3]);
+    }
+    #[test]fn actual_vanilla_armor_shared_pose_gate(){
+        for id in [None,Some("minecraft:iron_chestplate"),Some("minecraft:netherite_chestplate"),Some("minecraft:diamond_chestplate"),
+            Some("minecraft:copper_chestplate"),Some("minecraft:chainmail_chestplate"),Some("minecraft:leather_chestplate"),Some("minecraft:golden_chestplate")]{
+            assert!(!independent_chest(id));
+            let flags=if independent_chest(id){INDEPENDENT_CHEST}else{0};
+            assert_eq!(delta(f(flags|SPRINT)),delta(f(SPRINT)));
+        }
+        for id in ["minecraft:elytra","example:wings","example:diamond_chestplate","minecraft:unknown_chestplate"]{
+            assert!(independent_chest(Some(id)));
+        }
+    }
+    #[test]fn shared_armor_uses_accepted_parent_pose_once(){
+        let rest=mod_api::PartPose::offset_and_rotation(0.,0.,0.,0.5,0.1,-0.1);
+        let mut body=FrameModelPoseEdit::new(["body","right_arm","left_arm","right_leg","left_leg","right_pants","left_pants"].into_iter().map(|n|(n.into(),rest,rest)).collect());
+        let d=delta(f(SPRINT));apply(&mut body,d);
+        // The actual NCLR extra armor draw resolves these names from the
+        // accepted body poses. The independent armor hook stays unsupported.
+        for (n,rot) in [("body",d.body),("right_arm",d.right_arm),("left_arm",d.left_arm),("right_leg",d.right_leg),("left_leg",d.left_leg)]{
+            let p=body.pose_by_name(n).unwrap();assert_eq!(p.x_rot,rest.x_rot+rot[0]);assert_eq!(p.y_rot,rest.y_rot+rot[1]);assert_eq!(p.z_rot,rest.z_rot+rot[2]);
+        }
+        for n in ["right_pants","left_pants"]{assert_eq!(body.pose_by_name(n),Some(rest));}
+        for n in ["minecraft:player#helmet","minecraft:player#chestplate","minecraft:player#leggings","minecraft:player#boots"]{assert!(!supported(n));}
     }
     #[test]fn idle_and_invalid_data_no_motion(){
         assert_eq!(delta(Frame{speed:0.,..f(0)}),Delta::default());

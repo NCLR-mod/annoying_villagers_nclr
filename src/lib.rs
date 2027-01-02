@@ -516,7 +516,7 @@ impl Hooks for VillageCombat {
                 if self.heart.observe(host,*entity,kind,tick)||self.phases.observe(host,*entity,kind)||self.greg.observe(host,*entity,kind){continue;}
                 if tick%10==0&&matches!(kind.as_str(),"annoying_villagers_nclr:glaive_herobrine"|"annoying_villagers_nclr:sledgehammer_herobrine"|"annoying_villagers_nclr:swordsman_herobrine"){glaive_form::observe(host,*entity);}
                 ranged_npc::observe(host,*entity,kind,&nearby,tick);
-                if rider_mob.no_ai(host)==Some(true)||mob.no_ai(host)==Some(true)||entity.is_passenger(host)==Some(true)&&mounted.is_none()||self.skills.barrage_active(host,*entity){continue;}
+                if rider_mob.no_ai(host)==Some(true)||mob.no_ai(host)==Some(true)||entity.is_passenger(host)==Some(true)&&mounted.is_none()&&!reaper_dragons::mounted_owner(host,*entity)||self.skills.barrage_active(host,*entity){continue;}
                 if (kind!=IRON&&!bedrock_extras::golem(kind)&&self.elite.intercept(host,*entity,kind,&shots,tick,&self.shields))||tick%10!=0{continue}
                 if kind=="annoying_villagers_nclr:blue_demon"{if entity.vehicle(host).is_some(){continue}if entity.is_in_water(host)==Some(true){story::effect(host,*entity,"minecraft:dolphins_grace",30,0);story::effect(host,*entity,"minecraft:water_breathing",30,0);}}
                 let mut target=None;

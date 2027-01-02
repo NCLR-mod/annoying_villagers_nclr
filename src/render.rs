@@ -331,7 +331,7 @@ impl EntityRenderStateModifier for EquipmentCapture {
         };
         // Hide the other held item for this visual draw pose only.
         if let Some(i)=bow_pose{hands[1-i]=None;}
-        if let Some((id,t))=action.filter(|(id,_)|*id==super::poses::ROD_CAST||*id==super::poses::NULL_CHARGE||*id==super::poses::NULL_SUMMON||*id==super::poses::NULL_RELEASE||super::poses::blue_ceremony(*id)||super::poses::elite_body_pose(*id)||super::poses::authored_reaction(*id)||super::rig_combo::by_code(*id).is_some()){
+        if let Some((id,t))=action.filter(|(id,_)|super::poses::reaper_command(*id)||*id==super::poses::ROD_CAST||*id==super::poses::NULL_CHARGE||*id==super::poses::NULL_SUMMON||*id==super::poses::NULL_RELEASE||super::poses::blue_ceremony(*id)||super::poses::elite_body_pose(*id)||super::poses::authored_reaction(*id)||super::rig_combo::by_code(*id).is_some()){
             values.set("av_rig_combo".to_string(),Tag::Int(id as i32));
             values.set("av_rig_combo_tick".to_string(),Tag::Int(t));
         }
@@ -575,7 +575,7 @@ impl EntityRenderer for SkinRenderer {
         };
         use super::rig_pose::{self,Anchor};
         let attack_rig=match(e.values.get("av_rig_combo"),e.values.get("av_rig_combo_tick")){
-            (Some(Tag::Int(id)),Some(Tag::Int(t))) if l.death_time<=0. =>rig_pose::sample(u16::try_from(*id).unwrap_or(0),*t as f32+e.age.fract()),
+            (Some(Tag::Int(id)),Some(Tag::Int(t))) if l.death_time<=0.&&!super::poses::reaper_command(u16::try_from(*id).unwrap_or(0)) =>rig_pose::sample(u16::try_from(*id).unwrap_or(0),*t as f32+e.age.fract()),
             _=>None
         };
         let val=|k:&str|match e.values.get(k){Some(Tag::Int(v))=>Some(*v),_=>None};
@@ -598,8 +598,12 @@ impl EntityRenderer for SkinRenderer {
             utility_code.zip(val("av_utility_tick")).and_then(|(id,t)|rig_pose::layer_utility(
                 locomotion,id,t as f32+e.age.fract(),l.x_rot,val("av_utility_mirror")==Some(1)))
         }else{None};
+        let reaper_command=if l.death_time<=0.{
+            val("av_rig_combo").and_then(|id|u16::try_from(id).ok()).filter(|&id|super::poses::reaper_command(id))
+                .zip(val("av_rig_combo_tick")).and_then(|(id,t)|rig_pose::layer_reaper_command(locomotion,id,t as f32+e.age.fract()))
+        }else{None};
         let death_rig=rig_pose::sample_death(self.death_style,l.death_time);
-        let rig=death_rig.or(attack_rig).or(utility).or(locomotion);
+        let rig=death_rig.or(attack_rig).or(reaper_command).or(utility).or(locomotion);
         let combo=match(e.values.get("av_rig_combo"),e.values.get("av_rig_combo_tick")){
             (Some(Tag::Int(id)),Some(Tag::Int(t))) if l.death_time<=0. && rig.is_none() =>super::rig_combo::by_code(u16::try_from(*id).unwrap_or(0)).map(|spec|super::rig_combo::motion(spec,*t as f32+e.age.fract())),
             _=>None

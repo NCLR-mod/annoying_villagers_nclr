@@ -117,6 +117,7 @@ const FIST_EXTRA:PoseTable=PoseTable(include_bytes!("rig_fist_extra_data.bin"));
 const STAFF_ULT:PoseTable=PoseTable(include_bytes!("rig_staff_ult_data.bin"));
 const SICKLE_ULT:PoseTable=PoseTable(include_bytes!("rig_sickle_ult_data.bin"));
 const GLAIVE_ULT:PoseTable=PoseTable(include_bytes!("rig_glaive_ult_data.bin"));
+const REAPER_COMMAND:PoseTable=PoseTable(include_bytes!("rig_reaper_command_data.bin"));
 const SWORDSMAN_ULT:PoseTable=PoseTable(include_bytes!("rig_swordsman_ult_data.bin"));
 const SLEDGE_ULT:PoseTable=PoseTable(include_bytes!("rig_sledge_ult_data.bin"));
 fn combat_table(code:u16)->Option<(&'static PoseTable,u8)>{
@@ -153,6 +154,7 @@ fn elite_held_clip(code:u16)->Option<u8>{
  Some(match code{KNOCKED=>1,ELITE_EAT1=>2,ELITE_EAT2=>3,ELITE_EAT3=>4,ELITE_EAT4=>5,_=>return None})
 }
 pub fn sample(code:u16,tick:f32)->Option<Frame>{
+ if super::poses::reaper_command(code){return REAPER_COMMAND.sample(u8::try_from(code-317).ok()?,tick/20.,false)}
  if let Some(id)=elite_held_clip(code){return ELITE_HELD.sample(id,tick/20.,false)}
  if let Some(id)=blue_clip(code){return BLUE_CEREMONY.sample(id,tick/20.,false)}
  if code==super::poses::NULL_CHARGE{return NULL_HOLE.sample(u8::try_from(code).ok()?,tick/20.,false)}
@@ -226,6 +228,14 @@ fn mirror_frame(mut frame:Frame)->Frame{
  for (a,b) in [(2,5),(3,6),(4,7),(8,10),(9,11)]{frame.parts.swap(a,b);}
  for p in &mut frame.parts{p.pos[0] = -p.pos[0];p.rot[1] = -p.rot[1];p.rot[2] = -p.rot[2];}
  frame
+}
+// Original LEFT_HAND playback: keep rider/locomotion body, legs and right hand.
+pub fn layer_reaper_command(base:Option<Frame>,code:u16,tick:f32)->Option<Frame>{
+ if !super::poses::reaper_command(code)||!tick.is_finite(){return None}
+ let a=sample(code,tick.clamp(0.,10.))?;
+ let mut frame=base.unwrap_or(Frame{parts:[Pose::default();12],vertical:false,mounted:false});
+ for i in 5..=7{frame.parts[i]=a.parts[i];}
+ Some(frame)
 }
 pub fn layer_utility(base:Option<Frame>,code:u8,tick:f32,pitch:f32,mirror:bool)->Option<Frame>{
  if !tick.is_finite()||!pitch.is_finite(){return None}
@@ -722,7 +732,7 @@ pub fn closing_distance(code:u16,end:u8)->f64{
    moved|=a.pos!=first.get(anchor).pos||a.rot!=first.get(anchor).rot;
   }}assert!(moved);
  }
- assert!(sample(318,0.).is_none());
+ assert!(sample(321,0.).is_none());
 }
 
 #[test]fn sledge_original_ultimate_full_clips(){
@@ -738,5 +748,15 @@ pub fn closing_distance(code:u16,end:u8)->f64{
  for (code,duration) in [(super::rig_combo::SWORDSMAN_ULT,82),(super::rig_combo::SWORDSMAN_EXTRA_ULT,81)]{
   let first=sample(code,0.).unwrap();let mut moved=false;
   for tick in 0..=duration{let frame=sample(code,tick as f32).unwrap();for anchor in ANCHORS{let a=frame.get(anchor);assert!(a.pos.iter().chain(a.rot.iter()).all(|v|v.is_finite()));moved|=a.pos!=first.get(anchor).pos||a.rot!=first.get(anchor).rot;}}assert!(moved);
+ }
+}
+
+#[test]fn original_reaper_command_only_layers_left_arm(){
+ let base=sample_locomotion(26,0.,false).unwrap();
+ for code in 318..=320{
+  let first=sample(code,0.).unwrap();let mut moved=false;
+  for tick in 0..=10{let frame=layer_reaper_command(Some(base),code,tick as f32).unwrap();
+   for i in 0..12{let p=frame.parts[i];assert!(p.pos.iter().chain(p.rot.iter()).all(|x|x.is_finite()));if (5..=7).contains(&i){moved|=p.pos!=first.parts[i].pos||p.rot!=first.parts[i].rot;}else{assert_eq!(p.pos,base.parts[i].pos);assert_eq!(p.rot,base.parts[i].rot);}}
+  }assert!(moved);
  }
 }

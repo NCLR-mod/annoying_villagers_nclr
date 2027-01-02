@@ -69,6 +69,10 @@ pub const NULL_SUMMON:u16=63; // previously unused action code, source NULL_EXTR
 pub const NULL_RELEASE:u16=165; // last unused action code, source NULL_EXTRA_ATTACK
 pub const STUN_FLINCH:u16=53;
 pub const ROD_CAST:u16=54;
+pub const REAPER_COMMAND_THUNDER:u16=318;
+pub const REAPER_COMMAND_METEOR:u16=319;
+pub const REAPER_COMMAND_CRYSTAL:u16=320;
+pub fn reaper_command(a:u16)->bool{(REAPER_COMMAND_THUNDER..=REAPER_COMMAND_CRYSTAL).contains(&a)}
 // Authored hit/knockdown/landing clips; free wire codes below combo range.
 pub const STUN_DOWN_BACK:u16=55;
 pub const STUN_DOWN_LEFT:u16=56;
@@ -117,7 +121,7 @@ fn duration(action:u16)->Option<i64>{
         ARMS_ONE|ARMS_RUN=>40,ARMS_TWO=>43,ARMS_THREE=>37,ARMS_AIR=>33,
         ARMS_GUARD_START|ARMS_FINISH=>10,ARMS_GUARD=>30,
         STUN_BACK=>21,STUN_LEFT=>19,STUN_RIGHT=>17,STUN_DOWN|STUN_DOWN_LEFT|STUN_DOWN_RIGHT=>78,STUN_DOWN_BACK=>47,STUN_SUPER=>50,STUN_LANDING=>17,STUN_WAKE_LEFT|STUN_WAKE_RIGHT=>12,NULL_CHARGE=>60,NULL_SUMMON=>57,NULL_RELEASE=>20,STUN_FLINCH=>8,
-        ROD_CAST=>10,CLEAR=>0,BLOCK|PARRY=>10,STRIKE|PEARL=>7,_=>return None,
+        ROD_CAST|REAPER_COMMAND_THUNDER|REAPER_COMMAND_METEOR|REAPER_COMMAND_CRYSTAL=>10,CLEAR=>0,BLOCK|PARRY=>10,STRIKE|PEARL=>7,_=>return None,
     })
 }
 fn active(start:i64,now:i64,action:u16)->Option<(u16,i32)>{
@@ -469,7 +473,7 @@ pub fn sync_server(host:&mut dyn ServerHost,tick:u64){
   assert_eq!(decode(&encode(glaive).unwrap()),Some(glaive));
   assert_eq!(old_wire(glaive,Wire::V2).action,CLEAR);
  }
- let invalid=Packet{action:318,..p};
+ let invalid=Packet{action:321,..p};
  assert!(decode(&encode(invalid).unwrap()).is_none());
 }
 
@@ -509,5 +513,11 @@ pub fn sync_server(host:&mut dyn ServerHost,tick:u64){
   let p=Packet{id:19,action,stamp:Some(Stamp{uuid:31,dimension:42,seq:3,elapsed:(total-1) as u16}),wire:Wire::V3};
   assert_eq!(decode(&encode(p).unwrap()),Some(p));assert_eq!(old_wire(p,Wire::V2).action,CLEAR);assert_eq!(old_wire(p,Wire::Legacy).action,CLEAR);
   assert_eq!(active(100,100+total-1,action),Some((action,(total-1) as i32)));assert!(active(100,100+total,action).is_none());
+ }
+}
+
+#[test]fn reaper_command_duration_and_wire(){
+ for action in [REAPER_COMMAND_THUNDER,REAPER_COMMAND_METEOR,REAPER_COMMAND_CRYSTAL]{
+  assert_eq!(duration(action),Some(10));assert!(active(0,9,action).is_some());assert!(active(0,10,action).is_none());
  }
 }

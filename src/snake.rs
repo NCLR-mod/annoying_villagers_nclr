@@ -67,7 +67,7 @@ fn nearest(h:&mut dyn ServerHost,o:EntityRef,at:V,r:f64,seen:&HashSet<u128>,pref
 #[derive(Clone,Copy,Debug)]enum Target{Living(u128),Portal(super::transport::SnakeRoute),Guard}
 #[derive(Clone,Copy)]struct Segment{id:u32,uuid:u128,anchor:V,end:V,damage:f32,guard:Option<usize>}
 #[derive(Clone)]struct Chain{owner:u128,level:LevelRef,token:Option<u128>,guard:bool,portal:bool,segments:Vec<Segment>,seen:HashSet<u128>,target:Target,age:u8,wait:u8,retract:bool,sharp:f32,start:i64}
-#[derive(Default)]struct State{chains:HashMap<u128,Chain>,loaded:VecDeque<u32>,npc_ready:HashMap<u128,i64>}
+#[derive(Default)]struct State{chains:HashMap<u128,Chain>,loaded:VecDeque<u32>}
 #[derive(Default)]pub struct Snakes{state:Mutex<State>,spark:Mutex<Option<ParticleKey>>}
 fn pose(h:&mut dyn ServerHost,e:EntityRef,a:V,b:V)->bool{
  let d=sub(b,a);let mag=len(d);if !mag.is_finite(){return false}let (yaw,pitch)=if mag>0.001{((-d[0].atan2(d[2])).to_degrees()as f32,(-d[1].atan2(d[0].hypot(d[2]))).to_degrees()as f32)}else{(0.,0.)};
@@ -102,7 +102,7 @@ impl Snakes{
   let Some(s)=new_segment(h,o,at,guard.then_some(0),sharp)else{return false};
   let c=Chain{owner:u,level:l,token,guard,portal:matches!(target,Target::Portal(_)),segments:vec![s],seen,target,age:0,wait:0,retract:false,sharp,start};
   if let Ok(mut st)=self.state.lock(){st.chains.insert(u,c);}else{end(h,s);return false}
-  if let Some(l)=h.living(o){let _=l.swing(h,Hand::Main,true);}self.fx(h,l,at);true
+  if token.is_some(){if let Some(l)=h.living(o){let _=l.swing(h,Hand::Main,true);}}self.fx(h,l,at);true
  }
  pub fn click(&self,side:&mut HostSide,e:&mut RightClickItemEvent<'_>,portals:&super::transport::Transport)->Option<Flow>{
   let HostSide::Server(h)=side else{return None};let h=&mut **h;if e.click.stack.item().id(h)!=ITEM||e.click.hand!=Hand::Main{return None}
@@ -127,13 +127,21 @@ impl Snakes{
   if self.first(h,o,false,Some(f.token),preferred,portals)&&p.game_mode(h)!=Some(GameMode::Creative){if let Some(l)=h.living(o){let _=l.hurt_and_break(h,EquipmentSlot::MainHand,1);}}
   Flow::Cancel
  }
- pub fn npc(&self,h:&mut dyn ServerHost,o:EntityRef,t:EntityRef,portals:&super::transport::Transport)->bool{
+ // Source both upper-body ultimates invoke the real snake controller at
+ // frame zero, then consume one form action even when no fragment launches.
+ // The rig owns the animation and scoped immunity; a live snake must not
+ // cancel its own cast. Player activation remains entirely separate.
+ pub fn npc(&self,h:&mut dyn ServerHost,o:EntityRef,t:EntityRef,portals:&super::transport::Transport,combos:&super::npc_combo::Combos,tick:u64,damage:f32)->bool{
   if self.active(h,o){return true}
-  if super::kind_of(h,o).as_deref()!=Some(NPC)||super::boss_phase::form(h,o)!=2{return false}let (Some(u),Some(l),Some(p),Some(q))=(o.known_uuid(h),o.level(h),o.position(h),t.position(h))else{return false};
-  if super::dist2(p,q)>256.||!valid(h,o,t){return false}let Some(now)=l.game_time(h)else{return false};
-  let ready=self.state.lock().is_ok_and(|mut s|{if s.npc_ready.len()>128{s.npc_ready.retain(|_,v|*v>now);}let cd=s.npc_ready.entry(u).or_insert(now+40);if *cd>now{false}else{*cd=now+20;true}});
-  if !ready{return false}let guard=super::dist2(p,q)<9.&&l.with_random(h,|r|r.next_boolean()).unwrap_or(false);
-  if self.first(h,o,guard,None,Some(t),portals){if let Ok(mut s)=self.state.lock(){s.npc_ready.insert(u,now+120);}true}else{false}
+  if super::kind_of(h,o).as_deref()!=Some(NPC)||super::boss_phase::form(h,o)==1||held(h,o).is_none()||!valid(h,o,t){return false}
+  let (Some(l),Some(p),Some(q))=(o.level(h),o.position(h),t.position(h))else{return false};
+  let Some(code)=l.with_random(h,|r|if r.next_boolean(){super::rig_combo::SWORDSMAN_ULT}else{super::rig_combo::SWORDSMAN_EXTRA_ULT})else{return false};
+  if !super::rig_combo::swordsman_range(code,super::dist2(p,q))||!combos.begin_elite_ultimate(h,o,t,tick,damage,code){return false}
+  if let Some(guard)=super::rig_combo::swordsman_guard(code){
+   let _=self.first(h,o,guard,None,Some(t),portals);
+   let _=super::glaive_form::hook(h,o);
+  }
+  true
  }
  fn next_target(&self,h:&mut dyn ServerHost,o:EntityRef,c:&Chain,at:V,portals:&super::transport::Transport,after_portal:bool)->Option<Target>{
   if c.guard{return Some(Target::Guard)}
@@ -153,7 +161,7 @@ impl Snakes{
   let mut total=live.len();let mut remaining=HashMap::new();let mut budget=48;
   for (u,mut c)in chains{
    let o=h.entity_by_uuid(EntityUuid(c.owner)).filter(|o|o.level(h)==Some(c.level)&&o.is_alive(h)==Some(true));
-   let valid_owner=o.is_some_and(|o|match c.token{Some(token)=>awake(h,o).is_some_and(|(_,f)|f.token==token),None=>held(h,o).is_some()&&super::boss_phase::form(h,o)==2&&h.mob(o).is_some_and(|m|m.no_ai(h)!=Some(true))});
+   let valid_owner=o.is_some_and(|o|match c.token{Some(token)=>awake(h,o).is_some_and(|(_,f)|f.token==token),None=>held(h,o).is_some()&&super::kind_of(h,o).as_deref()==Some(NPC)&&super::boss_phase::form(h,o)!=1&&h.mob(o).is_some_and(|m|m.no_ai(h)!=Some(true))});
    if !valid_owner||o.is_some_and(|o|!c.guard&&!c.portal&&o.position(h).is_none_or(|p|super::dist2(p,c.segments[0].anchor)>32.*32.))||c.level.game_time(h).is_none_or(|now|now<c.start||now-c.start>400)||c.segments.iter().any(|s|resolve(h,*s).is_none()){for s in c.segments{end(h,s);total=total.saturating_sub(1);}continue}
    let Some(o)=o else{continue};if c.token.is_none(){if let Some(m)=h.mob(o){let _=m.set_target(h,None);let _=m.stop(h);}}
    if c.retract{

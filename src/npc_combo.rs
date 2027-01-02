@@ -242,6 +242,7 @@ fn face_mount(h:&mut dyn ServerHost,o:EntityRef,t:EntityRef){
  face(h,o,t);
  if let Some(vehicle)=super::villager_society::mount(h,o){if let Some(m)=h.mob(vehicle){m.stop(h);let _=m.set_target(h,None);if let Some(at)=t.position(h){let _=m.look_at(h,at);}}}
 }
+fn snake_blocks_combo(active:bool,code:u16)->bool{active&&!rig_combo::swordsman_ult(code)}
 fn start_pose(h:&mut dyn ServerHost,o:EntityRef,t:EntityRef,spec:Spec){if spec.code==rig_combo::MOUNT_ATTACK{face_mount(h,o,t)}else{face(h,o,t)};if rig_combo::jump_on_start(spec.code)&&o.on_ground(h)==Some(true){if let Some(m)=h.mob(o){let _=m.jump(h);}}super::poses::send(h,o,spec.code);}
 impl Combos{
  /// Scoped real block contact: do not suppress the original mobAttack as a
@@ -369,14 +370,14 @@ impl Combos{
   if let Ok(mut ids)=self.active_ids.lock(){ids.insert(o.id());}
   start_pose(h,o,t,spec);true
  }
- pub fn tick(&self,h:&mut dyn ServerHost,now:u64,legendary_fx:&super::rig_legendary::Fx,legendary:&super::legendary::Legendary,earth:&super::earth::Earth,stun:&super::rig_stun::Stuns,arsenal:&super::arsenal::Arsenal,ranged:&super::ranged_npc::RangedNpc,viewer:&super::inventory_viewer::Viewer,black_fire:&super::black_fire::BlackFire,obsidian:&super::obsidian_blocks::ObsidianBlocks,skills:&super::skills::Skills,blocked:impl Fn(&dyn ServerHost,EntityRef)->bool){
+ pub fn tick(&self,h:&mut dyn ServerHost,now:u64,legendary_fx:&super::rig_legendary::Fx,legendary:&super::legendary::Legendary,earth:&super::earth::Earth,stun:&super::rig_stun::Stuns,arsenal:&super::arsenal::Arsenal,ranged:&super::ranged_npc::RangedNpc,viewer:&super::inventory_viewer::Viewer,black_fire:&super::black_fire::BlackFire,obsidian:&super::obsidian_blocks::ObsidianBlocks,skills:&super::skills::Skills,snakes:&super::snake::Snakes,blocked:impl Fn(&dyn ServerHost,EntityRef)->bool){
   let mut map=self.states.lock().map(|mut q|std::mem::take(&mut *q)).unwrap_or_default();
   let mut trail_budget=12usize;let mut sweep_budget=24usize;let mut attract_budget=64usize;
   map.retain(|id,s|{
    if !s.active{return now.saturating_sub(s.last)<1200}
    let Some(o)=h.entity(*id).filter(|e|e.known_uuid(h)==Some(s.owner)&&e.is_alive(h)==Some(true))else{self.protection.forget(*id);return false};
    let t=h.entity(s.target_id).filter(|e|e.known_uuid(h)==Some(s.target)&&target_valid(h,o,*e));
-   if blocked(h,o)||h.mob(o).is_none_or(|m|m.no_ai(h)==Some(true))||!same_mount(s.mount,mount_identity(h,o),o.is_passenger(h)==Some(true))||signature(h,o,&s.kind).as_ref()!=Some(&s.sig)||t.is_none(){
+   if blocked(h,o)||snake_blocks_combo(snakes.active(h,o),s.spec.code)||h.mob(o).is_none_or(|m|m.no_ai(h)==Some(true))||!same_mount(s.mount,mount_identity(h,o),o.is_passenger(h)==Some(true))||signature(h,o,&s.kind).as_ref()!=Some(&s.sig)||t.is_none(){
     if super::rig_legendary::invulnerable(s.spec.code){self.protection.stop(h,o);}if rig_combo::elite_ult(s.spec.code){super::glaive_form::stop(h,o);}s.active=false;s.last=now;if !blocked(h,o)&&h.mob(o).is_some_and(|m|m.no_ai(h)==Some(false)){super::poses::send(h,o,super::poses::CLEAR);}return true
    }
    let t=t.unwrap();if s.mount.is_some(){face_mount(h,o,t)}else{face(h,o,t)};
@@ -997,4 +998,15 @@ mod tests{
   }
   s.obsidian_frames=0;s.sig.main="minecraft:iron_axe".into();assert!(!s.claim_sledge_hook(consume));
  }
+}
+
+#[test]fn swordsman_original_ultimates_have_no_native_melee_and_own_snake(){
+ let role="annoying_villagers_nclr:swordsman_herobrine";let item="annoying_villagers_nclr:demoniac_voltage_reaver";
+ for (code,ticks,guard) in [(rig_combo::SWORDSMAN_ULT,82,false),(rig_combo::SWORDSMAN_EXTRA_ULT,81,true)]{
+  let spec=rig_combo::by_code(code).unwrap();assert_eq!(spec.duration,ticks);assert!(spec.windows.is_empty());
+  assert_eq!(rig_combo::critical_chance(code),0.);assert_eq!(rig_combo::swordsman_guard(code),Some(guard));
+  assert!(super::rig_legendary::invulnerable(code));assert!(rig_combo::elite_ult_role(code,role,item,Style::Sword));
+  assert!(!rig_combo::elite_ult_role(code,role,"minecraft:iron_sword",Style::Sword));assert!(!snake_blocks_combo(true,code));
+ }
+ assert!(snake_blocks_combo(true,69));assert!(!snake_blocks_combo(false,69));assert!(rig_combo::swordsman_range(316,144.));assert!(!rig_combo::swordsman_range(316,144.01));assert!(rig_combo::swordsman_range(317,256.));assert!(!rig_combo::swordsman_range(317,f64::NAN));
 }
